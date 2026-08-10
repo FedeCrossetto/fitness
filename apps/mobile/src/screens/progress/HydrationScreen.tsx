@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { BlurView } from 'expo-blur';
+import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { Accelerometer } from 'expo-sensors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { clientConfig } from '../../config/clientConfig';
 import { hapticMedium, hapticSelect, hapticSuccess } from '../../lib/haptics';
-import { playWaterSound } from '../../lib/sounds';
+import { addDays, getDayInfo, todayISO } from '../../lib/dates';
 import {
   AppText,
   BottomSheet,
@@ -24,9 +28,94 @@ import { useProgressStore } from '../../stores/progressStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
-import { FoodIconThumb } from '../../components/nutrition/FoodIconThumb';
 
-// Quick actions are built dynamically inside the component using translations
+const CHART_HEIGHT = 120;
+
+/** Overlay que da volumen 3D de esfera de vidrio: brillo especular arriba-izquierda,
+ * viñeta oscura en el borde (curvatura) y luz reflejada abajo. Los reflejos hacen
+ * parallax con el acelerómetro: la "luz" queda quieta cuando movés el teléfono. */
+function GlassSphereOverlay({ size }: { size: number }): React.JSX.Element {
+  const r = size / 2;
+  const shift = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+
+  useEffect(() => {
+    Accelerometer.setUpdateInterval(80);
+    const sub = Accelerometer.addListener(({ x, z }) => {
+      // El reflejo se corre opuesto al tilt, como una fuente de luz fija.
+      Animated.spring(shift, {
+        toValue: {
+          x: Math.max(-1, Math.min(1, -x)) * size * 0.12,
+          y: Math.max(-1, Math.min(1, z)) * size * 0.08,
+        },
+        useNativeDriver: true,
+        damping: 12,
+        stiffness: 50,
+      }).start();
+    });
+    return () => sub.remove();
+  }, [shift, size]);
+
+  return (
+    <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+      {/* Capa fija: curvatura y bordes del vaso */}
+      <Svg width={size} height={size} style={StyleSheet.absoluteFillObject}>
+        <Defs>
+          <RadialGradient id="glassVignette" cx="50%" cy="45%" r="55%">
+            <Stop offset="68%" stopColor="#000" stopOpacity="0" />
+            <Stop offset="90%" stopColor="#000" stopOpacity="0.22" />
+            <Stop offset="100%" stopColor="#000" stopOpacity="0.5" />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={r} cy={r} r={r} fill="url(#glassVignette)" />
+        {/* Doble borde: canto exterior brillante + grosor interno del vidrio */}
+        <Circle cx={r} cy={r} r={r - 1} stroke="rgba(255,255,255,0.35)" strokeWidth={1.5} fill="none" />
+        <Circle cx={r} cy={r} r={r - 5} stroke="rgba(255,255,255,0.1)" strokeWidth={6} fill="none" />
+      </Svg>
+      {/* Capa con parallax: reflejos que se mueven con el teléfono */}
+      <Animated.View
+        style={[StyleSheet.absoluteFillObject, { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}
+      >
+        <Svg width={size} height={size}>
+          <Defs>
+            <RadialGradient id="glassSpecular" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#fff" stopOpacity="0.45" />
+              <Stop offset="60%" stopColor="#fff" stopOpacity="0.12" />
+              <Stop offset="100%" stopColor="#fff" stopOpacity="0" />
+            </RadialGradient>
+            <RadialGradient id="glassBottom" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#fff" stopOpacity="0.16" />
+              <Stop offset="100%" stopColor="#fff" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          {/* Reflejo especular de la luz */}
+          <Ellipse cx={size * 0.32} cy={size * 0.2} rx={size * 0.26} ry={size * 0.14} fill="url(#glassSpecular)" />
+          {/* Luz rebotada en la base del vidrio */}
+          <Ellipse cx={r} cy={size * 0.9} rx={size * 0.3} ry={size * 0.08} fill="url(#glassBottom)" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Mini vaso circular: se llena según la cantidad que suma el botón. */
+function DropBadge({ fillPct, color, size }: { fillPct: number; color: string; size: number }): React.JSX.Element {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 1.5,
+        borderColor: `${color}66`,
+        backgroundColor: `${color}1A`,
+        overflow: 'hidden',
+        justifyContent: 'flex-end',
+      }}
+    >
+      <View style={{ height: `${Math.min(fillPct, 100)}%`, backgroundColor: color, opacity: 0.85 }} />
+    </View>
+  );
+}
 
 export function HydrationScreen(): React.JSX.Element {
   const { colors } = useTheme();
@@ -37,11 +126,11 @@ export function HydrationScreen(): React.JSX.Element {
   const scrollBottom = useTabBarScrollPadding();
   const navigation = useNavigation();
 
+  // El nivel de llenado del badge refleja cuánto suma cada botón (sobre 1 L).
   const QUICK_ACTIONS = [
-    { label: t.hydration.add_glass, sublabel: t.hydration.ml_250, ml: 250, icon: 'water-outline' },
-    { label: t.hydration.add_500, sublabel: t.hydration.bottle_small, ml: 500, icon: 'water-outline' },
-    { label: t.hydration.add_1000, sublabel: t.hydration.bottle_large, ml: 1000, icon: 'water-outline' },
-    { label: t.hydration.remove, sublabel: t.hydration.fix, ml: -250, icon: 'remove-circle-outline' },
+    { label: '+250', ml: 250, fillPct: 25 },
+    { label: '+500', ml: 500, fillPct: 50 },
+    { label: '+1 L', ml: 1000, fillPct: 100 },
   ] as const;
 
   const session = useAuthStore((s) => s.session);
@@ -49,21 +138,42 @@ export function HydrationScreen(): React.JSX.Element {
 
   const hydration = useProgressStore((s) => s.hydrationToday);
   const hydrationLoading = useProgressStore((s) => s.hydrationLoading);
+  const hydrationWeek = useProgressStore((s) => s.hydrationWeek);
   const loadHydration = useProgressStore((s) => s.loadHydration);
+  const loadHydrationWeek = useProgressStore((s) => s.loadHydrationWeek);
   const addWater = useProgressStore((s) => s.addWater);
-  const setHydrationGoal = useProgressStore((s) => s.setHydrationGoal);
 
-  const [goalSheetVisible, setGoalSheetVisible] = useState(false);
-  const [goalInput, setGoalInput] = useState('');
-  const [savingGoal, setSavingGoal] = useState(false);
+  const [customVisible, setCustomVisible] = useState(false);
+  const [customInput, setCustomInput] = useState('');
 
-  const { width: screenW, height: screenH } = useWindowDimensions();
-  const boxW = screenW - layout.screenPadding * 2 - spacing.md * 2;
-  const boxH = Math.min(boxW * 0.54, screenH * 0.26);
+  const { width: screenW } = useWindowDimensions();
+  const ringSize = Math.min(screenW - layout.screenPadding * 2 - spacing.xl * 2, 280);
 
   const totalMl = hydration?.total_ml ?? 0;
   const goalMl = hydration?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
   const progress = Math.min(totalMl / Math.max(goalMl, 1), 1);
+
+  // Últimos 7 días (termina hoy) mapeados desde el store.
+  const week = useMemo(() => {
+    const today = todayISO();
+    const byDate = new Map(hydrationWeek.map((r) => [r.date, r]));
+    return Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(today, i - 6);
+      const row = byDate.get(date);
+      return {
+        date,
+        isToday: date === today,
+        totalMl: date === today ? totalMl : row?.total_ml ?? 0,
+        dayAbbr: getDayInfo(date).dayAbbr,
+      };
+    });
+  }, [hydrationWeek, totalMl]);
+
+  const weekScaleMl = Math.max(goalMl, ...week.map((d) => d.totalMl), 1);
+  const daysWithData = week.filter((d) => d.totalMl > 0);
+  const avgLiters = daysWithData.length
+    ? daysWithData.reduce((sum, d) => sum + d.totalMl, 0) / daysWithData.length / 1000
+    : 0;
 
   // Evita repetir la celebración: si ya arrancó cumplida, no vuelve a sonar
   const celebratedRef = useRef(false);
@@ -72,8 +182,11 @@ export function HydrationScreen(): React.JSX.Element {
   }, [hydration]);
 
   useEffect(() => {
-    if (userId) void loadHydration(userId);
-  }, [userId, loadHydration]);
+    if (userId) {
+      void loadHydration(userId);
+      void loadHydrationWeek(userId);
+    }
+  }, [userId, loadHydration, loadHydrationWeek]);
 
   const onAddWater = useCallback(
     async (ml: number) => {
@@ -85,10 +198,8 @@ export function HydrationScreen(): React.JSX.Element {
       }
       if (ml > 0) {
         hapticMedium();
-        void playWaterSound('add');
       } else {
         hapticSelect();
-        void playWaterSound('remove');
       }
       void useGoalsStore.getState().syncAutoGoal(userId, 'hydration', newTotal);
       const goal = useProgressStore.getState().hydrationToday?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
@@ -101,26 +212,44 @@ export function HydrationScreen(): React.JSX.Element {
     [userId, addWater, t]
   );
 
-  const openGoalSheet = useCallback(() => {
-    setGoalInput(String(goalMl));
-    setGoalSheetVisible(true);
-  }, [goalMl]);
+  // Mantener apretado "Corregir" resta de a 250 en forma continua y acelerando:
+  // arranca cada 300 ms y cada tick es más rápido, hasta un piso de 70 ms.
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopUndoRepeat = useCallback(() => {
+    if (undoTimeoutRef.current) {
+      clearTimeout(undoTimeoutRef.current);
+      undoTimeoutRef.current = null;
+    }
+  }, []);
+  const startUndoRepeat = useCallback(() => {
+    stopUndoRepeat();
+    // El monto solo escala si queda más de 1 L (para bajar excesos grandes);
+    // con poca agua siempre resta de a 250 para no pasarse.
+    const tick = (delay: number, count: number) => {
+      const total = useProgressStore.getState().hydrationToday?.total_ml ?? 0;
+      if (total <= 0) {
+        stopUndoRepeat();
+        return;
+      }
+      const amount =
+        total > 1000 ? Math.min(250 * 2 ** Math.floor(count / 4), 10000) : 250;
+      void onAddWater(-Math.min(amount, total));
+      undoTimeoutRef.current = setTimeout(() => tick(Math.max(60, delay * 0.75), count + 1), delay);
+    };
+    tick(250, 0);
+  }, [onAddWater, stopUndoRepeat]);
+  useEffect(() => stopUndoRepeat, [stopUndoRepeat]);
 
-  const onSaveGoal = useCallback(async () => {
-    if (!userId) return;
-    const parsed = Number.parseInt(goalInput, 10);
+  const onAddCustom = useCallback(async () => {
+    const parsed = Number.parseInt(customInput, 10);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       useUiStore.getState().showToast('error', t.hydration.goal_error);
       return;
     }
-    setSavingGoal(true);
-    await setHydrationGoal(userId, parsed);
-    setSavingGoal(false);
-    celebratedRef.current = (useProgressStore.getState().hydrationToday?.total_ml ?? 0) >= parsed;
-    hapticSuccess();
-    useUiStore.getState().showToast('success', t.hydration.updated_toast);
-    setGoalSheetVisible(false);
-  }, [userId, goalInput, setHydrationGoal, t]);
+    setCustomVisible(false);
+    setCustomInput('');
+    await onAddWater(parsed);
+  }, [customInput, onAddWater, t]);
 
   const isLoading = hydrationLoading && hydration === null;
 
@@ -131,7 +260,7 @@ export function HydrationScreen(): React.JSX.Element {
         <AppText variant="h3" color={colors.text.primary}>
           {t.hydration.title}
         </AppText>
-        <IconButton icon="options-outline" onPress={openGoalSheet} accessibilityLabel={t.hydration.edit_goal} />
+        <View style={styles.headerSpacer} />
       </View>
 
       {isLoading ? (
@@ -144,48 +273,51 @@ export function HydrationScreen(): React.JSX.Element {
           contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottom }]}
           showsVerticalScrollIndicator={false}
         >
-          <Card elevated style={styles.waterCard}>
-            <View style={styles.waterHeroIcon}>
-              <FoodIconThumb iconKey="water" size={56} />
-            </View>
-            <WaterLevelBox
-              progress={progress}
-              width={boxW}
-              height={boxH}
-              color={colors.water}
-              surfaceColor={colors.surface.base}
-            >
-              <View style={styles.valueRow}>
-                <CountUp
-                  value={totalMl / 1000}
-                  decimals={1}
-                  duration={600}
-                  style={{ fontFamily: 'Inter_700Bold', fontSize: 48, lineHeight: 52, letterSpacing: -1.2, color: colors.text.primary }}
-                />
-                <AppText variant="h3" color={colors.text.tertiary}>
-                  / {(goalMl / 1000).toFixed(1)}
-                </AppText>
-              </View>
-              <AppText variant="caps12" color={colors.water} style={styles.litrosLabel}>
-                {t.hydration.daily_liters}
-              </AppText>
-            </WaterLevelBox>
-
-            <View style={styles.waterGlasses}>
-              {Array.from({ length: 5 }).map((_, i) => {
-                const blockPct = (i + 1) * 20;
-                const filled = progress * 100 >= blockPct - 1;
-                return (
-                  <View
-                    key={i}
-                    style={[
-                      styles.waterGlass,
-                      { backgroundColor: colors.water, opacity: filled ? 1 : 0.2 },
-                    ]}
-                  />
-                );
-              })}
-            </View>
+          {/* Anillo circular con nivel de agua */}
+          <View style={styles.heroSection}>
+            {(() => {
+              const water = (
+                <WaterLevelBox
+                  progress={progress}
+                  width={ringSize}
+                  height={ringSize}
+                  borderRadius={ringSize / 2}
+                  interactive
+                  color={colors.water}
+                  surfaceColor="transparent"
+                >
+                  <View style={styles.valueRow}>
+                    <CountUp
+                      value={totalMl / 1000}
+                      decimals={2}
+                      trimZeros
+                      duration={300}
+                      style={{ fontFamily: 'Inter_700Bold', fontSize: 52, lineHeight: 58, letterSpacing: -1.4, color: colors.text.primary }}
+                    />
+                    <AppText variant="h3" color={colors.text.tertiary}>
+                      / {(goalMl / 1000).toFixed(1)}
+                    </AppText>
+                  </View>
+                  <AppText variant="caps12" color={colors.water} style={styles.litrosLabel}>
+                    {t.hydration.daily_liters}
+                  </AppText>
+                </WaterLevelBox>
+              );
+              const glassDepth = <GlassSphereOverlay size={ringSize} />;
+              const ringStyle = [styles.ring, { width: ringSize, height: ringSize, borderRadius: ringSize / 2 }];
+              // Liquid Glass nativo (iOS 26+); en el resto, blur translúcido.
+              return isLiquidGlassAvailable() ? (
+                <GlassView glassEffectStyle="clear" style={ringStyle}>
+                  {water}
+                  {glassDepth}
+                </GlassView>
+              ) : (
+                <BlurView intensity={30} tint="dark" experimentalBlurMethod="dimezisBlurView" style={ringStyle}>
+                  {water}
+                  {glassDepth}
+                </BlurView>
+              );
+            })()}
 
             <AppText variant="body14" color={colors.text.secondary} align="center" style={styles.waterSub}>
               {progress >= 1 ? (
@@ -205,69 +337,113 @@ export function HydrationScreen(): React.JSX.Element {
                 </>
               )}
             </AppText>
-          </Card>
+          </View>
 
-          {/* Botones rápidos */}
-          <AppText variant="caps12" color={colors.text.tertiary} style={styles.sectionTitle}>
-            {t.hydration.log_section}
-          </AppText>
-          <View style={styles.quickGrid}>
+          {/* Botones rápidos: un toque = registrado */}
+          <View style={styles.quickRow}>
             {QUICK_ACTIONS.map((action) => (
               <Pressable
                 key={action.label}
                 accessibilityRole="button"
-                accessibilityLabel={`${action.label} (${action.sublabel})`}
+                accessibilityLabel={action.label}
                 onPress={() => void onAddWater(action.ml)}
                 style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
               >
                 <View style={styles.quickIcon}>
-                  {action.ml > 0 ? (
-                    <FoodIconThumb iconKey="water" size={28} />
-                  ) : (
-                    <Ionicons name={action.icon} size={20} color={colors.text.tertiary} />
-                  )}
+                  <DropBadge fillPct={action.fillPct} color={colors.water} size={32} />
                 </View>
                 <AppText variant="body14SemiBold" color={colors.text.primary}>
                   {action.label}
                 </AppText>
-                <AppText variant="body12" color={colors.text.tertiary}>
-                  {action.sublabel}
-                </AppText>
               </Pressable>
             ))}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.hydration.custom_title}
+              onPress={() => setCustomVisible(true)}
+              style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
+            >
+              <View style={styles.quickIcon}>
+                <View style={[styles.customBadge, { borderColor: `${colors.water}66` }]}>
+                  <Ionicons name="add" size={20} color={colors.water} />
+                </View>
+              </View>
+              <AppText variant="body14SemiBold" color={colors.text.primary}>
+                {t.hydration.custom}
+              </AppText>
+            </Pressable>
           </View>
 
-          {/* Objetivo */}
-          <Card style={styles.goalCard} onPress={openGoalSheet}>
-            <View style={styles.goalRow}>
-              <View style={styles.goalInfo}>
-                <AppText variant="caps12" color={colors.text.tertiary}>
-                  <AppText variant="caps12" color={colors.primary.default}>
-                    {t.hydration.goal_prefix}
-                  </AppText>
-                  {t.hydration.goal_daily}
-                </AppText>
-                <AppText variant="metricSmall" color={colors.text.primary} style={styles.goalValue}>
-                  {goalMl.toLocaleString('es-AR')} ml
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t.hydration.remove} (${t.hydration.fix})`}
+            onPress={() => void onAddWater(-250)}
+            delayLongPress={350}
+            onLongPress={startUndoRepeat}
+            onPressOut={stopUndoRepeat}
+            style={({ pressed }) => [styles.undoButton, pressed && styles.quickPressed]}
+          >
+            <Ionicons name="remove-circle-outline" size={16} color={colors.text.tertiary} />
+            <AppText variant="body13Medium" color={colors.text.tertiary}>
+              {t.hydration.remove} · {t.hydration.fix}
+            </AppText>
+          </Pressable>
+
+          {/* Últimos 7 días */}
+          <Card style={styles.weekCard}>
+            <View style={styles.weekHeader}>
+              <AppText variant="caps12" color={colors.text.primary}>
+                {t.hydration.last_7_days}
+              </AppText>
+              <View style={styles.avgBadge}>
+                <AppText variant="caps11" color={colors.water}>
+                  {t.hydration.average}: {avgLiters.toFixed(1)}L
                 </AppText>
               </View>
-              <Ionicons name="create-outline" size={20} color={colors.text.tertiary} />
+            </View>
+            <View style={styles.chartRow}>
+              {week.map((day) => {
+                const pct = Math.min(day.totalMl / weekScaleMl, 1);
+                const barH = Math.max(pct * CHART_HEIGHT, 4);
+                return (
+                  <View key={day.date} style={styles.chartCol}>
+                    <View style={styles.barTrack}>
+                      <View
+                        style={[
+                          styles.bar,
+                          {
+                            height: barH,
+                            backgroundColor: day.isToday ? colors.water : colors.surface.elevated,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <AppText
+                      variant="caps11"
+                      color={day.isToday ? colors.water : colors.text.tertiary}
+                    >
+                      {day.dayAbbr}
+                    </AppText>
+                  </View>
+                );
+              })}
             </View>
           </Card>
+
         </ScrollView>
       )}
 
-      <BottomSheet visible={goalSheetVisible} onClose={() => setGoalSheetVisible(false)} title={t.hydration.daily_goal}>
+      <BottomSheet visible={customVisible} onClose={() => setCustomVisible(false)} title={t.hydration.custom_title}>
         <Input
-          label={t.hydration.goal_label}
+          label={t.hydration.custom_label}
           icon="water-outline"
           keyboardType="number-pad"
-          value={goalInput}
-          onChangeText={setGoalInput}
-          placeholder={t.hydration.goal_ph}
+          value={customInput}
+          onChangeText={setCustomInput}
+          placeholder={t.hydration.custom_ph}
           containerStyle={styles.sheetInput}
         />
-        <Button label={t.hydration.save_goal} onPress={() => void onSaveGoal()} loading={savingGoal} fullWidth />
+        <Button label={t.hydration.custom_add} onPress={() => void onAddCustom()} fullWidth />
       </BottomSheet>
     </View>
   );
@@ -282,38 +458,32 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: layout.screenPadding,
     marginBottom: spacing.md,
   },
+  headerSpacer: { width: layout.minHitTarget },
   content: { paddingHorizontal: layout.screenPadding },
   scrollContent: {
     paddingHorizontal: layout.screenPadding,
   },
-  waterCard: { alignItems: 'center', paddingVertical: spacing.xl, marginBottom: spacing.lg },
-  waterHeroIcon: { marginBottom: spacing.md },
+  heroSection: { alignItems: 'center', paddingVertical: spacing.lg },
+  ring: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs },
-  bigValue: { fontSize: 56, lineHeight: 64 },
   litrosLabel: { marginTop: spacing.xxs, letterSpacing: 2 },
-  waterGlasses: {
+  waterSub: { marginTop: spacing.lg },
+  quickRow: {
     flexDirection: 'row',
-    gap: spacing.xs,
-    width: '100%',
+    gap: spacing.sm,
     marginTop: spacing.md,
   },
-  waterGlass: {
-    flex: 1,
-    height: 6,
-    borderRadius: spacing.xxs,
-  },
-  waterSub: { marginTop: spacing.md },
-  sectionTitle: { marginBottom: spacing.sm },
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
-  },
   quickItem: {
-    width: '48%',
-    flexGrow: 1,
+    flex: 1,
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: spacing.xxs,
     backgroundColor: colors.surface.base,
     borderWidth: 1,
@@ -324,16 +494,62 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   quickPressed: { opacity: 0.8 },
   quickIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(79,176,247,0.14)',
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goalCard: { marginBottom: spacing.md },
-  goalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  goalInfo: { flex: 1 },
-  goalValue: { marginTop: spacing.xxs },
+  customBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sheetInput: { marginBottom: spacing.md },
+  undoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xxs,
+    alignSelf: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+    minHeight: layout.minHitTarget,
+  },
+  weekCard: { marginBottom: spacing.md },
+  weekHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  avgBadge: {
+    backgroundColor: 'rgba(79,176,247,0.14)',
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xxs,
+  },
+  chartRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  chartCol: {
+    flex: 1,
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  barTrack: {
+    height: CHART_HEIGHT,
+    width: '100%',
+    justifyContent: 'flex-end',
+  },
+  bar: {
+    width: '100%',
+    borderTopLeftRadius: radius.sm,
+    borderTopRightRadius: radius.sm,
+  },
 });

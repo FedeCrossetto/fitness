@@ -8,6 +8,7 @@ import { AuthLoadingOverlay } from '../components/common';
 import type { MainTabsParamList } from '../types/navigation';
 import { TabBar } from './TabBar';
 import { AddMenuOverlay } from './AddMenuOverlay';
+import { TrophyCelebrationOverlay } from '../components/achievements/TrophyCelebrationOverlay';
 import { AuthStack, HomeStack, MentoriaWaitStack, NutritionStack, ProgressStack, TrainingStack } from './stacks';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
 import { UpdatePasswordScreen } from '../screens/auth/UpdatePasswordScreen';
@@ -24,9 +25,10 @@ import { useAppActive } from '../hooks/useAppActive';
 import { useMarketingSlider } from '../hooks/useMarketingSlider';
 import { MarketingSliderScreen } from '../screens/auth/MarketingSliderScreen';
 import { useStoredProfile } from '../hooks/useStoredProfile';
-import { needsTrainerLink, isPendingActivation } from '../services/clientAccess';
+import { supabase } from '../lib/supabase';
+import { needsTrainerLink, isPendingActivation, isStaffProfile } from '../services/clientAccess';
 import { hasPendingMentoriaEvaluation } from '../services/evaluationGate';
-import { clearSubscriptionAccessCache } from '../services/payments';
+import { clearSubscriptionAccessCache, resolveSubscriptionAccess } from '../services/payments';
 import {
   resolveActivationSteps,
   type ActivationStep,
@@ -57,6 +59,7 @@ function MainTabs(): React.JSX.Element {
         <Tabs.Screen name="ProgressTab" component={ProgressStack} />
       </Tabs.Navigator>
       <AddMenuOverlay />
+      <TrophyCelebrationOverlay />
     </>
   );
 }
@@ -226,9 +229,104 @@ export function RootNavigator(): React.JSX.Element {
     void computeActivation();
   }, [computeActivation]);
 
+  // Gate duro: cliente ya activado (client_status='active', distinto de
+  // isPendingActivation que cubre la primera vez, antes de pagar) pero cuya
+  // suscripción venció — no debe pasar de la selección de plan. null mientras
+  // no se resolvió (evita un flash de MainTabs antes de tener la respuesta).
+  // Se re-chequea: al abrir la app, al volver de background, ante cualquier
+  // cambio en `subscriptions` (realtime, ej. el entrenador la cancela) y con
+  // un timer propio programado justo para el instante de expires_at — así se
+  // saca al usuario de donde esté sin esperar a que reabra la app, igual que
+  // el forced sign-out cuando se elimina la cuenta (subscribeProfileDeletion
+  // en authStore.ts).
+  const [hasSubscriptionAccess, setHasSubscriptionAccess] = useState<boolean | null>(null);
+  const subscriptionExpiryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const checkSubscriptionAccessRef = useRef<() => Promise<void>>(async () => {});
+
+  const checkSubscriptionAccess = useCallback(async () => {
+    if (subscriptionExpiryTimerRef.current) {
+      clearTimeout(subscriptionExpiryTimerRef.current);
+      subscriptionExpiryTimerRef.current = null;
+    }
+    if (!profile?.id || isStaffProfile(profile) || !profile.trainer_id || profile.client_status !== 'active') {
+      setHasSubscriptionAccess(true);
+      return;
+    }
+    try {
+      const { subscription, hasAccess } = await resolveSubscriptionAccess(profile.id);
+      setHasSubscriptionAccess(hasAccess);
+      if (hasAccess && subscription?.expires_at) {
+        // +500ms de margen para no disparar el timer un instante antes de que
+        // el propio backend considere vencida la suscripción.
+        const ms = new Date(subscription.expires_at).getTime() - Date.now() + 500;
+        if (ms > 0 && ms < 2_147_483_647) {
+          subscriptionExpiryTimerRef.current = setTimeout(() => {
+            clearSubscriptionAccessCache();
+            void checkSubscriptionAccessRef.current();
+          }, ms);
+        }
+      }
+    } catch {
+      // Fail-open: un error de red no debe dejar a un cliente con plan vigente
+      // afuera de la app.
+      setHasSubscriptionAccess(true);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, profile?.trainer_id, profile?.client_status, profile?.role]);
+
+  useEffect(() => {
+    checkSubscriptionAccessRef.current = checkSubscriptionAccess;
+  }, [checkSubscriptionAccess]);
+
+  useEffect(() => {
+    void checkSubscriptionAccess();
+    return () => {
+      if (subscriptionExpiryTimerRef.current) clearTimeout(subscriptionExpiryTimerRef.current);
+    };
+  }, [checkSubscriptionAccess]);
+
+  // Realtime: cualquier cambio en las suscripciones del usuario (cancelación,
+  // pausa, nueva activación, edición manual de expires_at) recalcula el
+  // acceso al instante, sin depender del timer ni de un refoco de la app.
+  useEffect(() => {
+    const userId = profile?.id;
+    if (!userId || isStaffProfile(profile) || !profile?.trainer_id) return;
+    const channel = supabase
+      .channel(`subscription-access:${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${userId}` },
+        () => {
+          clearSubscriptionAccessCache();
+          void checkSubscriptionAccessRef.current();
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, profile?.trainer_id, profile?.role]);
+
+  // Al terminar un checkout (pago aprobado, CheckoutResultScreen → "Comencemos")
+  // recalculamos de nuevo explícitamente: no depender solo del realtime de
+  // arriba, que necesita que `subscriptions` esté en la publicación de
+  // Supabase (fácil de desconfigurar sin que nada avise) — sin este recheck,
+  // un cliente que acababa de pagar podía volver a caer en el gate de "Renová
+  // tu plan" con el valor viejo hasta el próximo foreground.
+  const prevCheckoutPhaseRef = useRef(checkoutPhase);
+  useEffect(() => {
+    if (prevCheckoutPhaseRef.current !== 'idle' && checkoutPhase === 'idle') {
+      clearSubscriptionAccessCache();
+      void checkSubscriptionAccessRef.current();
+    }
+    prevCheckoutPhaseRef.current = checkoutPhase;
+  }, [checkoutPhase]);
+
   useAppActive(() => {
     void computeActivation();
     clearSubscriptionAccessCache();
+    void checkSubscriptionAccess();
     void useAuthStore.getState().refreshProfile();
   });
 
@@ -251,10 +349,18 @@ export function RootNavigator(): React.JSX.Element {
     !needsOnboarding &&
     !needsTrainerLink(profile);
 
+  const subscriptionCheckPending =
+    !!session &&
+    !!profile?.id &&
+    !isStaffProfile(profile) &&
+    !!profile.trainer_id &&
+    profile.client_status === 'active' &&
+    hasSubscriptionAccess === null;
+
   // Only block rendering with the loading overlay during initialization or when a session
   // exists and gates are pending. While the user is unauthenticated, keep the AuthStack
   // mounted so in-progress navigation (e.g. LoginScreen) is not reset on auth operations.
-  const showLoading = initializing || (!!session && (loading || gatesPending));
+  const showLoading = initializing || (!!session && (loading || gatesPending || subscriptionCheckPending));
 
   if (!themeHydrated) return <AuthLoadingOverlay />;
   if (showLoading || sliderDone === null || storedProfile === undefined) return <AuthLoadingOverlay />;
@@ -324,6 +430,10 @@ export function RootNavigator(): React.JSX.Element {
       />
     );
   }
+
+  // Cliente activado pero cuya suscripción venció: bloqueado en la selección
+  // de plan, sin acceso a inicio/entreno/nutrición/progreso hasta renovar.
+  if (hasSubscriptionAccess === false) return <SubscriptionPlansScreen expired />;
 
   return <MainTabs />;
 }

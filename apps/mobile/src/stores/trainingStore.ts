@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WorkoutSessionDetail } from '@reset-fitness/shared';
 import { supabase } from '../lib/supabase';
-import { staleWhileRevalidate } from '../lib/cache';
+import { invalidateCache, staleWhileRevalidate } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import { defaultClientConfig } from '../config/clientConfig';
 import { useAuthStore } from './authStore';
@@ -188,6 +188,19 @@ interface TrainingState {
   loadRecentLogs: (userId: string) => Promise<void>;
   loadMoreLogs: (userId: string) => Promise<void>;
   loadLogById: (logId: string) => Promise<WorkoutLogRow | null>;
+  /** Actualiza metadata de un log ya guardado (pantalla de resumen estilo Hevy). */
+  updateLogFeedback: (
+    logId: string,
+    userId: string,
+    patch: Partial<
+      Pick<
+        WorkoutLogRow,
+        'rpe' | 'comments' | 'performed_at' | 'gym_name' | 'visibility' | 'photo_url' | 'date' | 'workout_name'
+      >
+    >,
+  ) => Promise<boolean>;
+  /** Elimina un log de entrenamiento (descartar desde el resumen). */
+  deleteLog: (logId: string, userId: string) => Promise<boolean>;
   reset: () => void;
 }
 
@@ -681,6 +694,41 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     if (local?.id === logId) return local;
     const { data } = await supabase.from('workout_logs').select('*').eq('id', logId).maybeSingle();
     return data ?? null;
+  },
+
+  updateLogFeedback: async (logId, userId, patch) => {
+    try {
+      const { data, error } = await supabase
+        .from('workout_logs')
+        .update(patch)
+        .eq('id', logId)
+        .select()
+        .single();
+      if (error) throw error;
+      set({
+        lastSavedLog: get().lastSavedLog?.id === logId ? data : get().lastSavedLog,
+        recentLogs: get().recentLogs.map((l) => (l.id === logId ? data : l)),
+      });
+      await invalidateCache(`training:logs:${userId}`);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  deleteLog: async (logId, userId) => {
+    try {
+      const { error } = await supabase.from('workout_logs').delete().eq('id', logId);
+      if (error) throw error;
+      set({
+        lastSavedLog: get().lastSavedLog?.id === logId ? null : get().lastSavedLog,
+        recentLogs: get().recentLogs.filter((l) => l.id !== logId),
+      });
+      await invalidateCache(`training:logs:${userId}`);
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   reset: () => set({

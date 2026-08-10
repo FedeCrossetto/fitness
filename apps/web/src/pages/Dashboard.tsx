@@ -253,6 +253,36 @@ function buildActivities(
   return items.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/** Alumno con su adherencia de la semana y su última actividad real (login). */
+interface RosterClient {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  phone: string | null;
+  lastLoginAt: string | null;
+  /** Días entrenables que el programa le asigna esta semana (0 = sin plan). */
+  assignedThisWeek: number;
+  /** Entrenamientos que completó desde el lunes. */
+  completedThisWeek: number;
+}
+
+/** Lunes de la semana actual en formato YYYY-MM-DD (local). */
+function weekStartIso(): string {
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
+}
+
+/** Normaliza un teléfono a formato wa.me (solo dígitos). */
+function waLink(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 8 ? `https://wa.me/${digits}` : null;
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export function DashboardPage(): React.JSX.Element {
@@ -318,7 +348,10 @@ export function DashboardPage(): React.JSX.Element {
   const [clients, setClients]         = useState<ClientMin[]>([]);
   const [clientCount, setClientCount] = useState<number | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
-  const [phaseCount, setPhaseCount]     = useState<number | null>(null);
+  // Adherencia semanal + actividad real (login) de cada alumno.
+  const [roster, setRoster]             = useState<RosterClient[]>([]);
+  const [rosterLoading, setRosterLoading] = useState(true);
+  const [peopleModal, setPeopleModal]   = useState<'active' | 'inactive' | null>(null);
   const [workouts, setWorkouts]         = useState<Pick<WorkoutLogRow, 'date' | 'completed'>[]>([]);
   const [range, setRange]               = useState<30 | 90>(30);
   const [trophyRaw, setTrophyRaw]           = useState<{ user_id: string; date: string }[]>([]);
@@ -381,9 +414,8 @@ export function DashboardPage(): React.JSX.Element {
       const since90 = new Date();
       since90.setDate(since90.getDate() - 90);
 
-      const [{ count: sc }, { count: pc }, { count: pending }, { data: clientsData }, { data: wl }] = await Promise.all([
+      const [{ count: sc }, { count: pending }, { data: clientsData }, { data: wl }] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('trainer_id', userId).eq('client_status', 'active'),
-        supabase.from('training_phases').select('id', { count: 'exact', head: true }).eq('trainer_id', userId),
         supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('trainer_id', userId).eq('client_status', 'pending'),
         supabase
           .from('profiles')
@@ -401,7 +433,6 @@ export function DashboardPage(): React.JSX.Element {
       if (!active) return;
       setClientCount(sc ?? 0);
       setPendingCount(pending ?? 0);
-      setPhaseCount(pc ?? 0);
       setClients((clientsData as ClientMin[] | null) ?? []);
       setWorkouts((wl as Pick<WorkoutLogRow, 'date' | 'completed'>[] | null) ?? []);
 
@@ -505,6 +536,90 @@ export function DashboardPage(): React.JSX.Element {
     return () => { active = false; };
   }, [userId, reloadTick, activityCopy]);
 
+  // ── Roster: adherencia de la semana + actividad real (login) ──────────────
+  const loadRoster = useCallback(async () => {
+    if (!userId) return;
+    const monday = weekStartIso();
+
+    const { data: rows } = await supabase
+      .from('profiles')
+      .select('id, full_name, avatar_url, phone, last_login_at, assigned_program_key')
+      .eq('trainer_id', userId)
+      .eq('client_status', 'active');
+
+    const people = (rows ?? []) as {
+      id: string; full_name: string | null; avatar_url: string | null;
+      phone: string | null; last_login_at: string | null; assigned_program_key: string | null;
+    }[];
+    if (people.length === 0) { setRoster([]); setRosterLoading(false); return; }
+
+    // Días entrenables por programa (descanso no cuenta como asignado).
+    const keys = [...new Set(people.map((p) => p.assigned_program_key).filter((k): k is string => !!k))];
+    const daysByKey = new Map<string, number>();
+    if (keys.length > 0) {
+      const { data: phaseRows } = await supabase
+        .from('training_phases')
+        .select('id, program_key')
+        .in('program_key', keys);
+      const phases = (phaseRows ?? []) as { id: string; program_key: string | null }[];
+      const keyByPhase = new Map(phases.map((p) => [p.id, p.program_key]));
+
+      if (phases.length > 0) {
+        const { data: dayRows } = await supabase
+          .from('training_days')
+          .select('phase_id, day_type')
+          .in('phase_id', phases.map((p) => p.id));
+        for (const d of (dayRows ?? []) as { phase_id: string; day_type: string }[]) {
+          if (d.day_type === 'descanso') continue;
+          const key = keyByPhase.get(d.phase_id);
+          if (!key) continue;
+          daysByKey.set(key, (daysByKey.get(key) ?? 0) + 1);
+        }
+      }
+    }
+
+    // Entrenamientos completados desde el lunes.
+    const { data: logs } = await supabase
+      .from('workout_logs')
+      .select('user_id')
+      .in('user_id', people.map((p) => p.id))
+      .gte('date', monday);
+    const doneByUser = new Map<string, number>();
+    for (const l of (logs ?? []) as { user_id: string }[]) {
+      doneByUser.set(l.user_id, (doneByUser.get(l.user_id) ?? 0) + 1);
+    }
+
+    setRoster(people.map((p) => ({
+      id: p.id,
+      full_name: p.full_name,
+      avatar_url: p.avatar_url,
+      phone: p.phone,
+      lastLoginAt: p.last_login_at,
+      assignedThisWeek: p.assigned_program_key ? (daysByKey.get(p.assigned_program_key) ?? 0) : 0,
+      completedThisWeek: doneByUser.get(p.id) ?? 0,
+    })));
+    setRosterLoading(false);
+  }, [userId]);
+
+  useEffect(() => { void loadRoster(); }, [loadRoster, reloadTick]);
+
+  // Realtime: cuando un alumno abre sesión, su actividad se actualiza sola.
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`dash-logins-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `trainer_id=eq.${userId}` },
+        (payload) => {
+          const row = payload.new as { id: string; last_login_at: string | null };
+          setRoster((prev) => prev.map((c) => (c.id === row.id ? { ...c, lastLoginAt: row.last_login_at } : c)));
+        },
+      )
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [userId]);
+
   // Firma los paths de los thumbnails (fotos de progreso y comidas) de buckets privados.
   useEffect(() => {
     const pending = activities.filter(
@@ -537,10 +652,28 @@ export function DashboardPage(): React.JSX.Element {
     return workouts.filter((w) => new Date(w.date) >= cutoff);
   }, [workouts, range]);
 
-  const completionPct = useMemo(() => {
-    if (windowed.length === 0) return 0;
-    return Math.round((windowed.filter((w) => w.completed).length / windowed.length) * 100);
-  }, [windowed]);
+  /**
+   * Adherencia semanal: sobre los alumnos QUE TIENEN plan asignado esta semana,
+   * qué porcentaje completó todos sus entrenamientos. Los alumnos sin plan no
+   * cuentan (no se les puede exigir adherencia).
+   */
+  const weeklyAdherence = useMemo(() => {
+    const withPlan = roster.filter((c) => c.assignedThisWeek > 0);
+    if (withPlan.length === 0) return null;
+    const done = withPlan.filter((c) => c.completedThisWeek >= c.assignedThisWeek).length;
+    return { pct: Math.round((done / withPlan.length) * 100), done, total: withPlan.length };
+  }, [roster]);
+
+  // Activo = abrió la app en los últimos 7 días (login real).
+  const { activeClients, inactiveClients } = useMemo(() => {
+    const cutoff = Date.now() - 7 * 86400000;
+    const isActive = (c: RosterClient) =>
+      c.lastLoginAt != null && new Date(c.lastLoginAt).getTime() >= cutoff;
+    return {
+      activeClients: roster.filter(isActive),
+      inactiveClients: roster.filter((c) => !isActive(c)),
+    };
+  }, [roster]);
 
   const series = useMemo(() => {
     const buckets = range === 30 ? 10 : 12;
@@ -589,17 +722,31 @@ export function DashboardPage(): React.JSX.Element {
 
         {/* Stats strip */}
         <div className="stats-strip">
-          <StatBlock value={clientCount ?? '—'} label={t.dashboard.clients} icon={<UsersIcon size={18} />} />
           <StatBlock
-            value={completionPct ? `${completionPct}%` : '—'}
-            label={i18n(t.dashboard.workouts_pct, { range })}
+            value={clientCount ?? '—'}
+            label={t.dashboard.clients}
+            icon={<UsersIcon size={18} />}
+            onClick={() => navigate('/clients')}
+          />
+          <StatBlock
+            value={weeklyAdherence ? `${weeklyAdherence.pct}%` : '—'}
+            label={t.dashboard.weekly_adherence}
+            hint={weeklyAdherence
+              ? i18n(t.dashboard.weekly_adherence_hint, { done: weeklyAdherence.done, total: weeklyAdherence.total })
+              : t.dashboard.weekly_adherence_empty}
             icon={<CheckIcon size={18} />}
           />
-          <StatBlock value={phaseCount ?? '—'} label={t.dashboard.phases} icon={<TrophyIcon size={18} />} />
           <StatBlock
-            value={windowed.length}
-            label={i18n(t.dashboard.workouts_n, { range })}
+            value={rosterLoading ? '—' : activeClients.length}
+            label={t.dashboard.active_7d}
+            icon={<TrophyIcon size={18} />}
+            onClick={() => setPeopleModal('active')}
+          />
+          <StatBlock
+            value={rosterLoading ? '—' : inactiveClients.length}
+            label={t.dashboard.inactive_7d}
             icon={<DumbbellIcon size={18} />}
+            onClick={() => setPeopleModal('inactive')}
           />
         </div>
 
@@ -754,6 +901,113 @@ export function DashboardPage(): React.JSX.Element {
         caption={lightbox?.caption}
         onClose={() => setLightbox(null)}
       />
+
+      {peopleModal && (
+        <PeopleModal
+          title={peopleModal === 'active' ? t.dashboard.active_7d : t.dashboard.inactive_7d}
+          people={peopleModal === 'active' ? activeClients : inactiveClients}
+          onClose={() => setPeopleModal(null)}
+          onOpenProfile={(id) => { setPeopleModal(null); navigate(`/clients/${id}`); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── PeopleModal ────────────────────────────────────────────────────────────
+
+/** Listado de alumnos activos/inactivos con acceso al perfil y a WhatsApp. */
+function PeopleModal({
+  title, people, onClose, onOpenProfile,
+}: {
+  title: string;
+  people: RosterClient[];
+  onClose: () => void;
+  onOpenProfile: (id: string) => void;
+}): React.JSX.Element {
+  const { t, i18n } = useTranslation();
+  const [query, setQuery] = useState('');
+  const filtered = people.filter((p) =>
+    (p.full_name ?? '').toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  const relative = (iso: string | null): string => {
+    if (!iso) return t.dashboard.never_logged_in;
+    const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+    if (days <= 0) return t.dashboard.last_login_today;
+    if (days === 1) return t.dashboard.last_login_yesterday;
+    return i18n(t.dashboard.last_login_days, { n: days });
+  };
+
+  return (
+    <div className="pm-backdrop" onClick={onClose} role="presentation">
+      <div className="pm-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="pm-head">
+          <h2 className="pm-title">{title}</h2>
+          <button type="button" className="pm-close" onClick={onClose} aria-label={t.ui.cancel}>×</button>
+        </div>
+
+        <input
+          className="pm-search"
+          placeholder={t.dashboard.search_client}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+
+        {filtered.length === 0 ? (
+          <p className="pm-empty">{t.dashboard.no_clients_here}</p>
+        ) : (
+          <ul className="pm-list">
+            {filtered.map((p) => {
+              const wa = waLink(p.phone);
+              return (
+                <li key={p.id} className="pm-row">
+                  <UserAvatar name={p.full_name ?? '?'} url={p.avatar_url} size="md" />
+                  <div className="pm-info">
+                    <span className="pm-name">{p.full_name ?? '—'}</span>
+                    <span className="pm-sub">{relative(p.lastLoginAt)}</span>
+                  </div>
+                  {wa ? (
+                    <a className="pm-btn pm-btn--wa" href={wa} target="_blank" rel="noreferrer">
+                      WhatsApp
+                    </a>
+                  ) : (
+                    <span className="pm-btn pm-btn--disabled" title={t.dashboard.no_phone_tooltip}>
+                      WhatsApp
+                    </span>
+                  )}
+                  <button type="button" className="pm-btn pm-btn--primary" onClick={() => onOpenProfile(p.id)}>
+                    {t.dashboard.see_profile}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <style>{`
+        .pm-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: flex; align-items: center; justify-content: center; z-index: 90; padding: 20px; }
+        .pm-card { background: var(--surface); border-radius: var(--radius); width: min(620px, 100%); max-height: 80vh; display: flex; flex-direction: column; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.25); }
+        .pm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .pm-title { font-size: 18px; font-weight: 700; margin: 0; }
+        .pm-close { background: none; border: none; font-size: 26px; line-height: 1; color: var(--text-tertiary); cursor: pointer; padding: 0 4px; }
+        .pm-close:hover { color: var(--text-primary); }
+        .pm-search { width: 100%; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 10px 16px; font-size: 14px; color: var(--text-primary); outline: none; margin-bottom: 14px; }
+        .pm-search:focus { border-color: var(--accent-ring); }
+        .pm-empty { color: var(--text-tertiary); font-size: 14px; margin: 18px 0; text-align: center; }
+        .pm-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .pm-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+        .pm-row:last-child { border-bottom: none; }
+        .pm-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .pm-name { font-size: 14px; font-weight: 650; }
+        .pm-sub { font-size: 12px; color: var(--text-tertiary); }
+        .pm-btn { font-size: 12.5px; font-weight: 650; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); cursor: pointer; text-decoration: none; white-space: nowrap; }
+        .pm-btn--wa:hover { border-color: #25D366; color: #128C7E; }
+        .pm-btn--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .pm-btn--primary:hover { filter: brightness(1.06); }
+        .pm-btn--disabled { opacity: 0.45; cursor: not-allowed; color: var(--text-tertiary); }
+      `}</style>
     </div>
   );
 }
@@ -761,7 +1015,7 @@ export function DashboardPage(): React.JSX.Element {
 // ── StatBlock ──────────────────────────────────────────────────────────────
 
 function StatBlock({
-  value, label, delta, since, icon,
+  value, label, delta, since, icon, onClick, hint,
 }: {
   value: number | string | null;
   label: string;
@@ -769,22 +1023,32 @@ function StatBlock({
   accent?: string;
   icon?: React.ReactNode;
   since?: string;
+  /** Si se pasa, la tarjeta es un botón (navega o abre un modal). */
+  onClick?: () => void;
+  hint?: string;
 }): React.JSX.Element {
   const up = (delta ?? 0) >= 0;
   const numeric = typeof value === 'number' ? value : null;
   const animated = useCountUp(numeric ?? 0);
   const display = numeric !== null ? Math.round(animated).toLocaleString('es-AR') : (value ?? '—');
-  return (
-    <div className="stat-block">
+  const body = (
+    <>
       {icon && <div className="stat-block-icon">{icon}</div>}
       <div className="stat-block-value">{display}</div>
       <div className="stat-block-label">{label}</div>
+      {hint && <div className="stat-block-hint">{hint}</div>}
       {delta != null && (
         <div className={`stat-block-delta ${up ? 'up' : 'down'}`}>
           {up ? '+' : ''}{Math.abs(delta).toFixed(0)}%
           {since && <span className="stat-block-since">{since}</span>}
         </div>
       )}
-    </div>
+    </>
+  );
+  if (!onClick) return <div className="stat-block">{body}</div>;
+  return (
+    <button type="button" className="stat-block stat-block--clickable" onClick={onClick}>
+      {body}
+    </button>
   );
 }

@@ -300,6 +300,43 @@ export function MoreVerticalIcon({ size = 18, className }: IconProps): React.JSX
   );
 }
 
+export function DropletIcon({ size = 18, className }: IconProps): React.JSX.Element {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 2.7s6.5 7.1 6.5 11.6a6.5 6.5 0 0 1-13 0C5.5 9.8 12 2.7 12 2.7Z" />
+      <path d="M9 15.3a3 3 0 0 0 3 2.7" />
+    </svg>
+  );
+}
+
+export function FootstepsIcon({ size = 18, className }: IconProps): React.JSX.Element {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M8.5 3.5c1.4 0 2.3 1.1 2.3 3s-.6 3.3-.6 5-.7 3-2.3 3S5 13.6 5 11.9c0-1.9.3-3.4.9-5.4.4-1.4 1.2-3 2.6-3Z" />
+      <circle cx="9.6" cy="4.4" r=".4" fill="currentColor" stroke="none" />
+      <path d="M15.5 9.5c1.4 0 2.3 1.1 2.3 3s-.6 3.3-.6 5-.7 3-2.3 3-2.9-.9-2.9-2.6c0-1.9.3-3.4.9-5.4.4-1.4 1.2-3 2.6-3Z" />
+      <circle cx="16.6" cy="10.4" r=".4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function PlateIcon({ size = 18, className }: IconProps): React.JSX.Element {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.5" />
+    </svg>
+  );
+}
+
+export function StarIcon({ size = 18, className }: IconProps): React.JSX.Element {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 2.5l2.9 6 6.6.7-4.9 4.5 1.4 6.5L12 16.9l-5.9 3.3 1.4-6.5-4.9-4.5 6.6-.7Z" />
+    </svg>
+  );
+}
+
 export function TimerIcon({ size = 18, className }: IconProps): React.JSX.Element {
   return (
     <svg {...base(size, className)}>

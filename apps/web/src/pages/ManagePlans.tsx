@@ -893,15 +893,28 @@ export function ManagePlansPage(): React.JSX.Element {
           border: 1px solid var(--border-strong); background: var(--surface);
           color: var(--text-primary); font-size: 14px; margin-top: 4px;
         }
-        .manage-plans-price-pair { display: flex; gap: 10px; }
-        .manage-plans-price-pair .payments-price-field { flex: 1; min-width: 0; margin-top: 0; }
+        /* Grid en vez de flex: fuerza las dos columnas al mismo ancho exacto
+           sin importar el contenido — con flex:1 los inputs numéricos podían
+           quedar en anchos ligeramente distintos según la cantidad de dígitos. */
+        .manage-plans-price-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+        .manage-plans-price-pair .payments-price-field { min-width: 0; margin-top: 0; }
+        /* Altura fija de 2 líneas en la etiqueta: si "PRECIO MENSUAL (ARS)"
+           envuelve a dos renglones y "PRECIO TOTAL (ARS)" entra en uno, sin
+           esto el input de abajo queda a distinta altura entre columnas. */
+        .manage-plans-price-pair .payments-price-label {
+          min-height: 26px;
+          display: flex;
+          align-items: flex-end;
+          white-space: normal;
+          overflow-wrap: break-word;
+        }
         /* .payments-price-input trae font-size:22px pensado para un solo
            input a lo ancho de la tarjeta (ver Payments.tsx) — acá van dos
            lado a lado y ese tamaño corta números de 6 cifras. Achicamos
            fuente/padding solo en este contexto, sin tocar el estilo base. */
-        .manage-plans-price-pair .payments-price-input-wrap { padding: 0 8px; height: 44px; }
-        .manage-plans-price-pair .payments-price-currency { font-size: 13px; margin-right: 3px; }
-        .manage-plans-price-pair .payments-price-input { font-size: 15px; letter-spacing: -0.01em; }
+        .manage-plans-price-pair .payments-price-input-wrap { width: 100%; box-sizing: border-box; padding: 0 8px; height: 44px; }
+        .manage-plans-price-pair .payments-price-currency { font-size: 13px; margin-right: 3px; flex-shrink: 0; }
+        .manage-plans-price-pair .payments-price-input { font-size: 15px; letter-spacing: -0.01em; width: 100%; }
         /* Sacamos el caption "ARS X / mes" (payments-plan-foot) de cada
            tarjeta: quedaba duplicando el input MONTHLY PRICE de arriba
            ni bien agregamos la edición mensual/total. Solo queda el botón

@@ -222,19 +222,43 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
     <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
-        <Pressable hitSlop={12} onPress={minimize}>
-          <Ionicons name="chevron-down" size={26} color={C.lime} />
-        </Pressable>
+        {finished ? (
+          <View style={{ width: 26 }} />
+        ) : (
+          <Pressable hitSlop={12} onPress={minimize}>
+            <Ionicons name="chevron-down" size={26} color={C.lime} />
+          </Pressable>
+        )}
         <AppText style={styles.brand} numberOfLines={1}>{workoutTitle?.toUpperCase() || 'METODO R3SET'}</AppText>
         <Ionicons name="tv-outline" size={20} color={C.muted} />
       </View>
 
       {finished ? (
+        // Estado transitorio: el effect de arriba guarda el log y navega al
+        // resumen. Si el guardado falla, el botón reintenta SIN volver a la
+        // rutina (volver atrás acá retomaba el timer).
         <View style={[styles.center, { flex: 1, padding: 24 }]}>
           <Ionicons name="checkmark-circle" size={64} color={C.lime} />
           <AppText style={styles.doneTitle}>¡Completado!</AppText>
-          <AppText style={styles.doneSub}>{formatClock(totalSeconds)} de trabajo · guardado en tu historial</AppText>
-          <Pressable style={styles.emptyBtn} onPress={() => navigation.goBack()}>
+          <AppText style={styles.doneSub}>{formatClock(totalSeconds)} de trabajo · guardando…</AppText>
+          <Pressable
+            style={styles.emptyBtn}
+            onPress={() => {
+              if (!userId || !detail) return;
+              loggedRef.current = true;
+              void (async () => {
+                const log = await logIntervalWorkout(userId, {
+                  workoutId: detail.id,
+                  workoutName: detail.title,
+                  workoutType: detail.workout_type,
+                  durationSeconds: totalSeconds,
+                  completedExercises: completedNow,
+                });
+                if (log) navigation.replace('SessionSummary', { logId: log.id });
+                void discardIntervalSession();
+              })();
+            }}
+          >
             <AppText style={styles.emptyBtnText}>Finalizar</AppText>
           </Pressable>
         </View>

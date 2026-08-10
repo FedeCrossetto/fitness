@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   // anti-doble-suscripción (evita crear un segundo preapproval si ya hay uno activo).
   const { data: existingSubs } = await admin
     .from('subscriptions')
-    .select('id, status, mp_status, mp_preapproval_id, created_at')
+    .select('id, status, mp_status, mp_preapproval_id, expires_at, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(5);
@@ -169,11 +169,16 @@ Deno.serve(async (req) => {
   // línea cuando se cierre la etapa de pruebas con montos bajos.
   if (plan.id === 'monthly') monthlyRate = 15;
 
-  // Guard anti-doble-suscripción: si el alumno YA tiene una suscripción activa,
-  // no creamos otro preapproval (era la raíz de los cobros duplicados). La app,
-  // al recibir `already_active`, muestra "tu plan ya está activo" y avanza.
-  const activeSub = (existingSubs as { id: string; status: string | null }[] | null)?.find(
-    (s) => s.status === 'active',
+  // Guard anti-doble-suscripción: si el alumno YA tiene una suscripción activa
+  // Y VIGENTE, no creamos otro preapproval (era la raíz de los cobros
+  // duplicados). La app, al recibir `already_active`, muestra "tu plan ya está
+  // activo" y avanza. `status='active'` por sí solo no alcanza: esa columna
+  // nunca se pasa a 'expired' automáticamente (se recalcula al leer, ver
+  // payments.ts), así que sin el chequeo de expires_at un cliente con el plan
+  // vencido quedaba bloqueado para siempre sin poder volver a pagar.
+  const now = Date.now();
+  const activeSub = (existingSubs as { id: string; status: string | null; expires_at: string | null }[] | null)?.find(
+    (s) => s.status === 'active' && (!s.expires_at || new Date(s.expires_at).getTime() > now),
   );
   if (activeSub) {
     return new Response(

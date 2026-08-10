@@ -135,6 +135,8 @@ export function FoodSearchSheet({
         return t.nutrition.snack;
       case 'CEN':
         return t.nutrition.dinner;
+      case 'PRE':
+        return t.nutrition.pre_workout;
       default:
         return t.nutrition.intermediate;
     }

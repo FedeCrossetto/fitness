@@ -10,7 +10,7 @@ export function defaultMealTypeForNow(): MealType {
   return 'COL';
 }
 
-export function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' {
+export function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' | 'pre_workout' {
   switch (type) {
     case 'DES':
       return 'breakfast';
@@ -20,9 +20,11 @@ export function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 
       return 'snack';
     case 'CEN':
       return 'dinner';
+    case 'PRE':
+      return 'pre_workout';
     default:
       return 'intermediate';
   }
 }
 
-export const MEAL_TYPES: MealType[] = ['DES', 'ALM', 'MER', 'CEN', 'COL'];
+export const MEAL_TYPES: MealType[] = ['PRE', 'DES', 'COL', 'ALM', 'MER', 'CEN'];

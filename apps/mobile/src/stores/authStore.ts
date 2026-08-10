@@ -166,8 +166,16 @@ async function loadProfiles(userId: string): Promise<{ profile: ProfileRow | nul
   };
 }
 
+/** Marca el login del alumno (profiles.last_login_at) para el panel del coach. */
+function touchLastLogin(): void {
+  void supabase.rpc('touch_last_login').then(({ error }) => {
+    if (error && __DEV__) console.warn('[auth] touch_last_login failed', error.message);
+  });
+}
+
 async function finishAuthSession(session: Session): Promise<{ profile: ProfileRow | null; userProfile: UserProfileRow | null }> {
   await applyPendingInviteLink();
+  touchLastLogin();
   const result = await loadProfiles(session.user.id);
 
   const mirroredUrl = await mirrorOAuthAvatar(supabase, session.user.id, {
@@ -302,7 +310,10 @@ function ensureAuthListener(): void {
   AppState.addEventListener('change', (nextState) => {
     if (nextState !== 'active') return;
     const { session } = useAuthStore.getState();
-    if (session) void useAuthStore.getState().refreshProfile();
+    if (session) {
+      touchLastLogin();
+      void useAuthStore.getState().refreshProfile();
+    }
   });
 
   supabase.auth.onAuthStateChange((event, session) => {

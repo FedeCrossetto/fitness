@@ -111,6 +111,19 @@ function fmtDuration(w: WorkoutLogRow): string {
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
 }
 
+/** Fecha + hora real de la sesión (performed_at) o la fecha del log como fallback. */
+function fmtDateTime(w: WorkoutLogRow): string {
+  if (w.performed_at) {
+    return new Date(w.performed_at).toLocaleString('es-AR', {
+      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    });
+  }
+  return parseIsoDateLocal(w.date).toLocaleDateString('es-AR', {
+    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
+  });
+}
+
 function Avatar({ name, url, size = 34 }: { name: string; url: string | null; size?: number }): React.JSX.Element {
   const resolved = resolveAvatarUrl(url);
   return resolved ? (
@@ -141,6 +154,18 @@ export function WorkoutPost({
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
+  const [photoSrc, setPhotoSrc] = useState<string | null>(null);
+
+  // La foto del entreno vive en un bucket privado: hay que firmar la URL.
+  useEffect(() => {
+    if (!w.photo_url) { setPhotoSrc(null); return; }
+    let cancelled = false;
+    void (async () => {
+      const { data } = await supabase.storage.from('progress-photos').createSignedUrl(w.photo_url!, 3600);
+      if (!cancelled) setPhotoSrc(data?.signedUrl ?? null);
+    })();
+    return () => { cancelled = true; };
+  }, [w.photo_url]);
 
   const lines: ExerciseLine[] = useMemo(() => {
     const detail = w.session_detail;
@@ -176,18 +201,36 @@ export function WorkoutPost({
         <Avatar name={author.name} url={author.avatarUrl} />
         <div style={{ minWidth: 0 }}>
           <div className="wp-author">{author.name}</div>
-          <div className="wp-date">{parseIsoDateLocal(w.date).toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</div>
+          <div className="wp-date">{fmtDateTime(w)}</div>
         </div>
         <span className="wp-when">{relativeEs(w.date)}</span>
       </header>
 
       <h3 className="wp-title">{w.workout_name || 'Entrenamiento'}</h3>
 
+      {(w.gym_name || w.visibility === 'public') && (
+        <div className="wp-meta">
+          {w.gym_name && <span className="wp-tag">📍 {w.gym_name}</span>}
+          {w.visibility === 'public' && <span className="wp-tag">👁 Público</span>}
+        </div>
+      )}
+
       <div className="wp-stats">
         <div><span className="wp-stat-v">{fmtDuration(w)}</span><span className="wp-stat-l">Duración</span></div>
         <div><span className="wp-stat-v">{volumeLabel}</span><span className="wp-stat-l">Volumen</span></div>
-        <div><span className="wp-stat-v">{w.rpe != null ? `${w.rpe}/10` : (w.completed_sets || '—')}</span><span className="wp-stat-l">{w.rpe != null ? 'RPE' : 'Series'}</span></div>
+        <div><span className="wp-stat-v">{w.completed_sets || '—'}</span><span className="wp-stat-l">Series</span></div>
+        <div><span className="wp-stat-v">{w.rpe != null ? `${w.rpe}/10` : '—'}</span><span className="wp-stat-l">RPE</span></div>
       </div>
+
+      {photoSrc && (
+        <div className="wp-photo">
+          <img src={photoSrc} alt={`Foto del entrenamiento ${w.workout_name}`} />
+        </div>
+      )}
+
+      {w.comments && (
+        <p className="wp-note">“{w.comments}”</p>
+      )}
 
       {lines.length > 0 && (
         <div className="wp-ex-list">
@@ -276,6 +319,11 @@ export function WorkoutPost({
         .wp-date { font-size: 12px; color: var(--text-tertiary); text-transform: capitalize; }
         .wp-when { margin-left: auto; font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
         .wp-title { font-size: 16px; font-weight: 700; margin: 12px 0 0; letter-spacing: -0.01em; }
+        .wp-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .wp-tag { font-size: 11.5px; color: var(--text-secondary); background: var(--surface-elevated); border-radius: var(--radius-pill); padding: 3px 10px; }
+        .wp-photo { margin-top: 12px; border-radius: var(--radius); overflow: hidden; background: var(--surface-elevated); }
+        .wp-photo img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
+        .wp-note { margin: 12px 0 0; font-size: 13.5px; font-style: italic; color: var(--text-secondary); border-left: 3px solid var(--accent-soft); padding-left: 10px; }
         .wp-stats { display: flex; gap: 26px; margin: 12px 0 4px; }
         .wp-stat-v { display: block; font-weight: 700; font-size: 14px; }
         .wp-stat-l { display: block; font-size: 11px; color: var(--text-tertiary); margin-top: 1px; }

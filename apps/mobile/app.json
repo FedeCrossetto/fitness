@@ -81,6 +81,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Reset Fit usa tu ubicación para sugerir gimnasios cercanos al guardar un entrenamiento."
+        }
+      ],
+      [
         "expo-sensors",
         {
           "motionPermission": "Reset Fit cuenta tus pasos diarios con el sensor de movimiento."

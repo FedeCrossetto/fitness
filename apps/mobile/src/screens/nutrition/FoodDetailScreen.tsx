@@ -66,7 +66,7 @@ interface Per100 {
 
 type OffStatus = 'idle' | 'loading' | 'error' | 'notfound' | 'done';
 
-function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' {
+function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' | 'pre_workout' {
   switch (type) {
     case 'DES':
       return 'breakfast';
@@ -76,6 +76,8 @@ function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner
       return 'snack';
     case 'CEN':
       return 'dinner';
+    case 'PRE':
+      return 'pre_workout';
     default:
       return 'intermediate';
   }

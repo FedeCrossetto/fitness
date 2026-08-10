@@ -198,6 +198,15 @@ export function ClientsPage(): React.JSX.Element {
   const [activeSubExtraByClient, setActiveSubExtraByClient] = useState<
     Map<string, { amount_ars: number | null; mp_preapproval_id: string | null; expires_at: string | null }>
   >(new Map());
+  // Suscripción más reciente de cada cliente sin importar su vigencia (para
+  // saber si "nunca tuvo plan" vs. "tuvo uno y venció", y mostrar la fecha en
+  // la columna "Venció").
+  const [latestSubByClient, setLatestSubByClient] = useState<
+    Map<string, { plan_id: string; expires_at: string | null }>
+  >(new Map());
+  // Todos los plan_id que un cliente alguna vez tuvo (cualquier status) — para
+  // no confundir una Mentoría vencida con un lead nuevo en evaluation_requests.
+  const [subPlanIdsByClient, setSubPlanIdsByClient] = useState<Map<string, Set<string>>>(new Map());
   const [evaluationByClient, setEvaluationByClient] = useState<Map<string, { id: string; status: string }>>(new Map());
   // Días (YYYY-MM-DD) de los últimos 7 con al menos un entreno registrado, por cliente.
   const [last7ByClient, setLast7ByClient] = useState<Map<string, Set<string>>>(new Map());
@@ -252,9 +261,13 @@ export function ClientsPage(): React.JSX.Element {
     })();
   }, [userId]);
 
-  // Plan que cada alumno eligió al crear la cuenta: "Plan Base" viene de una
-  // suscripción activa; "Mentoría 1 a 1" no es una suscripción, es un lead
-  // capturado en evaluation_requests (el entrenador lo procesa manualmente).
+  // Plan que cada alumno eligió al crear la cuenta: "Plan Base"/"Mentoría"
+  // vienen de una suscripción activa; el fallback a evaluation_requests es
+  // solo para el lead pre-pago (nunca tuvo ninguna suscripción todavía).
+  // Se trae el HISTORIAL completo (no solo status='active') porque además de
+  // la suscripción vigente necesitamos saber si una vencida existió (para la
+  // columna "Venció" en Sin plan activo, y para no confundir una suscripción
+  // vencida con un lead nuevo de Mentoría).
   useEffect(() => {
     if (!userId || !clientsData || clientsData.length === 0) return;
     const clientIds = clientsData.map((s) => s.id);
@@ -264,7 +277,6 @@ export function ClientsPage(): React.JSX.Element {
           .from('subscriptions')
           .select('user_id, plan_id, status, expires_at, created_at, amount_ars, mp_preapproval_id')
           .in('user_id', clientIds)
-          .eq('status', 'active')
           .order('created_at', { ascending: false }),
         supabase
           .from('evaluation_requests')
@@ -273,22 +285,40 @@ export function ClientsPage(): React.JSX.Element {
           .order('created_at', { ascending: false }),
       ]);
 
-      const subMap = new Map<string, string>();
-      const subExtraMap = new Map<string, { amount_ars: number | null; mp_preapproval_id: string | null; expires_at: string | null }>();
-      for (const row of (subRows as {
+      type SubRow = {
         user_id: string;
         plan_id: string;
+        status: string;
         expires_at: string | null;
         amount_ars: number | null;
         mp_preapproval_id: string | null;
-      }[] | null) ?? []) {
+      };
+      const rows = (subRows as SubRow[] | null) ?? [];
+      const now = new Date();
+
+      const subMap = new Map<string, string>();
+      const subExtraMap = new Map<string, { amount_ars: number | null; mp_preapproval_id: string | null; expires_at: string | null }>();
+      const latestSubMap = new Map<string, { plan_id: string; expires_at: string | null }>();
+      const planIdsByClient = new Map<string, Set<string>>();
+
+      for (const row of rows) {
+        if (!latestSubMap.has(row.user_id)) {
+          latestSubMap.set(row.user_id, { plan_id: row.plan_id, expires_at: row.expires_at });
+        }
+        const planIds = planIdsByClient.get(row.user_id) ?? new Set<string>();
+        planIds.add(row.plan_id);
+        planIdsByClient.set(row.user_id, planIds);
+
         if (subMap.has(row.user_id)) continue;
-        if (row.expires_at && new Date(row.expires_at) < new Date()) continue;
+        if (row.status !== 'active') continue;
+        if (row.expires_at && new Date(row.expires_at) < now) continue;
         subMap.set(row.user_id, row.plan_id);
         subExtraMap.set(row.user_id, { amount_ars: row.amount_ars, mp_preapproval_id: row.mp_preapproval_id, expires_at: row.expires_at });
       }
       setActiveSubByClient(subMap);
       setActiveSubExtraByClient(subExtraMap);
+      setLatestSubByClient(latestSubMap);
+      setSubPlanIdsByClient(planIdsByClient);
 
       const evalMap = new Map<string, { id: string; status: string }>();
       for (const row of (evalRows as { id: string; client_id: string; status: string }[] | null) ?? []) {
@@ -323,6 +353,22 @@ export function ClientsPage(): React.JSX.Element {
     })();
   }, [clientsData]);
 
+  // Un cliente "ya tuvo Mentoría" si alguna de sus suscripciones (cualquier
+  // status/vigencia) fue de un plan plan_type='mentoria' — distingue una
+  // Mentoría vencida (no es un lead nuevo) de alguien que nunca la tuvo.
+  const everHadMentoriaByClient = useMemo(() => {
+    const set = new Set<string>();
+    for (const [clientId, planIds] of subPlanIdsByClient) {
+      for (const planId of planIds) {
+        if (plans.find((p) => p.id === planId)?.plan_type === 'mentoria') {
+          set.add(clientId);
+          break;
+        }
+      }
+    }
+    return set;
+  }, [subPlanIdsByClient, plans]);
+
   const planByClient = useMemo(() => {
     const map = new Map<string, ClientPlan>();
     for (const s of clients) {
@@ -333,14 +379,19 @@ export function ClientsPage(): React.JSX.Element {
           kind: planRow.plan_type === 'mentoria' ? 'mentoria' : 'base',
           label: planRow.plan_type === 'mentoria' ? 'Mentoría 1 a 1' : 'Base',
         });
-      } else if (evaluationByClient.has(s.id)) {
+      } else if (
+        !latestSubByClient.has(s.id) &&
+        evaluationByClient.get(s.id)?.status !== 'dismissed'
+      ) {
+        // Lead pre-pago: pidió evaluación de Mentoría pero nunca tuvo ninguna
+        // suscripción (ni siquiera vencida) — no confundir con un plan vencido.
         map.set(s.id, { kind: 'mentoria', label: 'Mentoría 1 a 1' });
       } else {
         map.set(s.id, { kind: 'none' });
       }
     }
     return map;
-  }, [clients, activeSubByClient, evaluationByClient, plans]);
+  }, [clients, activeSubByClient, evaluationByClient, latestSubByClient, plans]);
 
   // Fecha de vencimiento de la suscripción activa (solo Activos).
   const expiresByClient = useMemo(() => {
@@ -351,6 +402,18 @@ export function ClientsPage(): React.JSX.Element {
     }
     return map;
   }, [clients, activeSubByClient, activeSubExtraByClient]);
+
+  // Fecha en que venció la última suscripción de un cliente sin plan activo
+  // (columna "Venció" en Sin plan activo) — null si nunca tuvo ninguna.
+  const vencidoByClient = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const s of clients) {
+      if (activeSubByClient.has(s.id)) continue;
+      const latest = latestSubByClient.get(s.id);
+      if (latest) map.set(s.id, latest.expires_at);
+    }
+    return map;
+  }, [clients, activeSubByClient, latestSubByClient]);
 
   // Avisos de facturación: frecuencia eliminada (soft-delete) y/o precio
   // desactualizado vs. lo que este alumno paga en su cobro recurrente de MP.
@@ -482,9 +545,13 @@ export function ClientsPage(): React.JSX.Element {
       if (!ev || ev.status === 'dismissed') return false;
       const planId = activeSubByClient.get(s.id);
       const planRow = planId ? plans.find((p) => p.id === planId) : undefined;
-      return planRow?.plan_type !== 'mentoria';
+      if (planRow?.plan_type === 'mentoria') return false;
+      // Ya tuvo una Mentoría (vencida/cancelada) — no es una solicitud nueva,
+      // el entrenador la reactiva directo desde "Sin plan activo".
+      if (everHadMentoriaByClient.has(s.id)) return false;
+      return true;
     }),
-    [clients, evaluationByClient, activeSubByClient, plans],
+    [clients, evaluationByClient, activeSubByClient, everHadMentoriaByClient, plans],
   );
   const current = tab === 'active' ? active : tab === 'pending' ? pending : mentoriaRequests;
 
@@ -717,12 +784,15 @@ export function ClientsPage(): React.JSX.Element {
                 <th>Objetivo</th>
                 <th>Plan</th>
                 <th>Facturación</th>
+                <th>Venció</th>
                 <th>Solicitó</th>
                 <th>Acción</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => (
+              {filtered.map((s) => {
+                const vencidoAt = vencidoByClient.get(s.id) ?? null;
+                return (
                 <tr key={s.id}>
                   <td>
                     <div className="cell-user">
@@ -736,6 +806,11 @@ export function ClientsPage(): React.JSX.Element {
                   <td className="muted">{s.goal ?? '—'}</td>
                   <td><PlanBadge plan={planByClient.get(s.id) ?? { kind: 'none' }} /></td>
                   <td className="muted">—</td>
+                  <td className="muted">
+                    {vencidoAt
+                      ? new Date(vencidoAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : '—'}
+                  </td>
                   <td className="muted">{timeAgo(s.created_at)}</td>
                   <td>
                     <div className="client-pending-actions">
@@ -762,7 +837,8 @@ export function ClientsPage(): React.JSX.Element {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         ) : (

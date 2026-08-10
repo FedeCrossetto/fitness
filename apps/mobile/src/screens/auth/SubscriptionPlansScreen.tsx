@@ -299,7 +299,13 @@ type Tab = 'base' | 'mentoria';
  * esta pantalla directamente) — mismo patrón que los demás gates de la app. */
 type EvalFlowStep = 'form' | 'schedule' | 'thanks' | null;
 
-export function SubscriptionPlansScreen(): React.JSX.Element {
+interface Props {
+  /** true cuando llegamos acá porque el plan del cliente venció (no por ser
+   * primera vez) — muestra un aviso explicando por qué está bloqueado. */
+  expired?: boolean;
+}
+
+export function SubscriptionPlansScreen({ expired = false }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const signOut = useAuthStore((s) => s.signOut);
@@ -437,6 +443,15 @@ export function SubscriptionPlansScreen(): React.JSX.Element {
         </AppText>
       </View>
 
+      {expired ? (
+        <View style={styles.expiredBanner}>
+          <Ionicons name="alert-circle" size={18} color={authColors.background} />
+          <AppText variant="body13SemiBold" color={authColors.background} style={styles.expiredBannerText}>
+            Renová tu plan para seguir teniendo acceso a R3set
+          </AppText>
+        </View>
+      ) : null}
+
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -539,6 +554,16 @@ const styles = StyleSheet.create({
   },
   titleLine: { letterSpacing: -0.5 },
   brandLabel: { marginLeft: 'auto', letterSpacing: -0.5 },
+
+  expiredBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: authColors.lima,
+    paddingHorizontal: H_PAD,
+    paddingVertical: 10,
+  },
+  expiredBannerText: { flex: 1 },
 
   hero: { paddingHorizontal: H_PAD, paddingTop: 28, paddingBottom: 24 },
   heroLabel: { letterSpacing: 2, marginBottom: 10 },

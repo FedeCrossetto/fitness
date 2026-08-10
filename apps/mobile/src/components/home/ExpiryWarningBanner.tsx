@@ -7,6 +7,7 @@ import { AppText } from '../common';
 import { useAuthStore } from '../../stores/authStore';
 import { fetchActiveSubscriptionWithPlan } from '../../services/payments';
 import { isStaffProfile } from '../../services/clientAccess';
+import { notifyPlanExpiringSoon } from '../../services/notifications';
 
 const WARN_DAYS = 7;
 
@@ -37,7 +38,9 @@ export function ExpiryWarningBanner({ onPress }: Props): React.JSX.Element | nul
           const sub = await fetchActiveSubscriptionWithPlan(userId);
           if (!cancelled && sub?.expires_at) {
             const d = daysUntil(sub.expires_at);
-            setDaysLeft(d > 0 && d <= WARN_DAYS ? d : null);
+            const warn = d > 0 && d <= WARN_DAYS;
+            setDaysLeft(warn ? d : null);
+            if (warn) void notifyPlanExpiringSoon(sub.id, d);
           } else if (!cancelled) {
             setDaysLeft(null);
           }
@@ -51,23 +54,28 @@ export function ExpiryWarningBanner({ onPress }: Props): React.JSX.Element | nul
 
   if (daysLeft === null) return null;
 
-  const label =
+  const sub =
     daysLeft === 1
-      ? 'Tu plan vence mañana'
-      : `Tu plan vence en ${daysLeft} días`;
+      ? 'Tu plan vence mañana. Renovalo para no perder tu acceso.'
+      : `Tu plan vence en ${daysLeft} días. Renovalo para no perder tu acceso.`;
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label}. Tocá para renovar.`}
+      accessibilityLabel={`Renová tu plan. ${sub}`}
       style={styles.wrap}
     >
       <View style={styles.row}>
-        <Ionicons name="time-outline" size={16} color={colors.states.warning} />
-        <AppText variant="body13Medium" color={colors.states.warning} style={styles.text}>
-          {label}
-        </AppText>
+        <Ionicons name="time-outline" size={18} color={colors.states.warning} />
+        <View style={styles.copy}>
+          <AppText variant="body13SemiBold" color={colors.states.warning}>
+            Renová tu plan
+          </AppText>
+          <AppText variant="body12" color={colors.states.warning} style={styles.text}>
+            {sub}
+          </AppText>
+        </View>
         <Ionicons name="chevron-forward" size={14} color={colors.states.warning} />
       </View>
     </Pressable>
@@ -89,5 +97,6 @@ const createStyles = (colors: Colors) =>
       alignItems: 'center',
       gap: spacing.sm,
     },
-    text: { flex: 1 },
+    copy: { flex: 1, gap: 2 },
+    text: { lineHeight: 16 },
   });

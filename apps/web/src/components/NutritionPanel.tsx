@@ -17,8 +17,8 @@ function todayIso(): string {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
-const MEAL_LABEL: Record<MealType, string> = { DES: 'Desayuno', ALM: 'Almuerzo', MER: 'Merienda', CEN: 'Cena', COL: 'Colación' };
-const MEAL_ORDER: MealType[] = ['DES', 'ALM', 'MER', 'CEN', 'COL'];
+const MEAL_LABEL: Record<MealType, string> = { PRE: 'Pre entreno', DES: 'Desayuno', ALM: 'Almuerzo', MER: 'Merienda', CEN: 'Cena', COL: 'Colación' };
+const MEAL_ORDER: MealType[] = ['PRE', 'DES', 'ALM', 'MER', 'CEN', 'COL'];
 
 export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.Element {
   const [meals, setMeals] = useState<MealLogRow[]>([]);

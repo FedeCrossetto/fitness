@@ -29,7 +29,11 @@ interface HealthValue {
 type HealthCallback<T> = (error: string | null, results: T) => void;
 
 interface AppleHealthKitModule {
-  Constants: { Permissions: Record<string, string> };
+  Constants: { Permissions: Record<string, string>; Activities?: Record<string, string> };
+  saveWorkout?: (
+    options: { type: string; startDate: string; endDate: string; energyBurned?: number; energyBurnedUnit?: string },
+    callback: (error: string | null) => void
+  ) => void;
   isAvailable: (callback: (error: string | null, available: boolean) => void) => void;
   initHealthKit: (permissions: unknown, callback: (error: string | null) => void) => void;
   getLatestWeight: (options: { unit: string }, callback: HealthCallback<HealthValue>) => void;
@@ -134,6 +138,37 @@ export async function initHealthKit(): Promise<boolean> {
     [p.StepCount, p.Weight, p.HeartRate, p.SleepAnalysis].filter(Boolean),
     [p.Weight].filter(Boolean)
   );
+}
+
+/** Escribe un entrenamiento completado en Apple Health (si el módulo está disponible). */
+export async function saveWorkoutToHealth(opts: {
+  workoutType: string | null;
+  start: Date;
+  end: Date;
+}): Promise<boolean> {
+  const health = getModule();
+  if (!health?.saveWorkout) return false;
+  const p = health.Constants.Permissions;
+  const granted = await initHealthKitWithPermissions([], [p.Workout].filter(Boolean));
+  if (!granted) return false;
+
+  const activities = health.Constants.Activities ?? {};
+  const type =
+    opts.workoutType === 'cardio'
+      ? activities.MixedCardio ?? activities.CrossTraining
+      : activities.TraditionalStrengthTraining ?? activities.FunctionalStrengthTraining;
+  if (!type) return false;
+
+  return new Promise((resolve) => {
+    health.saveWorkout!(
+      {
+        type,
+        startDate: toHealthKitDate(opts.start),
+        endDate: toHealthKitDate(opts.end),
+      },
+      (error) => resolve(!error)
+    );
+  });
 }
 
 async function readTodayStepsFromModule(): Promise<number | null> {

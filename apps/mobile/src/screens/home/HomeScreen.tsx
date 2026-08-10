@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withDelay, withSpring, interpolate, Extrapolation } from 'react-native-reanimated';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { layout, radius, spacing, Colors, useThemedStyles, useTheme, illustrations } from '../../theme';
+import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { todayISO, formatShortDate, formatDayMonth } from '../../lib/dates';
 import { useTranslation } from '../../stores/i18nStore';
 import { useClientConfig } from '../../config/useClientConfig';
@@ -30,6 +30,7 @@ import { SubscriptionBanner } from '../../components/home/SubscriptionBanner';
 import { ExpiryWarningBanner } from '../../components/home/ExpiryWarningBanner';
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
 import { ActiveIntervalSessionBanner } from '../../components/training/ActiveIntervalSessionBanner';
+import { TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { useAuthStore } from '../../stores/authStore';
 import { useGoalsStore } from '../../stores/goalsStore';
 import { computeMacroTotals, useNutritionStore } from '../../stores/nutritionStore';
@@ -341,7 +342,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
             style={styles.headerTrophyBtn}
             hitSlop={8}
           >
-            <Image source={illustrations.trophy} style={styles.headerTrophyIcon} contentFit="contain" />
+            <TrophyBadge size={40} icon="trophy" />
             <Animated.View style={[styles.headerBadge, badgeAnimStyle]}>
               <AppText variant="caps11" color={colors.primary.onText}>
                 {trophyTotal > 9 ? '9+' : trophyTotal}

@@ -42,7 +42,7 @@ const ConsultationFormPage = lazy(() => import('@/pages/ConsultationForm').then(
 const WaiverSettingsPage   = lazy(() => import('@/pages/WaiverSettings').then((m) => ({ default: m.WaiverSettingsPage })));
 const NotificationSettingsPage = lazy(() => import('@/pages/NotificationSettings').then((m) => ({ default: m.NotificationSettingsPage })));
 const AnnouncementsPage    = lazy(() => import('@/pages/Announcements').then((m) => ({ default: m.AnnouncementsPage })));
-const ChallengesPage       = lazy(() => import('@/pages/Challenges').then((m) => ({ default: m.ChallengesPage })));
+const GoalsAdminPage       = lazy(() => import('@/pages/GoalsAdmin').then((m) => ({ default: m.GoalsAdminPage })));
 
 function Protected(): React.JSX.Element {
   const { session, canManage, loading, signOut, role } = useAuth();
@@ -92,7 +92,7 @@ function App(): React.JSX.Element {
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/groups/:id" element={<GroupDetailPage />} />
-            <Route path="/challenges" element={<ChallengesPage />} />
+            <Route path="/challenges" element={<GoalsAdminPage />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/clients/:id" element={<ClientDetailPage />} />
             <Route path="/payments" element={<PaymentsPage />} />

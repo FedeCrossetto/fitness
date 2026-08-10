@@ -60,6 +60,7 @@ export type NutritionStackParamList = {
   };
   BarcodeScanner: { mealType: MealType; purpose?: 'create' | 'add' };
   VoiceLog: { mealType: MealType; purpose?: 'create' | 'add' };
+  LogMeal: undefined;
 };
 
 export type ProgressStackParamList = {

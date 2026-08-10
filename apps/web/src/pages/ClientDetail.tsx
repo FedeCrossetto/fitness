@@ -21,6 +21,7 @@ import { TERMS_VERSION, APP_TERMS_URL } from '@reset-fitness/shared';
 import { ClientProgramPanel } from '@/components/ClientProgramPanel';
 import { WorkoutFeed } from '@/components/WorkoutPost';
 import { BodyMeasurementsPanel } from '@/components/BodyMeasurementsPanel';
+import { GoalsPanel } from '@/components/GoalsPanel';
 import { ClientOverview } from '@/components/ClientOverview';
 import { NutritionPanel } from '@/components/NutritionPanel';
 import { ExerciseStatsPanel } from '@/components/ExerciseStatsPanel';
@@ -151,7 +152,7 @@ async function resolveClientSubscription(row: SubscriptionRowBase, trainerId: st
   };
 }
 
-type Tab = 'resumen' | 'entrenos' | 'exstats' | 'nutricion' | 'medidas' | 'fotos' | 'engagement' | 'deslinde' | 'facturacion' | 'config';
+type Tab = 'resumen' | 'entrenos' | 'exstats' | 'nutricion' | 'medidas' | 'metas' | 'fotos' | 'engagement' | 'deslinde' | 'facturacion' | 'config';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'resumen',     label: 'Resumen'      },
@@ -159,6 +160,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'exstats',     label: 'Estadísticas' },
   { key: 'nutricion',   label: 'Nutrición'    },
   { key: 'medidas',     label: 'Medidas'      },
+  { key: 'metas',       label: 'Metas'        },
   { key: 'fotos',       label: 'Fotos'        },
   { key: 'engagement',  label: 'Engagement'   },
   { key: 'facturacion', label: 'Facturación'  },
@@ -539,6 +541,11 @@ export function ClientDetailPage(): React.JSX.Element {
         {/* MEDIDAS */}
         {tab === 'medidas' && clientId && (
           <BodyMeasurementsPanel clientId={clientId} />
+        )}
+
+        {/* METAS */}
+        {tab === 'metas' && clientId && (
+          <GoalsPanel clientId={clientId} />
         )}
 
         {/* FOTOS */}

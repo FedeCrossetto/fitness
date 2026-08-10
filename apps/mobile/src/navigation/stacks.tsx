@@ -47,6 +47,7 @@ import { CardioLogScreen } from '../screens/training/CardioLogScreen';
 import { MealsDayScreen } from '../screens/nutrition/MealsDayScreen';
 import { FoodDetailScreen } from '../screens/nutrition/FoodDetailScreen';
 import { BarcodeScannerScreen } from '../screens/nutrition/BarcodeScannerScreen';
+import { LogMealScreen } from '../screens/nutrition/LogMealScreen';
 import { VoiceLogScreen } from '../screens/nutrition/VoiceLogScreen';
 
 import { ProgressDashboardScreen } from '../screens/progress/ProgressDashboardScreen';
@@ -137,6 +138,7 @@ export function NutritionStack(): React.JSX.Element {
       <Nutrition.Screen name="FoodDetail" component={FoodDetailScreen} options={{ presentation: 'modal' }} />
       <Nutrition.Screen name="BarcodeScanner" component={BarcodeScannerScreen} options={{ presentation: 'fullScreenModal' }} />
       <Nutrition.Screen name="VoiceLog" component={VoiceLogScreen} options={{ presentation: 'modal' }} />
+      <Nutrition.Screen name="LogMeal" component={LogMealScreen} options={{ presentation: 'modal' }} />
     </Nutrition.Navigator>
     </ErrorBoundary>
   );

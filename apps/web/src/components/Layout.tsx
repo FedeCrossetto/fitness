@@ -94,7 +94,7 @@ export function Layout(): React.JSX.Element {
       section: t.web.nav_main,
       items: [
         { to: '/',           label: t.web.overview,    end: true, icon: () => <GridIcon />       },
-        { to: '/challenges', label: t.web.challenges,            icon: () => <TrophyIcon />     },
+        { to: '/challenges', label: t.web.goals,                 icon: () => <TrophyIcon />     },
         { to: '/groups',     label: t.web.groups,                icon: () => <GroupsIcon />     },
         { to: '/clients',    label: t.web.clients,               icon: () => <UsersIcon />      },
       ],

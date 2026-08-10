@@ -8,6 +8,8 @@ interface CountUpProps {
   style?: StyleProp<TextStyle>;
   suffix?: string;
   prefix?: string;
+  /** Recorta ceros finales: con decimals=2, 1.50 → "1.5" y 0.25 queda "0.25". */
+  trimZeros?: boolean;
 }
 
 function easeOutCubic(t: number): number {
@@ -21,6 +23,7 @@ export function CountUp({
   style,
   suffix = '',
   prefix = '',
+  trimZeros = false,
 }: CountUpProps): React.JSX.Element {
   const [display, setDisplay] = useState(0);
   const rafRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -46,9 +49,16 @@ export function CountUp({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, duration]);
 
+  let formatted = display.toFixed(decimals);
+  if (trimZeros && decimals > 1) {
+    // Deja al menos un decimal: "1.50" → "1.5", "3.00" → "3.0", "0.25" queda igual.
+    formatted = formatted.replace(/0+$/, '');
+    if (formatted.endsWith('.')) formatted += '0';
+  }
+
   return (
     <Text style={style}>
-      {prefix}{display.toFixed(decimals)}{suffix}
+      {prefix}{formatted}{suffix}
     </Text>
   );
 }

@@ -6,7 +6,7 @@ import { staleWhileRevalidate, invalidateCache } from '../lib/cache';
 import { deletePrivateImage } from '../services/storage';
 import { backfillWeightFromConsultation, mergeMeasurementFields } from '../services/measurements';
 import { validateBodyMeasurements } from '@reset-fitness/shared';
-import { todayISO } from '../lib/dates';
+import { addDays, todayISO } from '../lib/dates';
 import { clientConfig } from '../config/clientConfig';
 import type { BodyMeasurementRow, HydrationLogRow, PhotoPosition, ProgressPhotoRow } from '../types/database';
 
@@ -20,6 +20,8 @@ interface ProgressState {
 
   hydrationToday: HydrationLogRow | null;
   hydrationLoading: boolean;
+  /** Registros de hidratación de los últimos 7 días (incluye hoy). */
+  hydrationWeek: HydrationLogRow[];
 
   steps: number;
   setSteps: (steps: number) => void;
@@ -35,6 +37,7 @@ interface ProgressState {
   addPhoto: (userId: string, position: PhotoPosition, photoUrl: string, weekNumber: number) => Promise<boolean>;
   deletePhoto: (photoId: string, photoUrl: string) => Promise<boolean>;
   loadHydration: (userId: string) => Promise<void>;
+  loadHydrationWeek: (userId: string) => Promise<void>;
   addWater: (userId: string, ml: number) => Promise<number | null>;
   setHydrationGoal: (userId: string, goalMl: number) => Promise<void>;
   reset: () => void;
@@ -50,6 +53,7 @@ export const useProgressStore = create<ProgressState>()(
   photosLoading: false,
   hydrationToday: null,
   hydrationLoading: false,
+  hydrationWeek: [],
   steps: 0,
   healthConnected: false,
   homePhotosHidden: false,
@@ -205,6 +209,29 @@ export const useProgressStore = create<ProgressState>()(
     }
   },
 
+  loadHydrationWeek: async (userId) => {
+    const today = todayISO();
+    try {
+      await staleWhileRevalidate<HydrationLogRow[]>(
+        `hydration:week:${userId}:${today}`,
+        async () => {
+          const { data, error } = await supabase
+            .from('hydration_logs')
+            .select('*')
+            .eq('user_id', userId)
+            .gte('date', addDays(today, -6))
+            .lte('date', today)
+            .order('date', { ascending: true });
+          if (error) throw error;
+          return data ?? [];
+        },
+        (data) => set({ hydrationWeek: data })
+      );
+    } catch {
+      // El gráfico semanal es secundario: si falla, queda vacío.
+    }
+  },
+
   addWater: async (userId, ml) => {
     const prev = get().hydrationToday;
     const totalMl = Math.max(0, (prev?.total_ml ?? 0) + ml);
@@ -213,7 +240,12 @@ export const useProgressStore = create<ProgressState>()(
     const optimistic = prev
       ? { ...prev, total_ml: totalMl }
       : ({ id: 'optimistic', user_id: userId, date: todayISO(), total_ml: totalMl, goal_ml: goalMl } as HydrationLogRow);
-    set({ hydrationToday: optimistic });
+    const prevWeek = get().hydrationWeek;
+    const patchWeek = (row: HydrationLogRow) => [
+      ...get().hydrationWeek.filter((r) => r.date !== row.date),
+      row,
+    ].sort((a, b) => (a.date < b.date ? -1 : 1));
+    set({ hydrationToday: optimistic, hydrationWeek: patchWeek(optimistic) });
     try {
       const { data, error } = await supabase
         .from('hydration_logs')
@@ -224,10 +256,10 @@ export const useProgressStore = create<ProgressState>()(
         .select()
         .single();
       if (error) throw error;
-      set({ hydrationToday: data });
+      set({ hydrationToday: data, hydrationWeek: patchWeek(data) });
       return data.total_ml;
     } catch {
-      set({ hydrationToday: prev }); // revert on failure
+      set({ hydrationToday: prev, hydrationWeek: prevWeek }); // revert on failure
       return null;
     }
   },
@@ -242,7 +274,13 @@ export const useProgressStore = create<ProgressState>()(
       )
       .select()
       .single();
-    if (data) set({ hydrationToday: data });
+    if (data) {
+      set((s) => ({
+        hydrationToday: data,
+        hydrationWeek: [...s.hydrationWeek.filter((r) => r.date !== data.date), data]
+          .sort((a, b) => (a.date < b.date ? -1 : 1)),
+      }));
+    }
   },
 
   reset: () => set({
@@ -253,6 +291,7 @@ export const useProgressStore = create<ProgressState>()(
     photosLoading: false,
     hydrationToday: null,
     hydrationLoading: false,
+    hydrationWeek: [],
     steps: 0,
   }),
     }),

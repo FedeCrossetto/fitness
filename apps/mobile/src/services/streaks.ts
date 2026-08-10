@@ -58,8 +58,16 @@ export async function computeAchievements(userId: string): Promise<Achievement[]
   const workouts = workoutsRes.count ?? 0;
   const meals = mealsRes.count ?? 0;
   const hydrationDays = hydrationRes.count ?? 0;
+  const wonToday = trophyStats.dates.includes(todayISO());
 
   return [
+    {
+      key: 'trophy-today',
+      title: 'Trofeo del día',
+      description: wonToday ? '¡Ya lo ganaste hoy!' : 'Cumplí tus 4 metas de hoy para ganarlo',
+      achieved: wonToday,
+      icon: 'trophy',
+    },
     { key: 'first-trophy', title: 'Primer trofeo', description: 'Completaste todas tus metas en un día', achieved: trophyStats.total >= 1, icon: 'trophy' },
     { key: 'trophy-7', title: 'Coleccionista', description: '7 días con todas las metas cumplidas', achieved: trophyStats.total >= 7, icon: 'trophy' },
     { key: 'trophy-30', title: 'Campeón', description: '30 trofeos acumulados', achieved: trophyStats.total >= 30, icon: 'medal' },

@@ -200,3 +200,33 @@ export async function scheduleDailyReminder(
 export async function cancelReminder(identifier: string): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => undefined);
 }
+
+const RENEWAL_NOTIF_PREFIX = 'reset-fitness:renewal-notified:';
+
+/**
+ * Popup local (no requiere backend) avisando que el plan está por vencer.
+ * Se dispara como mucho una vez por día por suscripción, para no repetir el
+ * aviso en cada apertura de la app dentro de la ventana de 7 días.
+ */
+export async function notifyPlanExpiringSoon(subscriptionId: string, daysLeft: number): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  const key = `${RENEWAL_NOTIF_PREFIX}${subscriptionId}:${today}`;
+  if (await AsyncStorage.getItem(key)) return;
+
+  const body =
+    daysLeft === 1
+      ? 'Tu plan vence mañana. Renovalo para no perder tu acceso a R3set.'
+      : `Tu plan vence en ${daysLeft} días. Renovalo para no perder tu acceso a R3set.`;
+
+  await ensureAndroidChannels();
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Renová tu plan',
+      body,
+      data: { type: 'plan' },
+      sound: 'default',
+    },
+    trigger: null,
+  });
+  await AsyncStorage.setItem(key, '1');
+}

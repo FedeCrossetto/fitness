@@ -38,6 +38,21 @@ const GOAL_ICONS: Record<GoalType, keyof typeof Ionicons.glyphMap> = {
   custom: 'star-outline',
 };
 
+/** Títulos genéricos por tipo — capa extra sobre el backfill en la base,
+ * por si alguna fila vieja quedó con el número incrustado en el texto. */
+const GOAL_TITLES: Partial<Record<GoalType, string>> = {
+  hydration: 'Toma de agua',
+  steps: 'Pasos diarios',
+  meals: 'Registro de comidas',
+};
+
+/** A dónde navega cada tipo de meta al tocar la fila (sin entrada = no navega). */
+const GOAL_NAV: Partial<Record<GoalType, (nav: Props['navigation']) => void>> = {
+  hydration: (nav) => nav.navigate('Hydration'),
+  training: (nav) => nav.getParent()?.navigate('TrainingTab', { screen: 'Program' }),
+  meals: (nav) => nav.getParent()?.navigate('NutritionTab', { screen: 'LogMeal' }),
+};
+
 function formatGoalProgress(goal: DailyGoalRow): string {
   const current = goal.current_value ?? 0;
   const target = goal.target_value ?? 0;
@@ -167,17 +182,20 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
     ({ item }: { item: DailyGoalRow }) => {
       const canEdit = item.goal_type === 'custom' && !item.auto_track;
       const icon = GOAL_ICONS[item.goal_type ?? 'custom'];
+      const title = GOAL_TITLES[item.goal_type ?? 'custom'] ?? item.text;
       const showProgress = item.target_unit !== null && item.target_unit !== 'boolean';
       const target = item.target_value ?? 0;
       const barProgress = target > 0 ? (item.current_value ?? 0) / target : 0;
+      const navTarget = GOAL_NAV[item.goal_type ?? 'custom'];
 
       return (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={item.text}
+          accessibilityLabel={title}
+          onPress={navTarget ? () => navTarget(navigation) : undefined}
           onLongPress={canEdit ? () => openEdit(item) : undefined}
           delayLongPress={350}
-          style={({ pressed }) => [styles.goalCard, pressed && canEdit && styles.goalPressed]}
+          style={({ pressed }) => [styles.goalCard, pressed && (canEdit || navTarget) && styles.goalPressed]}
         >
           <Pressable
             accessibilityRole="checkbox"
@@ -202,7 +220,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
               color={item.completed ? colors.text.tertiary : colors.text.primary}
               style={item.completed ? styles.goalTextDone : undefined}
             >
-              {item.text}
+              {title}
             </AppText>
             {showProgress ? (
               <View style={styles.goalProgress}>
@@ -214,11 +232,13 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
             ) : null}
           </View>
 
-          {item.auto_track ? <Chip label="Auto" style={styles.autoChip} /> : null}
+          {navTarget ? (
+            <Ionicons name="chevron-forward" size={18} color={colors.text.tertiary} style={styles.goalChevron} />
+          ) : null}
         </Pressable>
       );
     },
-    [onToggle, openEdit, colors, styles]
+    [onToggle, openEdit, colors, styles, navigation]
   );
 
   let content: React.JSX.Element;
@@ -418,7 +438,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   goalProgress: { marginTop: spacing.xs },
   goalBar: { alignSelf: 'stretch' },
   goalProgressText: { marginTop: spacing.xxs },
-  autoChip: { minHeight: 28, paddingVertical: spacing.xxs },
+  goalChevron: { marginLeft: spacing.xs },
   sheetLabel: { marginTop: spacing.md, marginBottom: spacing.xs },
   chipRow: { flexDirection: 'row', gap: spacing.xs },
   sheetHint: { marginTop: spacing.sm, marginBottom: spacing.lg },

@@ -14,7 +14,7 @@ export type UserRole = 'client' | 'trainer' | 'admin';
 export type GoalType = 'hydration' | 'steps' | 'training' | 'meals' | 'custom';
 export type GoalUnit = 'ml' | 'steps' | 'minutes' | 'meals' | 'boolean';
 export type WorkoutType = 'fuerza' | 'cardio' | 'descanso' | 'movilidad' | 'tecnica';
-export type MealType = 'DES' | 'ALM' | 'MER' | 'CEN' | 'COL';
+export type MealType = 'DES' | 'ALM' | 'MER' | 'CEN' | 'COL' | 'PRE';
 export type FoodSource = 'manual' | 'voice' | 'barcode' | 'openfoodfacts' | 'import';
 export type MacroSource = 'openfoodfacts' | 'manual' | 'user_food' | 'catalog' | 'voice' | 'barcode';
 export type PhotoPosition = 'frente' | 'perfil' | 'espalda';
@@ -39,6 +39,8 @@ export interface ProfileRow {
    * Null para cuentas creadas antes de que este registro existiera. */
   terms_accepted_at: string | null;
   terms_version: string | null;
+  /** Última vez que el alumno abrió sesión en la app (actividad real). */
+  last_login_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -66,6 +68,8 @@ export interface GoalTemplateRow {
   color: string | null;
   is_active: boolean | null;
   sort_order: number | null;
+  /** Dueño del override: null = default de plataforma, con valor = solo ese coach. */
+  trainer_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -126,6 +130,12 @@ export interface WorkoutLogRow {
   distance: number | null;
   distance_unit: string | null;
   duration_seconds: number | null;
+  /** Path de la foto del entreno en el bucket privado, o null. */
+  photo_url: string | null;
+  visibility: 'private' | 'public';
+  gym_name: string | null;
+  /** Fecha y hora real de la sesión (editable desde el resumen). */
+  performed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -730,6 +740,16 @@ export interface Database {
         Args: { p_user_id: string; p_date: string };
         Returns: undefined;
       };
+      /** El entrenador sincroniza la meta de HOY de un alumno tras editarla/deshabilitarla. */
+      trainer_sync_client_goal: {
+        Args: { p_user_id: string; p_goal_type: string; p_date: string };
+        Returns: undefined;
+      };
+      /** Sincroniza una meta personalizada puntual (varias pueden coexistir bajo goal_type='custom'). */
+      trainer_sync_custom_goal: {
+        Args: { p_assignment_id: string; p_date: string };
+        Returns: undefined;
+      };
       get_invite_preview: {
         Args: { p_invite_code: string };
         Returns: Json;
@@ -825,6 +845,11 @@ export interface Database {
       get_my_active_program_key: {
         Args: Record<string, never>;
         Returns: string | null;
+      };
+      /** Marca profiles.last_login_at = now() para el usuario autenticado. */
+      touch_last_login: {
+        Args: Record<string, never>;
+        Returns: undefined;
       };
       i_have_ever_had_a_program: {
         Args: Record<string, never>;

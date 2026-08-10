@@ -4,9 +4,23 @@ import { staleWhileRevalidate } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import type { DailyGoalRow, GoalType, GoalUnit } from '../types/database';
 import { useUiStore } from './uiStore';
+import { useProgressStore } from './progressStore';
+import { fetchTodaySteps } from '../services/steps';
 
 function toastError(message: string): void {
   useUiStore.getState().showToast('error', message);
+}
+
+/** ¿Esta lista de metas del día está completa (y no vacía)? */
+function allCompleted(goals: DailyGoalRow[]): boolean {
+  return goals.length > 0 && goals.every((g) => g.completed);
+}
+
+/** Si `before` no estaba completo y `after` sí, dispara el festejo de trofeo del día. */
+function maybeCelebrateTrophy(before: DailyGoalRow[], after: DailyGoalRow[]): void {
+  if (!allCompleted(before) && allCompleted(after)) {
+    useUiStore.getState().triggerTrophyCelebration(after.length);
+  }
 }
 
 interface GoalsState {
@@ -22,10 +36,16 @@ interface GoalsState {
   updateGoal: (goalId: string, data: Partial<Pick<DailyGoalRow, 'text' | 'target_value' | 'target_unit'>>) => Promise<boolean>;
   deleteGoal: (goalId: string) => Promise<boolean>;
   toggleGoal: (goalId: string) => Promise<void>;
-  /** Sincroniza una meta auto-trackeable con la actividad real (vía RPC). */
-  syncAutoGoal: (userId: string, goalType: GoalType, currentValue: number) => Promise<boolean>;
+  /** Sincroniza una meta auto-trackeable con la actividad real (vía RPC).
+   * `celebrate=false` para resyncs silenciosos (ver loadToday) que no deben
+   * disparar el festejo de trofeo aunque completen el día. */
+  syncAutoGoal: (userId: string, goalType: GoalType, currentValue: number, celebrate?: boolean) => Promise<boolean>;
   /** Actualiza la meta de comidas según los registros del día. */
-  syncMealsGoal: (userId: string) => Promise<boolean>;
+  syncMealsGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
+  /** Actualiza la meta de agua según el total de hoy en Hidratación. */
+  syncHydrationGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
+  /** Actualiza la meta de pasos según el conteo real del dispositivo. */
+  syncStepsGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
 }
 
 export const useGoalsStore = create<GoalsState>((set, get) => ({
@@ -55,7 +75,20 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
         (data) => set({ goals: data, loading: false })
       );
 
-      await get().syncMealsGoal(userId);
+      // Metas auto-trackeadas: si el día se acaba de generar/resincronizar
+      // (ej. el coach cambió un target), current_value puede venir en 0
+      // hasta que se recalcula contra la fuente real de cada una.
+      // celebrate=false: este resync es "silencioso" — pasa cada vez que se
+      // abre la pantalla, así que NUNCA debe disparar el festejo de trofeo
+      // (eso quedó reservado para una acción real: tocar el check, cargar
+      // agua/comida, etc.). Si además dispara justo durante la transición de
+      // entrada a la pantalla, abrir el modal de celebración en ese momento
+      // puede chocar con la navegación en curso y cerrar la app.
+      await Promise.all([
+        get().syncMealsGoal(userId, false),
+        get().syncHydrationGoal(userId, false),
+        get().syncStepsGoal(userId, false),
+      ]);
     } catch {
       set({ loading: false, error: 'No pudimos cargar tus metas de hoy.' });
       toastError('No pudimos cargar tus metas de hoy.');
@@ -119,20 +152,25 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
   },
 
   toggleGoal: async (goalId) => {
-    const goal = get().goals.find((g) => g.id === goalId);
+    const before = get().goals;
+    const goal = before.find((g) => g.id === goalId);
     if (!goal) return;
     const completed = !goal.completed;
+    const after = before.map((g) => (g.id === goalId ? { ...g, completed } : g));
     // Optimista
-    set({ goals: get().goals.map((g) => (g.id === goalId ? { ...g, completed } : g)) });
+    set({ goals: after });
     const { error } = await supabase.from('daily_goals').update({ completed }).eq('id', goalId);
     if (error) {
       set({ goals: get().goals.map((g) => (g.id === goalId ? { ...g, completed: !completed } : g)) });
       toastError('No pudimos actualizar la meta.');
+      return;
     }
+    maybeCelebrateTrophy(before, after);
   },
 
-  syncAutoGoal: async (userId, goalType, currentValue) => {
+  syncAutoGoal: async (userId, goalType, currentValue, celebrate = true) => {
     try {
+      const before = get().goals;
       const { data, error } = await supabase.rpc('update_goal_progress', {
         p_user_id: userId,
         p_date: todayISO(),
@@ -141,12 +179,12 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
       });
       if (error) throw error;
       if (data && data.length > 0) {
-        set({
-          goals: get().goals.map((g) => {
-            const hit = data.find((d) => d.goal_id === g.id);
-            return hit ? { ...g, current_value: currentValue, completed: hit.is_now_completed } : g;
-          }),
+        const after = before.map((g) => {
+          const hit = data.find((d) => d.goal_id === g.id);
+          return hit ? { ...g, current_value: currentValue, completed: hit.is_now_completed } : g;
         });
+        set({ goals: after });
+        if (celebrate) maybeCelebrateTrophy(before, after);
         return data.some((d) => !d.was_completed && d.is_now_completed);
       }
       return false;
@@ -155,7 +193,7 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     }
   },
 
-  syncMealsGoal: async (userId) => {
+  syncMealsGoal: async (userId, celebrate = true) => {
     const date = todayISO();
     try {
       const { data, error } = await supabase
@@ -165,7 +203,31 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
         .eq('date', date);
       if (error) throw error;
       const count = new Set((data ?? []).map((r) => r.meal_type)).size;
-      return get().syncAutoGoal(userId, 'meals', count);
+      return get().syncAutoGoal(userId, 'meals', count, celebrate);
+    } catch {
+      return false;
+    }
+  },
+
+  syncHydrationGoal: async (userId, celebrate = true) => {
+    try {
+      await useProgressStore.getState().loadHydration(userId);
+      const totalMl = useProgressStore.getState().hydrationToday?.total_ml ?? 0;
+      return get().syncAutoGoal(userId, 'hydration', totalMl, celebrate);
+    } catch {
+      return false;
+    }
+  },
+
+  syncStepsGoal: async (userId, celebrate = true) => {
+    try {
+      // Mismo gate que useStepsAutoSync: sin Salud/Health Connect conectado
+      // no hay de dónde leer pasos reales.
+      if (!useProgressStore.getState().healthConnected) return false;
+      const steps = await fetchTodaySteps(true);
+      if (steps === null) return false;
+      useProgressStore.getState().setSteps(steps);
+      return get().syncAutoGoal(userId, 'steps', steps, celebrate);
     } catch {
       return false;
     }
