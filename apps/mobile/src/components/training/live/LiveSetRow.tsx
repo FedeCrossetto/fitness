@@ -1,0 +1,198 @@
+import React, { useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { Ionicons } from '@expo/vector-icons';
+import { formatPreviousSetLine, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { Colors, fontFamily, layout, radius, spacing, useTheme, useThemedStyles } from '../../../theme';
+import { hapticSelect, hapticWarning } from '../../../lib/haptics';
+import { suggestedSetValues } from '../../../lib/trainingSession';
+import { useTranslation } from '../../../stores/i18nStore';
+import { AppText } from '../../common';
+import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from '../../nutrition/SwipeDeleteAction';
+
+/** Anchos compartidos entre el encabezado de la tabla y las filas. */
+export const setColumns = StyleSheet.create({
+  set: { width: 40, alignItems: 'center' },
+  previous: { flex: 1.2, alignItems: 'center' },
+  input: { flex: 1, minWidth: 0 },
+  check: { width: 40, alignItems: 'center' },
+});
+
+function parseValue(text: string, decimals: boolean): number | null {
+  const value = decimals ? Number.parseFloat(text.replace(',', '.')) : Number.parseInt(text, 10);
+  return Number.isFinite(value) ? value : null;
+}
+
+interface NumberCellProps {
+  value: number | null;
+  placeholder: number | null;
+  decimals?: boolean;
+  label: string;
+  onChange: (value: number | null) => void;
+}
+
+function NumberCell({ value, placeholder, decimals = false, label, onChange }: NumberCellProps): React.JSX.Element {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  // Mientras se edita mandan las teclas: si no, "7." se vuelve 7 y no se puede escribir 7.5.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  return (
+    <TextInput
+      style={[styles.input, setColumns.input, draft !== null && styles.inputFocused]}
+      accessibilityLabel={label}
+      keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
+      placeholder={placeholder != null ? String(placeholder) : '—'}
+      placeholderTextColor={colors.text.tertiary}
+      selectTextOnFocus
+      maxLength={6}
+      value={draft ?? (value != null ? String(value) : '')}
+      onFocus={() => setDraft(value != null ? String(value) : '')}
+      onBlur={() => setDraft(null)}
+      onChangeText={(text) => {
+        setDraft(text);
+        onChange(parseValue(text, decimals));
+      }}
+    />
+  );
+}
+
+interface LiveSetRowProps {
+  exercise: WorkoutSessionExercise;
+  set: WorkoutSessionSet;
+  onChange: (patch: Partial<Pick<WorkoutSessionSet, 'weightKg' | 'reps'>>) => void;
+  onToggle: () => void;
+  /** null = no se puede quitar (es la única serie). */
+  onRemove: (() => void) | null;
+}
+
+export function LiveSetRow({ exercise, set, onChange, onToggle, onRemove }: LiveSetRowProps): React.JSX.Element {
+  const { colors } = useTheme();
+  const { t, i18n } = useTranslation();
+  const styles = useThemedStyles(createStyles);
+  const swipeRef = useRef<SwipeableMethods>(null);
+  const previous = exercise.previousSets.find((item) => item.setNumber === set.setNumber);
+  const suggested = suggestedSetValues(exercise, set.setNumber);
+
+  const handleRemove = (): void => {
+    hapticWarning();
+    swipeRef.current?.close();
+    onRemove?.();
+  };
+
+  return (
+    <Swipeable
+      ref={swipeRef}
+      enabled={onRemove !== null}
+      renderRightActions={(_progress, translation) => (
+        <SwipeDeleteAction
+          translation={translation}
+          label={i18n(t.training.remove_set, { n: set.setNumber })}
+          onPress={handleRemove}
+          style={styles.deleteAction}
+          iconStyle={styles.deleteIcon}
+        />
+      )}
+      overshootRight={false}
+      rightThreshold={DELETE_ACTION_WIDTH / 2}
+      dragOffsetFromLeft={20}
+      dragOffsetFromRight={-20}
+    >
+      {/* Fondo opaco: si no, el rojo se ve a través de la fila al deslizar. */}
+      <View style={styles.rowBackground}>
+        <View style={[styles.row, set.completed && styles.rowDone]}>
+          <View style={[styles.badge, set.completed && styles.badgeDone]}>
+            <AppText variant="body14SemiBold" color={colors.text.primary}>{set.setNumber}</AppText>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={!previous}
+            hitSlop={8}
+            onPress={() => {
+              if (!previous) return;
+              hapticSelect();
+              onChange({ weightKg: previous.weightKg, reps: previous.reps });
+            }}
+            style={setColumns.previous}
+          >
+            <AppText variant="body13" color={colors.text.tertiary} numberOfLines={1}>
+              {previous ? formatPreviousSetLine(previous) : '—'}
+            </AppText>
+          </Pressable>
+
+          <NumberCell
+            decimals
+            label={t.training.kg_column}
+            value={set.weightKg}
+            placeholder={suggested.weightKg}
+            onChange={(weightKg) => onChange({ weightKg })}
+          />
+          <NumberCell
+            label={t.training.reps_column}
+            value={set.reps}
+            placeholder={suggested.reps}
+            onChange={(reps) => onChange({ reps })}
+          />
+
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: set.completed }}
+            accessibilityLabel={`${t.training.set_column} ${set.setNumber}`}
+            hitSlop={4}
+            onPress={onToggle}
+            style={({ pressed }) => [styles.badge, set.completed && styles.checkDone, pressed && styles.pressed]}
+          >
+            <Ionicons name="checkmark" size={20} color={set.completed ? colors.primary.onText : colors.text.tertiary} />
+          </Pressable>
+        </View>
+      </View>
+    </Swipeable>
+  );
+}
+
+const createStyles = (colors: Colors) =>
+  StyleSheet.create({
+    rowBackground: { backgroundColor: colors.background },
+    deleteAction: {
+      width: DELETE_ACTION_WIDTH,
+      // Que no asome una línea roja por los bordes con la fila cerrada.
+      marginVertical: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.states.error,
+    },
+    deleteIcon: { alignItems: 'center', justifyContent: 'center' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: layout.screenPadding,
+      paddingVertical: 6,
+    },
+    rowDone: { backgroundColor: colors.primary.muted },
+    badge: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface.elevated,
+    },
+    badgeDone: { backgroundColor: 'transparent' },
+    checkDone: { backgroundColor: colors.primary.default },
+    input: {
+      height: 40,
+      borderRadius: radius.sm,
+      borderWidth: 1,
+      borderColor: colors.border.default,
+      color: colors.text.primary,
+      fontFamily: fontFamily.semiBold,
+      fontSize: 16,
+      textAlign: 'center',
+      paddingVertical: 0,
+      paddingHorizontal: 4,
+    },
+    inputFocused: { borderColor: colors.primary.default },
+    pressed: { opacity: 0.7 },
+  });

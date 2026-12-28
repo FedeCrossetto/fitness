@@ -206,7 +206,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   attribution: { marginTop: spacing.md },
   closeButton: { position: 'absolute', left: layout.screenPadding },
   lookupOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: layout.screenPadding,

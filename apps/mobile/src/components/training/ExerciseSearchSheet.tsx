@@ -6,10 +6,7 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePreviewSheet } from './ExercisePreviewSheet';
 import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { useTranslation } from '../../stores/i18nStore';
-import { useTrainingStore } from '../../stores/trainingStore';
-import type { ExerciseRow } from '../../types/database';
-
-type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles' | 'external_source'>;
+import { useTrainingStore, type ExerciseSearchResult as CatalogExercise } from '../../stores/trainingStore';
 
 interface ExerciseSearchSheetProps {
   visible: boolean;

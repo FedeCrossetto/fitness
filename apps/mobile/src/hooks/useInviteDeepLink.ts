@@ -53,6 +53,8 @@ async function handleRecoveryUrl(url: string): Promise<boolean> {
 export function useInviteDeepLink(): void {
   useEffect(() => {
     const handle = async (url: string) => {
+      // La vuelta de Strava también trae `?code=`: no es una invitación.
+      if (url.startsWith('reset-fitness://strava')) return;
       const isRecovery = await handleRecoveryUrl(url);
       if (isRecovery) return;
       const code = parseInviteCodeFromUrl(url);

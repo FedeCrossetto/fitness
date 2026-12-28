@@ -1,4 +1,4 @@
-import type { Language } from '@reset-fitness/shared';
+import { getExercise3dModel, type Exercise3dModel, type Language } from '@reset-fitness/shared';
 import { localizedExercise } from './exerciseI18n';
 import type { ExerciseRow, WorkoutExerciseRow } from '../types/database';
 
@@ -10,6 +10,7 @@ export interface IntervalSegment {
   name: string;
   seconds: number;
   imageUrl: string | null;
+  model3d: Exercise3dModel | null;
   /** "RONDA 2/4" para los ejercicios de un circuito; null si no aplica. */
   roundLabel: string | null;
   /** null en descansos; usado para registrar qué ejercicios se completaron. */
@@ -29,6 +30,7 @@ function segmentFrom(item: IntervalItem, roundLabel: string | null, suffix: stri
     name,
     seconds: item.duration_seconds ?? DEFAULT_SEGMENT_SECONDS,
     imageUrl: isRest ? null : (item.exercise?.image_url ?? null),
+    model3d: isRest ? null : getExercise3dModel(item.exercise?.metadata),
     roundLabel,
     exerciseId: isRest ? null : item.exercise_id,
   };
@@ -61,10 +63,11 @@ export function buildIntervalTimeline(items: IntervalItem[], language: Language)
   return segments;
 }
 
-/** mm:ss a partir de segundos. */
+/** mm:ss (o h:mm:ss) a partir de segundos. */
 export function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.round(totalSeconds));
-  const mm = Math.floor(s / 60);
-  const ss = s % 60;
-  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }

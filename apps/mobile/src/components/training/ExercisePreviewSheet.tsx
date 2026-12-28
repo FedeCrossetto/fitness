@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
-import { ResizeMode, Video } from 'expo-av';
-import { canShowExerciseImage } from '@reset-fitness/shared';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { canShowExerciseImage, getExercise3dModel } from '@reset-fitness/shared';
 import { AppText, BottomSheet, Chip } from '../common';
 import { radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { supabase } from '../../lib/supabase';
 import { useTranslation } from '../../stores/i18nStore';
 import { localizedExercise } from '../../lib/exerciseI18n';
+import { Exercise3DView } from './Exercise3DView';
 import type { ExerciseRow } from '../../types/database';
 
 type ExerciseDetail = Pick<
@@ -21,6 +22,13 @@ interface ExercisePreviewSheetProps {
   exerciseId: string | null;
   subtitle?: string;
   fallback?: Pick<ExerciseDetail, 'name' | 'image_url'>;
+}
+
+function LoopingVideo({ uri, style }: { uri: string; style: StyleProp<ViewStyle> }): React.JSX.Element {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+  });
+  return <VideoView player={player} style={style} contentFit="contain" nativeControls />;
 }
 
 export function ExercisePreviewSheet({
@@ -91,7 +99,9 @@ export function ExercisePreviewSheet({
   const title = (exercise ? localizedExercise(exercise, language).name : null) ?? fallback?.name ?? '';
   const imageUrl = exercise?.image_url ?? fallback?.image_url ?? null;
   const videoUrl = exercise?.video_url ?? null;
-  const showImage = !videoUrl && canShowExerciseImage(imageUrl, exercise?.external_source);
+  const [failed3dId, setFailed3dId] = useState<string | null>(null);
+  const model3d = exercise && exercise.id !== failed3dId ? getExercise3dModel(exercise.metadata) : null;
+  const showImage = !videoUrl && !model3d && canShowExerciseImage(imageUrl, exercise?.external_source);
   const loc = exercise ? localizedExercise(exercise, language) : { instructions: [], muscle: null };
 
   return (
@@ -101,16 +111,15 @@ export function ExercisePreviewSheet({
           <ActivityIndicator color={colors.text.secondary} />
         </View>
       ) : (
-        <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+        <>
+        {/* Fuera del ScrollView: si no, girar el modelo competiría con el scroll. */}
+        {model3d && exercise ? (
+          <Exercise3DView key={exercise.id} model={model3d} style={styles.model} onError={() => setFailed3dId(exercise.id)} />
+        ) : null}
+        <ScrollView style={[styles.scroll, model3d && styles.scrollWith3d]} showsVerticalScrollIndicator={false}>
           {videoUrl ? (
             <View style={styles.mediaWrap}>
-              <Video
-                source={{ uri: videoUrl }}
-                style={styles.media}
-                resizeMode={ResizeMode.CONTAIN}
-                useNativeControls
-                isLooping
-              />
+              <LoopingVideo uri={videoUrl} style={styles.media} />
             </View>
           ) : showImage ? (
             <View style={styles.mediaWrap}>
@@ -165,6 +174,7 @@ export function ExercisePreviewSheet({
             </View>
           ) : null}
         </ScrollView>
+        </>
       )}
     </BottomSheet>
   );
@@ -173,7 +183,9 @@ export function ExercisePreviewSheet({
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
     center: { paddingVertical: spacing.xl, alignItems: 'center' },
-    scroll: { maxHeight: 520 },
+    scroll: { maxHeight: 520, flexShrink: 1 },
+    scrollWith3d: { maxHeight: 260 },
+    model: { height: 340, marginBottom: spacing.md },
     mediaWrap: {
       width: '100%',
       height: 280,

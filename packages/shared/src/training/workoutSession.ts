@@ -1,3 +1,5 @@
+import type { CardioSessionResult } from './cardioSession';
+
 export interface WorkoutSessionSet {
   id: string;
   setNumber: number;
@@ -10,6 +12,12 @@ export interface WorkoutSessionPreviousSet {
   setNumber: number;
   weightKg: number;
   reps: number;
+}
+
+export interface SetTarget {
+  reps: string | null;
+  kg: number | null;
+  rpe?: number | null;
 }
 
 export interface WorkoutSessionExercise {
@@ -29,6 +37,12 @@ export interface WorkoutSessionExercise {
   /** @deprecated Usar previousSets — resumen de la última serie completada */
   previousLabel: string | null;
   previousSets: WorkoutSessionPreviousSet[];
+  /** Ejercicios con el mismo valor se alternan en superserie. */
+  supersetGroup?: string | null;
+  /** Indicación del entrenador para este ejercicio (no la edita el alumno). */
+  coachNotes?: string | null;
+  /** Objetivo de cada serie cuando el entrenador las cargó una por una. */
+  setTargets?: SetTarget[] | null;
   notes: string;
   sets: WorkoutSessionSet[];
 }
@@ -36,12 +50,28 @@ export interface WorkoutSessionExercise {
 export interface WorkoutSessionDetail {
   workoutId: string;
   exercises: WorkoutSessionExercise[];
+  /** Resultado paso a paso de una sesión de cardio (`exercises` queda vacío). */
+  cardio?: CardioSessionResult;
 }
 
 export function parseRepsNumber(reps: string | null | undefined): number | null {
   if (!reps) return null;
   const match = reps.match(/\d+/);
   return match ? Number.parseInt(match[0], 10) : null;
+}
+
+/** "3 × 10 · 20 kg · RPE 8", o cada valor separado con "/" si cambia entre series. */
+export function describeSetTargets(targets: SetTarget[]): string {
+  const list = (values: string[]): string => (new Set(values).size === 1 ? values[0]! : values.join(' / '));
+  const present = (values: (string | number | null | undefined)[]): string[] | null =>
+    values.some((v) => v != null && v !== '') ? values.map((v) => (v == null || v === '' ? '–' : String(v).replace('.', ','))) : null;
+  const reps = present(targets.map((s) => s.reps?.trim()));
+  const kg = present(targets.map((s) => s.kg));
+  const rpe = present(targets.map((s) => s.rpe));
+  const parts = [reps ? (new Set(reps).size === 1 ? `${targets.length} × ${reps[0]}` : `${reps.join(' / ')} reps`) : `${targets.length} series`];
+  if (kg) parts.push(`${list(kg)} kg`);
+  if (rpe) parts.push(`RPE ${list(rpe)}`);
+  return parts.join(' · ');
 }
 
 export function createDefaultSets(

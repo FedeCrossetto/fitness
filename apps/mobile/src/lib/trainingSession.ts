@@ -4,6 +4,7 @@ import {
   createDefaultSets,
   findPreviousExerciseLabel,
   findPreviousSetsForExercise,
+  parseRepsNumber,
   type WorkoutSessionDetail,
   type WorkoutSessionExercise,
   type WorkoutSessionSet,
@@ -124,6 +125,9 @@ export async function buildSessionExercises(
     targetReps: item.reps,
     targetWeightKg: item.weight_kg,
     restSeconds: item.rest_seconds,
+    supersetGroup: item.superset_group,
+    coachNotes: item.notes,
+    setTargets: item.sets_detail?.length ? item.sets_detail : null,
     previousLabel: findPreviousExerciseLabel(previousLogs, item.exercise_id ?? ''),
     previousSets: findPreviousSetsForExercise(previousLogs, item.exercise_id ?? ''),
     notes: '',
@@ -200,8 +204,111 @@ export function addExerciseToSession(
   return { ...session, exercises: [...session.exercises, entry] };
 }
 
+export function removeSetFromExercise(session: ActiveSession, workoutExerciseId: string, setId: string): ActiveSession {
+  return {
+    ...session,
+    exercises: session.exercises.map((exercise) => {
+      if (exercise.workoutExerciseId !== workoutExerciseId || exercise.sets.length <= 1) return exercise;
+      return {
+        ...exercise,
+        sets: exercise.sets
+          .filter((set) => set.id !== setId)
+          .map((set, index) => ({ ...set, setNumber: index + 1 })),
+      };
+    }),
+  };
+}
+
+/**
+ * Peso y reps sugeridos para una serie vacía. Manda lo que pidió el entrenador
+ * para esa serie; lo que no fijó (casi siempre el peso) sale de la última vez.
+ */
+export function suggestedSetValues(
+  exercise: WorkoutSessionExercise,
+  setNumber: number,
+): { weightKg: number | null; reps: number | null } {
+  const previous =
+    exercise.previousSets.find((set) => set.setNumber === setNumber) ??
+    exercise.previousSets[exercise.previousSets.length - 1];
+  const target = exercise.setTargets?.[setNumber - 1];
+  return {
+    weightKg: target?.kg ?? previous?.weightKg ?? exercise.targetWeightKg,
+    reps: parseRepsNumber(target?.reps) ?? previous?.reps ?? parseRepsNumber(exercise.targetReps),
+  };
+}
+
+/** id de la fila → "Superserie", o "Superserie A" si hay más de una. */
+export function supersetLabels(rows: { id: string; group: string | null | undefined }[], name: string): Map<string, string> {
+  const groups = new Map<string, string[]>();
+  for (const { id, group } of rows) if (group) groups.set(group, [...(groups.get(group) ?? []), id]);
+  const real = [...groups.values()].filter((ids) => ids.length > 1);
+  return new Map(
+    real.flatMap((ids, index) =>
+      ids.map((id): [string, string] => [id, real.length > 1 ? `${name} ${String.fromCharCode(65 + index)}` : name]),
+    ),
+  );
+}
+
+/** Compañero de superserie al que le toca ahora: el que lleva menos series hechas. */
+export function nextInSuperset(session: ActiveSession, workoutExerciseId: string): WorkoutSessionExercise | null {
+  const current = session.exercises.find((item) => item.workoutExerciseId === workoutExerciseId);
+  if (!current?.supersetGroup) return null;
+  const doneSets = (item: WorkoutSessionExercise) => item.sets.filter((set) => set.completed).length;
+  const done = doneSets(current);
+  return (
+    session.exercises.find(
+      (item) =>
+        item !== current &&
+        item.supersetGroup === current.supersetGroup &&
+        doneSets(item) < done &&
+        item.sets.some((set) => !set.completed),
+    ) ?? null
+  );
+}
+
+/** Descanso de un ejercicio para esta sesión; null = apagado. */
+export function setExerciseRestSeconds(
+  session: ActiveSession,
+  workoutExerciseId: string,
+  seconds: number | null,
+): ActiveSession {
+  return {
+    ...session,
+    restEnabled: true,
+    exercises: session.exercises.map((exercise) => {
+      if (exercise.workoutExerciseId === workoutExerciseId) return { ...exercise, restSeconds: seconds };
+      // Sesión guardada con el descanso apagado para todos: prender uno no prende el resto.
+      return session.restEnabled ? exercise : { ...exercise, restSeconds: null };
+    }),
+    activeRest:
+      seconds == null && session.activeRest?.workoutExerciseId === workoutExerciseId ? null : session.activeRest,
+  };
+}
+
+export function startManualRest(session: ActiveSession, seconds: number, now = Date.now()): ActiveSession {
+  const exercise = session.exercises.find((item) => item.sets.some((set) => !set.completed)) ?? session.exercises[0];
+  if (!exercise) return session;
+  return {
+    ...session,
+    activeRest: { workoutExerciseId: exercise.workoutExerciseId, endsAt: now + seconds * 1000, totalSeconds: seconds },
+  };
+}
+
+export function adjustActiveRest(session: ActiveSession, deltaSeconds: number, now = Date.now()): ActiveSession {
+  if (!session.activeRest) return session;
+  const endsAt = session.activeRest.endsAt + deltaSeconds * 1000;
+  if (endsAt <= now) return { ...session, activeRest: null };
+  const remaining = Math.ceil((endsAt - now) / 1000);
+  return {
+    ...session,
+    activeRest: { ...session.activeRest, endsAt, totalSeconds: Math.max(session.activeRest.totalSeconds, remaining) },
+  };
+}
+
 export function startRestAfterSet(session: ActiveSession, workoutExerciseId: string): ActiveSession {
   if (!session.restEnabled) return { ...session, activeRest: null };
+  // En superserie se descansa al cerrar la vuelta, no entre un ejercicio y el otro.
+  if (nextInSuperset(session, workoutExerciseId)) return { ...session, activeRest: null };
   const exercise = session.exercises.find((item) => item.workoutExerciseId === workoutExerciseId);
   const seconds = exercise?.restSeconds;
   if (!seconds || seconds <= 0) return { ...session, activeRest: null };
@@ -217,11 +324,6 @@ export function startRestAfterSet(session: ActiveSession, workoutExerciseId: str
 
 export function clearActiveRest(session: ActiveSession): ActiveSession {
   return { ...session, activeRest: null };
-}
-
-export function toggleSessionRestEnabled(session: ActiveSession): ActiveSession {
-  const restEnabled = !session.restEnabled;
-  return { ...session, restEnabled, activeRest: restEnabled ? session.activeRest : null };
 }
 
 export function getRestRemainingSeconds(session: ActiveSession, now = Date.now()): number {
@@ -323,6 +425,9 @@ export function normalizeStoredSession(raw: unknown, detail: WorkoutDetailForSes
     targetReps: item.reps,
     targetWeightKg: item.weight_kg,
     restSeconds: item.rest_seconds,
+    supersetGroup: item.superset_group,
+    coachNotes: item.notes,
+    setTargets: item.sets_detail?.length ? item.sets_detail : null,
     previousLabel: null,
     previousSets: [],
     notes: '',

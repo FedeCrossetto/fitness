@@ -4,7 +4,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['node_modules/**', 'supabase/functions/**', 'scripts/**', 'src/generated/**'],
+    ignores: ['node_modules/**', 'supabase/functions/**', 'scripts/**', 'vendor/**', 'src/generated/**'],
   },
   {
     rules: {

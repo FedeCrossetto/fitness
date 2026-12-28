@@ -1,0 +1,866 @@
+{
+ "rename": {
+  "hevy-cable-core-palloff-press": "Cable Core Pallof Press",
+  "hevy-behind-the-back-bicep-wrist-curl-barbell": "Behind the Back Wrist Curl (Barbell)"
+ },
+ "add": [
+  {
+   "id": "hevy-bear-crawl",
+   "name": "Bear Crawl",
+   "nameEs": "Caminata del Oso",
+   "model": "bear-crawl",
+   "equipment": [
+    "none (bodyweight exercise)"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Apoyá manos y pies en el piso con las rodillas a pocos centímetros del suelo.",
+    "Adelantá a la vez la mano derecha y el pie izquierdo.",
+    "Seguí con la mano izquierda y el pie derecho, con pasos cortos.",
+    "Mantené la espalda plana y la cadera quieta."
+   ],
+   "instructionsEn": [
+    "Start on your hands and feet with your knees a few centimetres off the floor.",
+    "Move your right hand and left foot forward together.",
+    "Continue with your left hand and right foot, taking short steps.",
+    "Keep your back flat and your hips still."
+   ]
+  },
+  {
+   "id": "hevy-belt-squat-machine",
+   "name": "Belt Squat (Machine)",
+   "nameEs": "Sentadilla con Cinturón (Máquina)",
+   "model": "belt-squat",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Ajustá el cinturón a la cadera y parate con los pies al ancho de los hombros.",
+    "Bajá flexionando cadera y rodillas, con el pecho alto.",
+    "Llegá hasta donde puedas sin redondear la espalda.",
+    "Subí empujando el piso con todo el pie."
+   ],
+   "instructionsEn": [
+    "Fasten the belt around your hips and stand with your feet shoulder-width apart.",
+    "Lower by bending your hips and knees, keeping your chest up.",
+    "Go as deep as you can without rounding your back.",
+    "Push through your whole foot to stand up."
+   ]
+  },
+  {
+   "id": "hevy-bent-over-row-smith-machine",
+   "name": "Bent Over Row (Smith Machine)",
+   "nameEs": "Remo Inclinado (Máquina Smith)",
+   "model": "smith-machine-bent-over-row",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Tomá la barra de la Smith e inclinate hacia adelante desde la cadera, con la espalda recta.",
+    "Llevá la barra hacia el abdomen, con los codos cerca del cuerpo.",
+    "Juntá las escápulas arriba.",
+    "Bajá con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Grip the Smith bar and hinge forward at the hips with a straight back.",
+    "Pull the bar towards your stomach, elbows close to your body.",
+    "Squeeze your shoulder blades together at the top.",
+    "Lower under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-bulgarian-split-squat-barbell",
+   "name": "Bulgarian Split Squat (Barbell)",
+   "nameEs": "Sentadilla Búlgara (Barra)",
+   "model": "barbell-bulgarian-split-squat",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Con la barra sobre la espalda alta, apoyá el empeine de atrás en un banco.",
+    "Bajá en vertical hasta que el muslo de adelante quede casi paralelo al piso.",
+    "Mantené la rodilla de adelante alineada con el pie.",
+    "Subí empujando con el pie de adelante."
+   ],
+   "instructionsEn": [
+    "With the bar on your upper back, rest the top of your rear foot on a bench.",
+    "Lower straight down until your front thigh is almost parallel to the floor.",
+    "Keep your front knee in line with your foot.",
+    "Push through your front foot to stand up."
+   ]
+  },
+  {
+   "id": "hevy-bulgarian-split-squat-dumbbell",
+   "name": "Bulgarian Split Squat (Dumbbell)",
+   "nameEs": "Sentadilla Búlgara (Mancuernas)",
+   "model": "dumbbell-bulgarian-split-squat",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Con una mancuerna en cada mano, apoyá el empeine de atrás en un banco.",
+    "Bajá en vertical hasta que el muslo de adelante quede casi paralelo al piso.",
+    "Mantené la rodilla de adelante alineada con el pie.",
+    "Subí empujando con el pie de adelante."
+   ],
+   "instructionsEn": [
+    "Holding a dumbbell in each hand, rest the top of your rear foot on a bench.",
+    "Lower straight down until your front thigh is almost parallel to the floor.",
+    "Keep your front knee in line with your foot.",
+    "Push through your front foot to stand up."
+   ]
+  },
+  {
+   "id": "hevy-chest-supported-t-bar-row",
+   "name": "Chest Supported T Bar Row",
+   "nameEs": "Remo en T con Apoyo de Pecho",
+   "model": "chest-supported-t-bar-row",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Apoyá el pecho en el respaldo y tomá las manijas con los brazos estirados.",
+    "Llevá las manijas hacia el torso, tirando de los codos hacia atrás.",
+    "Juntá las escápulas sin despegar el pecho.",
+    "Volvé con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Rest your chest on the pad and grip the handles with straight arms.",
+    "Pull the handles towards your torso, driving your elbows back.",
+    "Squeeze your shoulder blades without lifting your chest off the pad.",
+    "Return under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-glute-bridge-barbell",
+   "name": "Glute Bridge (Barbell)",
+   "nameEs": "Puente de Glúteos (Barra)",
+   "model": "barbell-glute-bridge",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate boca arriba con las rodillas flexionadas y la barra sobre la cadera.",
+    "Elevá la cadera contrayendo los glúteos hasta alinear hombros, cadera y rodillas.",
+    "Sostené un instante arriba sin arquear la zona lumbar.",
+    "Bajá con control hasta casi tocar el piso."
+   ],
+   "instructionsEn": [
+    "Lie on your back with your knees bent and the bar across your hips.",
+    "Squeeze your glutes to lift your hips until your shoulders, hips and knees line up.",
+    "Hold briefly at the top without arching your lower back.",
+    "Lower under control until you almost touch the floor."
+   ]
+  },
+  {
+   "id": "hevy-hip-abduction-cable",
+   "name": "Hip Abduction (Cable)",
+   "nameEs": "Abducción de Cadera (Polea)",
+   "model": "cable-hip-abduction",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Enganchá la tobillera de la polea baja a la pierna más alejada de la máquina.",
+    "Llevá esa pierna hacia afuera sin inclinar el torso.",
+    "Sostené un instante arriba.",
+    "Volvé con control sin dejar caer el peso."
+   ],
+   "instructionsEn": [
+    "Attach the ankle cuff from the low pulley to the leg farthest from the machine.",
+    "Move that leg out to the side without leaning your torso.",
+    "Hold briefly at the top.",
+    "Return under control without letting the weight drop."
+   ]
+  },
+  {
+   "id": "hevy-kettlebell-halo",
+   "name": "Kettlebell Halo",
+   "nameEs": "Halo con Kettlebell",
+   "model": "kettlebell-halo",
+   "equipment": [
+    "kettlebells"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sostené la pesa con las dos manos frente a la cara.",
+    "Hacela girar alrededor de la cabeza, bien cerca y sin tocarla.",
+    "Mantené el abdomen firme y el torso quieto.",
+    "Completá la vuelta y alterná el sentido."
+   ],
+   "instructionsEn": [
+    "Hold the kettlebell with both hands in front of your face.",
+    "Circle it around your head, staying close without touching it.",
+    "Keep your core braced and your torso still.",
+    "Complete the circle and alternate directions."
+   ]
+  },
+  {
+   "id": "hevy-overhead-triceps-extension-cable",
+   "name": "Overhead Triceps Extension (Cable)",
+   "nameEs": "Extensión de Tríceps sobre la Cabeza (Polea)",
+   "model": "cable-overhead-straight-bar-extensions",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "De espaldas a la polea, tomá la barra por detrás de la cabeza con los codos flexionados.",
+    "Inclinate apenas hacia adelante y dejá los codos apuntando al frente.",
+    "Estirá los brazos sin mover los codos.",
+    "Volvé con control hasta sentir el estiramiento."
+   ],
+   "instructionsEn": [
+    "Facing away from the pulley, hold the bar behind your head with your elbows bent.",
+    "Lean slightly forward with your elbows pointing ahead.",
+    "Straighten your arms without moving your elbows.",
+    "Return under control until you feel a stretch."
+   ]
+  },
+  {
+   "id": "hevy-reverse-grip-triceps-pushdown",
+   "name": "Reverse Grip Triceps Pushdown",
+   "nameEs": "Extensión de Tríceps Agarre Inverso (Polea)",
+   "model": "reverse-grip-tricep-pushdown",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Tomá la barra de la polea alta con las palmas hacia arriba.",
+    "Pegá los codos al cuerpo.",
+    "Bajá la barra hasta estirar los brazos.",
+    "Subí con control sin despegar los codos."
+   ],
+   "instructionsEn": [
+    "Grip the bar of the high pulley with your palms facing up.",
+    "Keep your elbows against your body.",
+    "Push the bar down until your arms are straight.",
+    "Return under control without moving your elbows."
+   ]
+  },
+  {
+   "id": "hevy-reverse-wrist-curl-dumbbell",
+   "name": "Reverse Wrist Curl (Dumbbell)",
+   "nameEs": "Extensión de Muñeca (Mancuerna)",
+   "model": "dumbbell-wrist-extension",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sentado, apoyá los antebrazos en los muslos con las palmas hacia abajo.",
+    "Dejá caer las muñecas por delante de las rodillas.",
+    "Levantá las mancuernas moviendo solo las muñecas.",
+    "Bajá lento y con control."
+   ],
+   "instructionsEn": [
+    "Sit with your forearms on your thighs, palms facing down.",
+    "Let your wrists hang past your knees.",
+    "Raise the dumbbells by moving only your wrists.",
+    "Lower slowly and under control."
+   ]
+  },
+  {
+   "id": "hevy-seal-row-barbell",
+   "name": "Seal Row (Barbell)",
+   "nameEs": "Seal Row (Barra)",
+   "model": "seal-row",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate boca abajo en un banco alto con los brazos colgando y la barra en las manos.",
+    "Llevá la barra hacia el banco tirando de los codos.",
+    "Juntá las escápulas arriba.",
+    "Bajá con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Lie face down on a high bench with your arms hanging and the bar in your hands.",
+    "Row the bar towards the bench by driving your elbows up.",
+    "Squeeze your shoulder blades at the top.",
+    "Lower under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-seated-incline-hammer-curl-dumbbell",
+   "name": "Seated Incline Hammer Curl (Dumbbell)",
+   "nameEs": "Curl Martillo Inclinado (Mancuernas)",
+   "model": "dumbbell-incline-hammer-curl",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sentate en un banco inclinado con los brazos colgando y las palmas enfrentadas.",
+    "Flexioná los codos sin girar las muñecas.",
+    "Mantené los codos quietos, por detrás del torso.",
+    "Bajá con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Sit on an incline bench with your arms hanging and palms facing each other.",
+    "Bend your elbows without turning your wrists.",
+    "Keep your elbows still, behind your torso.",
+    "Lower under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-seated-wrist-curl-barbell",
+   "name": "Seated Wrist Curl (Barbell)",
+   "nameEs": "Curl de Muñeca Sentado (Barra)",
+   "model": "barbell-wrist-curl",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sentado, apoyá los antebrazos en los muslos con las palmas hacia arriba.",
+    "Dejá que la barra baje abriendo las muñecas.",
+    "Subila flexionando solo las muñecas.",
+    "Bajá lento y con control."
+   ],
+   "instructionsEn": [
+    "Sit with your forearms on your thighs, palms facing up.",
+    "Let the bar lower by extending your wrists.",
+    "Curl it up by bending only your wrists.",
+    "Lower slowly and under control."
+   ]
+  },
+  {
+   "id": "hevy-ski-erg",
+   "name": "Ski Erg",
+   "nameEs": "SkiErg",
+   "model": "ski-erg",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "cardio",
+   "instructionsEs": [
+    "Parate frente a la máquina con los brazos arriba y una manija en cada mano.",
+    "Tirá hacia abajo contrayendo el abdomen y flexionando la cadera.",
+    "Terminá con las manos al lado de los muslos.",
+    "Subí los brazos y extendé el cuerpo para empezar otra vez."
+   ],
+   "instructionsEn": [
+    "Stand facing the machine with your arms up and a handle in each hand.",
+    "Pull down by bracing your core and hinging at the hips.",
+    "Finish with your hands beside your thighs.",
+    "Raise your arms and stand tall to start again."
+   ]
+  },
+  {
+   "id": "hevy-sled-pull",
+   "name": "Sled Pull",
+   "nameEs": "Tirón de Trineo",
+   "model": "sled-pull",
+   "equipment": [
+    "other"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Tomá las correas del trineo y mirá hacia él con los brazos estirados.",
+    "Bajá un poco la cadera y mantené la espalda recta.",
+    "Caminá hacia atrás con pasos cortos, empujando el piso.",
+    "Mantené las correas tensas todo el tiempo."
+   ],
+   "instructionsEn": [
+    "Hold the sled straps and face it with straight arms.",
+    "Lower your hips slightly and keep your back straight.",
+    "Walk backwards with short steps, pushing the floor away.",
+    "Keep tension on the straps the whole time."
+   ]
+  },
+  {
+   "id": "hevy-suitcase-carry-dumbbell",
+   "name": "Suitcase Carry (Dumbbell)",
+   "nameEs": "Caminata de Maleta (Mancuerna)",
+   "model": "dumbbell-suitcase-carry",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sostené una mancuerna a un costado, con el brazo estirado.",
+    "Caminá con pasos cortos y el torso derecho.",
+    "No te inclines hacia ningún lado.",
+    "Repetí con la otra mano."
+   ],
+   "instructionsEn": [
+    "Hold one dumbbell at your side with a straight arm.",
+    "Walk with short steps and an upright torso.",
+    "Do not lean to either side.",
+    "Repeat with the other hand."
+   ]
+  },
+  {
+   "id": "hevy-hip-thrust-dumbbell",
+   "name": "Hip Thrust (Dumbbell)",
+   "nameEs": "Empuje de Cadera (Mancuerna)",
+   "model": "rf-hip-thrust-dumbbell",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Apoyá la parte alta de la espalda en un banco con una mancuerna sobre la cadera.",
+    "Elevá la cadera contrayendo los glúteos hasta alinear el torso con los muslos.",
+    "Sostené un instante arriba con las costillas abajo.",
+    "Bajá con control sin apoyarte en el piso."
+   ],
+   "instructionsEn": [
+    "Rest your upper back on a bench with a dumbbell across your hips.",
+    "Squeeze your glutes to lift your hips until your torso lines up with your thighs.",
+    "Hold briefly at the top with your ribs down.",
+    "Lower under control without resting on the floor."
+   ]
+  },
+  {
+   "id": "hevy-hip-thrust-smith-machine",
+   "name": "Hip Thrust (Smith Machine)",
+   "nameEs": "Empuje de Cadera (Máquina Smith)",
+   "model": "rf-hip-thrust-smith-machine",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Apoyá la parte alta de la espalda en un banco y ubicá la barra de la Smith sobre la cadera, con una almohadilla.",
+    "Destrabá la barra y elevá la cadera contrayendo los glúteos.",
+    "Llegá hasta alinear el torso con los muslos.",
+    "Bajá con control y volvé a trabar la barra al terminar."
+   ],
+   "instructionsEn": [
+    "Rest your upper back on a bench and set the padded Smith bar across your hips.",
+    "Unlock the bar and squeeze your glutes to lift your hips.",
+    "Stop when your torso lines up with your thighs.",
+    "Lower under control and lock the bar again when you finish."
+   ]
+  },
+  {
+   "id": "hevy-partial-glute-bridge-barbell",
+   "name": "Partial Glute Bridge (Barbell)",
+   "nameEs": "Puente de Glúteos Parcial (Barra)",
+   "model": "rf-partial-glute-bridge-barbell",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate boca arriba con las rodillas flexionadas y la barra sobre la cadera.",
+    "Subí la cadera hasta arriba contrayendo los glúteos.",
+    "Bajá solo hasta la mitad del recorrido.",
+    "Volvé a subir sin perder la tensión."
+   ],
+   "instructionsEn": [
+    "Lie on your back with your knees bent and the bar across your hips.",
+    "Squeeze your glutes to raise your hips all the way up.",
+    "Lower only halfway down.",
+    "Drive back up without losing tension."
+   ]
+  },
+  {
+   "id": "hevy-romanian-deadlift-smith-machine",
+   "name": "Romanian Deadlift (Smith Machine)",
+   "nameEs": "Peso Muerto Rumano (Máquina Smith)",
+   "model": "rf-romanian-deadlift-smith-machine",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Parate con la barra de la Smith a la altura de los muslos y las rodillas apenas flexionadas.",
+    "Llevá la cadera hacia atrás y bajá la barra cerca de las piernas.",
+    "Frená cuando sientas el estiramiento atrás, con la espalda recta.",
+    "Subí llevando la cadera hacia adelante."
+   ],
+   "instructionsEn": [
+    "Stand with the Smith bar at thigh height and your knees slightly bent.",
+    "Push your hips back and lower the bar close to your legs.",
+    "Stop when you feel a stretch in your hamstrings, keeping your back straight.",
+    "Drive your hips forward to stand up."
+   ]
+  },
+  {
+   "id": "hevy-hip-adduction-cable",
+   "name": "Hip Adduction (Cable)",
+   "nameEs": "Aducción de Cadera (Polea)",
+   "model": "rf-hip-adduction-cable",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Enganchá la tobillera de la polea baja a la pierna más cercana a la máquina.",
+    "Empezá con esa pierna abierta hacia la polea.",
+    "Cruzala por delante de la pierna de apoyo sin girar la cadera.",
+    "Volvé con control."
+   ],
+   "instructionsEn": [
+    "Attach the ankle cuff from the low pulley to the leg closest to the machine.",
+    "Start with that leg out towards the pulley.",
+    "Bring it across in front of your standing leg without turning your hips.",
+    "Return under control."
+   ]
+  },
+  {
+   "id": "hevy-rear-kick-machine",
+   "name": "Rear Kick (Machine)",
+   "nameEs": "Patada Trasera (Máquina)",
+   "model": "rf-rear-kick-machine",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Parate en la plataforma, tomá las manijas y apoyá el rodillo detrás del tobillo.",
+    "Empujá la pierna hacia atrás contrayendo el glúteo.",
+    "Frená antes de arquear la zona lumbar.",
+    "Volvé con control y repetí con la otra pierna."
+   ],
+   "instructionsEn": [
+    "Stand on the platform, hold the handles and set the roller behind your ankle.",
+    "Drive your leg back by squeezing your glute.",
+    "Stop before your lower back arches.",
+    "Return under control and repeat with the other leg."
+   ]
+  },
+  {
+   "id": "hevy-walking-lunge-sandbag",
+   "name": "Walking Lunge (Sandbag)",
+   "nameEs": "Zancada Caminando (Bolsa de Arena)",
+   "model": "rf-walking-lunge-sandbag",
+   "equipment": [
+    "other"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Cargá la bolsa de arena sobre la espalda alta y sostenela con las dos manos.",
+    "Dá un paso largo y bajá hasta que la rodilla de atrás casi toque el piso.",
+    "Empujá con el pie de adelante y pasá directo al paso siguiente.",
+    "Mantené el torso derecho."
+   ],
+   "instructionsEn": [
+    "Rest the sandbag on your upper back and hold it with both hands.",
+    "Take a long step and lower until your back knee almost touches the floor.",
+    "Push through your front foot and go straight into the next step.",
+    "Keep your torso upright."
+   ]
+  },
+  {
+   "id": "hevy-burpee-broad-jumps",
+   "name": "Burpee Broad Jumps",
+   "nameEs": "Burpee con Salto Largo",
+   "model": "rf-burpee-broad-jumps",
+   "equipment": [
+    "none (bodyweight exercise)"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Apoyá las manos en el piso y llevá los pies atrás a posición de plancha.",
+    "Bajá el pecho, empujá y traé los pies cerca de las manos.",
+    "Saltá hacia adelante con los dos pies, ayudándote con los brazos.",
+    "Aterrizá con las rodillas flexionadas y empezá otra vez."
+   ],
+   "instructionsEn": [
+    "Place your hands on the floor and send your feet back into a plank.",
+    "Lower your chest, push up and bring your feet close to your hands.",
+    "Jump forward with both feet, swinging your arms.",
+    "Land with bent knees and start again."
+   ]
+  },
+  {
+   "id": "hevy-seal-row-dumbbell",
+   "name": "Seal Row (Dumbbell)",
+   "nameEs": "Seal Row (Mancuernas)",
+   "model": "rf-seal-row-dumbbell",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate boca abajo en un banco alto con una mancuerna en cada mano.",
+    "Llevá los codos hacia atrás hasta que las mancuernas lleguen al costado del banco.",
+    "Juntá las escápulas arriba.",
+    "Bajá con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Lie face down on a high bench with a dumbbell in each hand.",
+    "Drive your elbows back until the dumbbells reach the sides of the bench.",
+    "Squeeze your shoulder blades at the top.",
+    "Lower under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-ring-pull-up",
+   "name": "Ring Pull Up",
+   "nameEs": "Dominada en Anillas",
+   "model": "rf-ring-pull-up",
+   "equipment": [
+    "other"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Colgate de las anillas con los brazos estirados.",
+    "Subí llevando los codos hacia las costillas.",
+    "Pasá la barbilla por encima de las manos sin balancearte.",
+    "Bajá con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Hang from the rings with straight arms.",
+    "Pull up by driving your elbows towards your ribs.",
+    "Bring your chin above your hands without swinging.",
+    "Lower under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-vertical-traction-machine",
+   "name": "Vertical Traction (Machine)",
+   "nameEs": "Tracción Vertical (Máquina)",
+   "model": "rf-vertical-traction-machine",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sentate, trabá los muslos bajo el rodillo y tomá las manijas.",
+    "Bajá las manijas hasta la altura de los hombros.",
+    "Llevá los codos hacia abajo y juntá las escápulas.",
+    "Subí con control hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Sit down, lock your thighs under the pad and grip the handles.",
+    "Pull the handles down to shoulder height.",
+    "Drive your elbows down and squeeze your shoulder blades.",
+    "Return under control until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-feet-up-bench-press-barbell",
+   "name": "Feet Up Bench Press (Barbell)",
+   "nameEs": "Press de Banca con Pies Elevados (Barra)",
+   "model": "rf-feet-up-bench-press-barbell",
+   "equipment": [
+    "barbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate en el banco y levantá los pies, con cadera y rodillas a 90 grados.",
+    "Apoyá toda la espalda y bajá la barra con control hasta el pecho.",
+    "Mantené el abdomen firme para no perder el equilibrio.",
+    "Empujá la barra hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Lie on the bench and lift your feet, with hips and knees at 90 degrees.",
+    "Keep your whole back down and lower the bar to your chest under control.",
+    "Brace your core so you stay balanced.",
+    "Press the bar until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-ring-push-up",
+   "name": "Ring Push Up",
+   "nameEs": "Flexiones en Anillas",
+   "model": "rf-ring-push-up",
+   "equipment": [
+    "other"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Tomá las anillas cerca del piso y ponete en posición de plancha.",
+    "Bajá el pecho entre las anillas con los codos cerca del cuerpo.",
+    "No dejes que las anillas se abran.",
+    "Empujá hasta estirar los brazos."
+   ],
+   "instructionsEn": [
+    "Hold the rings close to the floor and get into a plank.",
+    "Lower your chest between the rings with your elbows close to your body.",
+    "Do not let the rings drift apart.",
+    "Push up until your arms are straight."
+   ]
+  },
+  {
+   "id": "hevy-overhead-plate-raise",
+   "name": "Overhead Plate Raise",
+   "nameEs": "Elevación de Disco sobre la Cabeza",
+   "model": "rf-overhead-plate-raise",
+   "equipment": [
+    "other"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sostené un disco por los costados frente a los muslos.",
+    "Subilo por delante con los brazos casi estirados.",
+    "Seguí hasta dejarlo por encima de la cabeza, sin arquear la espalda.",
+    "Bajá por el mismo camino con control."
+   ],
+   "instructionsEn": [
+    "Hold a plate by its sides in front of your thighs.",
+    "Raise it in front of you with almost straight arms.",
+    "Continue until it is above your head, without arching your back.",
+    "Lower along the same path under control."
+   ]
+  },
+  {
+   "id": "hevy-standing-y-raise-cable",
+   "name": "Standing Y Raise (Cable)",
+   "nameEs": "Elevación en Y de Pie (Polea)",
+   "model": "rf-standing-y-raise-cable",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "De frente a la polea baja, tomá una manija en cada mano.",
+    "Subí los brazos hacia arriba y afuera formando una Y.",
+    "Mantené los hombros lejos de las orejas.",
+    "Bajá con control."
+   ],
+   "instructionsEn": [
+    "Facing the low pulley, hold a handle in each hand.",
+    "Raise your arms up and out to form a Y.",
+    "Keep your shoulders away from your ears.",
+    "Lower under control."
+   ]
+  },
+  {
+   "id": "hevy-kettlebell-around-the-world",
+   "name": "Kettlebell Around the World",
+   "nameEs": "Vuelta al Mundo con Kettlebell",
+   "model": "rf-kettlebell-around-the-world",
+   "equipment": [
+    "kettlebells"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Parate derecho con la pesa delante de la cadera.",
+    "Hacela girar alrededor del cuerpo, pasándola de una mano a la otra adelante y atrás.",
+    "Mantené el abdomen firme y la cadera casi quieta.",
+    "Cambiá de sentido a mitad de la serie."
+   ],
+   "instructionsEn": [
+    "Stand tall with the kettlebell in front of your hips.",
+    "Circle it around your body, passing it from hand to hand in front and behind you.",
+    "Keep your core braced and your hips almost still.",
+    "Change direction halfway through the set."
+   ]
+  },
+  {
+   "id": "hevy-waiter-curl-dumbbell",
+   "name": "Waiter Curl (Dumbbell)",
+   "nameEs": "Curl Camarero (Mancuerna)",
+   "model": "rf-waiter-curl-dumbbell",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sostené una mancuerna vertical con las dos palmas debajo del disco de arriba.",
+    "Flexioná los codos manteniendo el disco horizontal.",
+    "Subí hasta la altura del pecho sin mover los codos.",
+    "Bajá con control."
+   ],
+   "instructionsEn": [
+    "Hold one dumbbell upright with both palms under the top plate.",
+    "Bend your elbows while keeping the plate level.",
+    "Curl up to chest height without moving your elbows.",
+    "Lower under control."
+   ]
+  },
+  {
+   "id": "hevy-wide-elbow-triceps-press-dumbbell",
+   "name": "Wide-Elbow Triceps Press (Dumbbell)",
+   "nameEs": "Press de Tríceps con Codos Abiertos (Mancuernas)",
+   "model": "rf-wide-elbow-triceps-press-dumbbell",
+   "equipment": [
+    "dumbbell"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Acostate en un banco con las mancuernas arriba y las palmas hacia los pies.",
+    "Con los codos abiertos, bajá las mancuernas hacia el pecho flexionando solo los codos.",
+    "Frená cerca del pecho sin apoyarlas.",
+    "Estirá los brazos contrayendo los tríceps."
+   ],
+   "instructionsEn": [
+    "Lie on a bench with the dumbbells above you and your palms facing your feet.",
+    "With your elbows wide, lower the dumbbells towards your chest by bending only your elbows.",
+    "Stop close to your chest without resting them.",
+    "Straighten your arms by squeezing your triceps."
+   ]
+  },
+  {
+   "id": "hevy-behind-the-back-curl-cable",
+   "name": "Behind the Back Curl (Cable)",
+   "nameEs": "Curl por Detrás del Cuerpo (Polea)",
+   "model": "rf-behind-the-back-curl-cable",
+   "equipment": [
+    "cable"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "De espaldas a la polea baja, tomá la manija con el brazo estirado hacia atrás.",
+    "Flexioná el codo sin adelantarlo.",
+    "Contraé el bíceps arriba.",
+    "Volvé con control hasta sentir el estiramiento."
+   ],
+   "instructionsEn": [
+    "Facing away from the low pulley, hold the handle with your arm stretched behind you.",
+    "Bend your elbow without letting it move forward.",
+    "Squeeze your biceps at the top.",
+    "Return under control until you feel a stretch."
+   ]
+  },
+  {
+   "id": "hevy-recumbent-bike",
+   "name": "Recumbent Bike",
+   "nameEs": "Bicicleta Reclinada",
+   "model": "rf-recumbent-bike",
+   "equipment": [
+    "machine"
+   ],
+   "exercise_type": "cardio",
+   "instructionsEs": [
+    "Sentate con la espalda apoyada y ajustá el asiento para que la rodilla quede apenas flexionada al estirar la pierna.",
+    "Pedaleá a un ritmo constante.",
+    "Empujá con toda la planta del pie.",
+    "Mantené los hombros relajados."
+   ],
+   "instructionsEn": [
+    "Sit with your back supported and set the seat so your knee stays slightly bent when your leg extends.",
+    "Pedal at a steady pace.",
+    "Push with your whole foot.",
+    "Keep your shoulders relaxed."
+   ]
+  },
+  {
+   "id": "hevy-stretching",
+   "name": "Stretching",
+   "nameEs": "Estiramiento",
+   "model": "rf-stretching",
+   "equipment": [
+    "none (bodyweight exercise)"
+   ],
+   "exercise_type": "fuerza",
+   "instructionsEs": [
+    "Sentate con una pierna estirada y la planta del otro pie contra el muslo.",
+    "Inclinate desde la cadera hacia el pie de la pierna estirada.",
+    "Sostené sin rebotar mientras respirás lento.",
+    "Volvé y cambiá de pierna."
+   ],
+   "instructionsEn": [
+    "Sit with one leg straight and the sole of your other foot against your thigh.",
+    "Lean from your hips towards the foot of your straight leg.",
+    "Hold without bouncing while you breathe slowly.",
+    "Come back up and switch legs."
+   ]
+  }
+ ]
+}

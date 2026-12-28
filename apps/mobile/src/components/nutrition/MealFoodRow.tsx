@@ -1,6 +1,8 @@
 import React, { useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import Swipeable from 'react-native-gesture-handler/Swipeable';
+import type { SharedValue } from 'react-native-reanimated';
+import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from './SwipeDeleteAction';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, radius, spacing, useThemedStyles, useTheme } from '../../theme';
 import { AppText } from '../common/AppText';
@@ -11,7 +13,6 @@ import { hapticMedium, hapticWarning } from '../../lib/haptics';
 import type { MealLogRow } from '../../types/database';
 
 const CHECK_ON_GREEN = '#111111';
-const DELETE_ACTION_WIDTH = 72;
 
 interface MealFoodRowProps {
   meal: MealLogRow;
@@ -34,7 +35,7 @@ export const MealFoodRow = React.memo(function MealFoodRow({
 }: MealFoodRowProps): React.JSX.Element {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const swipeRef = useRef<Swipeable>(null);
+  const swipeRef = useRef<SwipeableMethods>(null);
 
   const title = meal.title ?? meal.product_display_name ?? 'Comida';
   const subtitle = brand?.trim() || (meal.macro_source === 'openfoodfacts' ? 'Open Food Facts' : 'Manual');
@@ -52,29 +53,15 @@ export const MealFoodRow = React.memo(function MealFoodRow({
     onDelete();
   };
 
-  const renderRightActions = (
-    _progress: Animated.AnimatedInterpolation<number>,
-    dragX: Animated.AnimatedInterpolation<number>,
-  ) => {
-    const scale = dragX.interpolate({
-      inputRange: [-DELETE_ACTION_WIDTH, 0],
-      outputRange: [1, 0.85],
-      extrapolate: 'clamp',
-    });
-
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Eliminar ${title}`}
-        onPress={handleDelete}
-        style={styles.deletePressable}
-      >
-        <Animated.View style={[styles.deleteAction, { transform: [{ scale }] }]}>
-          <Ionicons name="trash-outline" size={22} color="#FFFFFF" />
-        </Animated.View>
-      </Pressable>
-    );
-  };
+  const renderRightActions = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
+    <SwipeDeleteAction
+      translation={translation}
+      label={`Eliminar ${title}`}
+      onPress={handleDelete}
+      style={styles.deletePressable}
+      iconStyle={styles.deleteAction}
+    />
+  );
 
   const rowContent = (
     <Pressable
@@ -139,7 +126,8 @@ export const MealFoodRow = React.memo(function MealFoodRow({
       overshootRight={false}
       friction={2}
       rightThreshold={40}
-      activeOffsetX={[-20, 20]}
+      dragOffsetFromLeft={20}
+      dragOffsetFromRight={-20}
     >
       {rowContent}
     </Swipeable>

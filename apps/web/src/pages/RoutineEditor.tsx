@@ -1,15 +1,18 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ExerciseRow, TrainingDayRow, TrainingPhaseRow, WorkoutExerciseRow, WorkoutRow, WorkoutSet } from '@reset-fitness/shared/types/database';
+import { cardioEstimatedMinutes, createDefaultCardioPlan, parseCardioPlan, type CardioPlan } from '@reset-fitness/shared';
+import type { ExerciseRow, Json, TrainingDayRow, TrainingPhaseRow, WorkoutExerciseRow, WorkoutRow, WorkoutSet } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { Spinner } from '@/components/ui';
 import { DumbbellIcon, PlusIcon, TrendingUpIcon, GripIcon } from '@/components/icons';
 import { ExerciseDetailModal } from '@/components/ExerciseDetailModal';
 import { CardMenu } from '@/components/CardMenu';
+import { CardioEditor, CardioSummaryPanel } from '@/components/CardioEditor';
 import { startSortableDrag } from '@/lib/sortableDrag';
 import { createDragGhost } from '@/lib/dragGhost';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useToast } from '@/hooks/useToast';
+import { fetchExerciseCatalog } from '@/lib/exerciseCatalog';
 import { localizedExercise } from '@/lib/exerciseI18n';
 
 const REST_OPTIONS: [number, string][] = [
@@ -39,6 +42,12 @@ export function RoutineEditorPage(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
+  const [notesDraft, setNotesDraft] = useState('');
+  const [cardioPlan, setCardioPlan] = useState<CardioPlan | null>(null);
+  const [cardioSave, setCardioSave] = useState<'saved' | 'saving' | 'error'>('saved');
+  // Último plan sin guardar + su timer (el guardado se agrupa mientras edita).
+  const pendingCardio = useRef<{ workoutId: string; plan: CardioPlan } | null>(null);
+  const cardioTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [detailExercise, setDetailExercise] = useState<ExerciseRow | null>(null);
   const [draggedExIndex, setDraggedExIndex] = useState<number | null>(null);
   // Índice donde se insertaría el ejercicio arrastrado desde el picker —
@@ -69,6 +78,8 @@ export function RoutineEditorPage(): React.JSX.Element {
       const row = data as unknown as DayWithWorkout;
       setDay(row);
       setTitleDraft(row.title);
+      setNotesDraft(row.workout?.notes ?? '');
+      if (row.workout?.format === 'cardio') setCardioPlan(parseCardioPlan(row.workout.cardio_plan) ?? createDefaultCardioPlan());
       if (row.phase?.program_key) {
         const { data: programRow } = await supabase.from('programs').select('id').eq('program_key', row.phase.program_key).maybeSingle();
         setProgramId((programRow as { id: string } | null)?.id ?? null);
@@ -86,8 +97,50 @@ export function RoutineEditorPage(): React.JSX.Element {
   const saveTitle = async (title: string) => {
     if (!day || !title.trim() || title === day.title) return;
     await supabase.from('training_days').update({ title: title.trim() }).eq('id', day.id);
+    // La app del alumno muestra el título del workout: tienen que ir juntos.
+    if (day.workout) await supabase.from('workouts').update({ title: title.trim() }).eq('id', day.workout.id);
     setDay((prev) => (prev ? { ...prev, title: title.trim() } : prev));
   };
+
+  const saveNotes = async (notes: string) => {
+    const value = notes.trim() || null;
+    if (!day?.workout || value === (day.workout.notes ?? null)) return;
+    const { error: nErr } = await supabase.from('workouts').update({ notes: value }).eq('id', day.workout.id);
+    if (nErr) { showToast('error', 'No pudimos guardar las indicaciones.'); return; }
+    setDay((prev) => (prev?.workout ? { ...prev, workout: { ...prev.workout, notes: value } } : prev));
+  };
+
+  const flushCardio = useCallback(async () => {
+    if (cardioTimer.current) { clearTimeout(cardioTimer.current); cardioTimer.current = null; }
+    const pending = pendingCardio.current;
+    if (!pending) return;
+    pendingCardio.current = null;
+    const { error: cErr } = await supabase.from('workouts').update({
+      cardio_plan: pending.plan as unknown as Json,
+      duration_min: cardioEstimatedMinutes(pending.plan),
+    }).eq('id', pending.workoutId);
+    if (cErr) {
+      // Queda pendiente (salvo que ya haya un cambio más nuevo esperando).
+      pendingCardio.current ??= pending;
+      setCardioSave('error');
+    } else if (!pendingCardio.current) setCardioSave('saved');
+  }, []);
+
+  const changeCardio = (plan: CardioPlan) => {
+    if (!day?.workout) return;
+    setCardioPlan(plan);
+    setCardioSave('saving');
+    pendingCardio.current = { workoutId: day.workout.id, plan };
+    if (cardioTimer.current) clearTimeout(cardioTimer.current);
+    cardioTimer.current = setTimeout(() => void flushCardio(), 600);
+  };
+
+  // Al salir de la pantalla se guarda lo que falte; al cerrar la pestaña, se avisa.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => { if (pendingCardio.current) e.preventDefault(); };
+    window.addEventListener('beforeunload', onUnload);
+    return () => { window.removeEventListener('beforeunload', onUnload); void flushCardio(); };
+  }, [flushCardio]);
 
   const addExercise = async (exercise: CatalogExercise, insertAt?: number): Promise<string | null> => {
     if (!day?.workout) return null;
@@ -274,6 +327,7 @@ export function RoutineEditorPage(): React.JSX.Element {
 
   const exercises = [...(day.workout?.exercises ?? [])].sort((a, b) => a.sort_order - b.sort_order);
   const isInterval = day.workout?.format === 'interval';
+  const isCardio = day.workout?.format === 'cardio' && cardioPlan !== null;
   // Candidatos para armar un circuito: los ejercicios (no descansos) de la rutina.
   const circuitCandidates = exercises.filter((e) => e.kind !== 'rest');
 
@@ -299,8 +353,21 @@ export function RoutineEditorPage(): React.JSX.Element {
             onChange={(e) => setTitleDraft(e.target.value)}
             onBlur={() => void saveTitle(titleDraft)}
           />
+          <label className="field-label" htmlFor="routine-notes" style={{ display: 'block' }}>Indicaciones para el alumno (opcional)</label>
+          <textarea
+            id="routine-notes"
+            className="hevy-input"
+            style={{ marginBottom: 20, minHeight: 64 }}
+            rows={2}
+            placeholder={isCardio ? 'Ej. Ritmo conversado; las cuestas fuertes pero controladas.' : "Ej. Calentamiento 6': bici suave + movilidad. Dejá 2-3 reps en reserva."}
+            value={notesDraft}
+            onChange={(e) => setNotesDraft(e.target.value)}
+            onBlur={() => void saveNotes(notesDraft)}
+          />
 
-          {exercises.length === 0 && pickerDropIndex === null ? (
+          {isCardio ? (
+            <CardioEditor plan={cardioPlan} onChange={changeCardio} />
+          ) : exercises.length === 0 && pickerDropIndex === null ? (
             <div className="prog-drop">Todavía no agregaste ejercicios.<br /><span style={{ fontSize: 13 }}>Elegí uno del panel de la derecha{isInterval ? '.' : ' o arrastralo acá.'}</span></div>
           ) : isInterval ? (
             <IntervalItemsList
@@ -361,11 +428,11 @@ export function RoutineEditorPage(): React.JSX.Element {
           )}
         </div>
 
-        <ExercisePickerPanel
+        {isCardio ? <CardioSummaryPanel plan={cardioPlan} saveState={cardioSave} /> : <ExercisePickerPanel
           onPick={(ex, insertAt) => { void addExercise(ex, insertAt).then((newId) => { if (newId) setFocusRepsWeId(newId); }); }}
           onDetail={(id) => void openDetail(id)}
           onDragOverIndex={setPickerDropIndex}
-        />
+        />}
       </div>
 
       {detailExercise && (
@@ -952,9 +1019,9 @@ function ExercisePickerPanel({
   useEffect(() => {
     let active = true;
     void (async () => {
-      const { data } = await supabase.from('exercises').select('id, name, image_url, target_muscles, equipment, metadata').order('name').limit(1000);
+      const data = await fetchExerciseCatalog<CatalogExercise>('id, name, image_url, target_muscles, equipment, metadata');
       if (!active) return;
-      setResults((data ?? []) as CatalogExercise[]);
+      setResults(data);
       setLoading(false);
     })();
     return () => { active = false; };

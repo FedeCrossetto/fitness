@@ -5,6 +5,7 @@ import { useToast } from '@/hooks/useToast';
 import { DumbbellIcon, PlusIcon, SearchIcon } from '@/components/icons';
 import { ExerciseDetailModal } from '@/components/ExerciseDetailModal';
 import { useTranslation } from '@/hooks/useTranslation';
+import { fetchExerciseCatalog } from '@/lib/exerciseCatalog';
 import { localizedExercise } from '@/lib/exerciseI18n';
 
 /** Catálogo de ejercicios — búsqueda + detalle simple. La creación de un
@@ -27,9 +28,9 @@ export function ExerciseLibraryPage(): React.JSX.Element {
     let active = true;
     setLoading(true);
     void (async () => {
-      const { data } = await supabase.from('exercises').select('*').order('name').limit(1000);
+      const data = await fetchExerciseCatalog<ExerciseRow>('*');
       if (!active) return;
-      setResults((data as ExerciseRow[] | null) ?? []);
+      setResults(data);
       setLoading(false);
     })();
     return () => { active = false; };

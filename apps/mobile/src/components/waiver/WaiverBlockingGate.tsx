@@ -50,7 +50,7 @@ export function WaiverBlockingGate({ config, trainerId, onSigned }: Props): Reac
       onRequestClose={() => undefined}
       statusBarTranslucent
     >
-      <StatusBar barStyle="light-content" backgroundColor={authColors.background} />
+      <StatusBar barStyle="light-content" />
       <SafeAreaProvider>
         <WaiverGateContent config={config} trainerId={trainerId} onSigned={onSigned} />
       </SafeAreaProvider>

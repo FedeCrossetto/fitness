@@ -40,8 +40,16 @@ export type TrainingStackParamList = {
   WorkoutDetail: { workoutId: string; dayTitle?: string };
   LiveSession: { workoutId: string; workoutTitle: string };
   IntervalSession: { workoutId: string; workoutTitle: string };
+  CardioSession: undefined;
   SessionSummary: { logId: string; celebrate?: boolean };
-  CardioLog: { activity?: string; durationMin?: number } | undefined;
+  CardioLog: {
+    activity?: string;
+    durationMin?: number;
+    /** Sesión del plan que se está registrando. */
+    workout?: { id: string; title: string };
+    /** Actividad de Strava que se muestra como referencia (solo la ve el alumno). */
+    stravaId?: number;
+  } | undefined;
 };
 
 export type NutritionStackParamList = {

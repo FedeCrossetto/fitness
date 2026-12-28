@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { createDefaultCardioPlan, cardioEstimatedMinutes, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import type {
   ExerciseRow,
+  Json,
   ProgramRow,
   TrainingDayRow,
   TrainingPhaseRow,
@@ -16,9 +18,11 @@ import { Spinner, ConfirmDialog } from '@/components/ui';
 import { PlusIcon, ChevronDownIcon, CheckIcon, GripIcon, DumbbellIcon, TimerIcon, HeartIcon } from '@/components/icons';
 import { AssignProgramModal } from '@/components/AssignProgramModal';
 import { CardMenu } from '@/components/CardMenu';
+import { CardioProfile, CardioStepList } from '@/components/CardioPlanView';
 import { startSortableDrag } from '@/lib/sortableDrag';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localizedExercise } from '@/lib/exerciseI18n';
+import { copyWorkout } from '@/lib/copyRoutine';
 
 type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'target_muscles' | 'metadata'>;
 type WorkoutExerciseWithExercise = WorkoutExerciseRow & { exercise: CatalogExercise | null };
@@ -27,18 +31,6 @@ type DayWithWorkout = TrainingDayRow & {
 };
 
 const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
-/** Distribución de series por grupo muscular — DATOS SIMULADOS (mock).
- * Reemplazar por el cálculo real (a partir de exercise.target_muscles ya
- * disponible en `summary.muscleRows`) cuando el catálogo tenga el mapeo de
- * músculos completo. El header "Datos simulados" marca esta sección. */
-const MOCK_MUSCLE_SETS: [string, number][] = [
-  ['Abdominales', 24], ['Abductores', 0], ['Aductores', 0], ['Bíceps', 18],
-  ['Gemelos', 2], ['Cardio', 6], ['Pecho', 12], ['Antebrazos', 6],
-  ['Cuerpo completo', 0], ['Glúteos', 4], ['Isquiotibiales', 6], ['Dorsales', 10],
-  ['Lumbares', 2], ['Cuello', 0], ['Otros', 0], ['Cuádriceps', 6],
-  ['Hombros', 18], ['Trapecios', 2], ['Tríceps', 20], ['Espalda alta', 12],
-];
 
 /** Un programa nuevo siempre tiene una única fase contenedora (invisible acá) —
  * ver comentario en la migración 20260708010000_program_library.sql. Si por
@@ -51,9 +43,11 @@ export function ProgramEditorPage(): React.JSX.Element {
   const trainerId = session?.user.id ?? null;
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const { language } = useTranslation();
 
   const [program, setProgram] = useState<ProgramRow | null>(null);
   const [phaseId, setPhaseId] = useState<string | null>(null);
+  const [phaseName, setPhaseName] = useState('');
   const [days, setDays] = useState<DayWithWorkout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +91,7 @@ export function ProgramEditorPage(): React.JSX.Element {
         phase = created as TrainingPhaseRow;
       }
       setPhaseId(phase.id);
+      setPhaseName(phase.name);
 
       const { data: dayRows, error: dErr } = await supabase
         .from('training_days')
@@ -128,23 +123,40 @@ export function ProgramEditorPage(): React.JSX.Element {
     if (!program) return;
     await supabase.from('programs').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', program.id);
     setProgram((prev) => (prev ? { ...prev, ...patch } : prev));
+    // El alumno ve el nombre de la fase: acompaña al del programa. En la copia de
+    // un alumno ("Plan · Ana") no lleva el agregado con su nombre.
+    if (patch.name && phaseId) {
+      const suffix = program.name.startsWith(phaseName) ? program.name.slice(phaseName.length) : '';
+      const name = suffix && patch.name.endsWith(suffix) ? patch.name.slice(0, -suffix.length) : patch.name;
+      await supabase.from('training_phases').update({ name }).eq('id', phaseId);
+      setPhaseName(name);
+    }
   };
 
   const addRoutine = async (format: WorkoutFormat, title?: string) => {
     if (!trainerId || !phaseId) return;
     const nextNumber = days.reduce((m, d) => Math.max(m, d.day_number), 0) + 1;
     const routineTitle = title?.trim() || `Rutina ${nextNumber}`;
+    const cardioPlan = format === 'cardio' ? createDefaultCardioPlan() : null;
+    const dayType = cardioPlan ? 'cardio' : 'fuerza';
     const { data: workout, error: wErr } = await supabase
       .from('workouts')
-      .insert({ trainer_id: trainerId, title: routineTitle, workout_type: 'fuerza', blocks: 1, format })
+      .insert({
+        trainer_id: trainerId,
+        title: routineTitle,
+        workout_type: dayType,
+        blocks: 1,
+        format,
+        ...(cardioPlan ? { cardio_plan: cardioPlan as unknown as Json, duration_min: cardioEstimatedMinutes(cardioPlan) } : {}),
+      })
       .select('id')
       .single();
-    if (wErr || !workout) return;
+    if (wErr || !workout) { showToast('error', 'No pudimos crear la rutina.'); return; }
     const { data: newDay } = await supabase.from('training_days').insert({
       phase_id: phaseId,
       day_number: nextNumber,
       title: routineTitle,
-      day_type: 'fuerza',
+      day_type: dayType,
       workout_id: (workout as { id: string }).id,
       sort_order: days.length,
     }).select('id').single();
@@ -165,7 +177,10 @@ export function ProgramEditorPage(): React.JSX.Element {
   };
 
   const renameRoutine = async (dayId: string, title: string) => {
+    const workoutId = days.find((d) => d.id === dayId)?.workout?.id;
     await supabase.from('training_days').update({ title }).eq('id', dayId);
+    // La app del alumno muestra el título del workout: tienen que ir juntos.
+    if (workoutId) await supabase.from('workouts').update({ title }).eq('id', workoutId);
     setDays((prev) => prev.map((d) => (d.id === dayId ? { ...d, title } : d)));
   };
 
@@ -192,27 +207,8 @@ export function ProgramEditorPage(): React.JSX.Element {
   const duplicateRoutine = async (day: DayWithWorkout) => {
     if (!trainerId || !phaseId) return;
     const nextNumber = days.reduce((m, d) => Math.max(m, d.day_number), 0) + 1;
-    const { data: workout, error: wErr } = await supabase
-      .from('workouts')
-      .insert({ trainer_id: trainerId, title: `${day.title} (copia)`, workout_type: day.day_type, blocks: day.workout?.blocks ?? 1, format: day.workout?.format ?? 'gym' })
-      .select('id')
-      .single();
-    if (wErr || !workout) { showToast('error', 'No pudimos duplicar la rutina.'); return; }
-    const newWorkoutId = (workout as { id: string }).id;
-    const exercises = day.workout?.exercises ?? [];
-    if (exercises.length > 0) {
-      await supabase.from('workout_exercises').insert(
-        exercises.map((we) => ({
-          workout_id: newWorkoutId,
-          exercise_id: we.exercise_id,
-          sort_order: we.sort_order,
-          sets: we.sets,
-          reps: we.reps,
-          weight_kg: we.weight_kg,
-          rest_seconds: we.rest_seconds,
-        })),
-      );
-    }
+    const newWorkoutId = await copyWorkout(day, trainerId, `${day.title} (copia)`);
+    if (!newWorkoutId) { showToast('error', 'No pudimos duplicar la rutina.'); return; }
     await supabase.from('training_days').insert({
       phase_id: phaseId,
       day_number: nextNumber,
@@ -258,34 +254,16 @@ export function ProgramEditorPage(): React.JSX.Element {
     const { data: existingDays } = await supabase.from('training_days').select('day_number').eq('phase_id', targetPhase.id);
     const nextNumber = ((existingDays as { day_number: number }[] | null) ?? []).reduce((m, d) => Math.max(m, d.day_number), 0) + 1;
 
-    const { data: workout, error: wErr } = await supabase
-      .from('workouts')
-      .insert({ trainer_id: trainerId, title: day.title, workout_type: day.day_type, blocks: day.workout?.blocks ?? 1, format: day.workout?.format ?? 'gym' })
-      .select('id')
-      .single();
-    if (wErr || !workout) { showToast('error', 'No pudimos copiar la rutina.'); return; }
-    const newWorkoutId = (workout as { id: string }).id;
-    const exercises = day.workout?.exercises ?? [];
-    if (exercises.length > 0) {
-      await supabase.from('workout_exercises').insert(
-        exercises.map((we) => ({
-          workout_id: newWorkoutId,
-          exercise_id: we.exercise_id,
-          sort_order: we.sort_order,
-          sets: we.sets,
-          reps: we.reps,
-          weight_kg: we.weight_kg,
-          rest_seconds: we.rest_seconds,
-        })),
-      );
-    }
+    const newWorkoutId = await copyWorkout(day, trainerId, day.title);
+    if (!newWorkoutId) { showToast('error', 'No pudimos copiar la rutina.'); return; }
     await supabase.from('training_days').insert({
       phase_id: targetPhase.id,
       day_number: nextNumber,
       title: day.title,
       day_type: day.day_type,
       workout_id: newWorkoutId,
-      sort_order: 0,
+      sort_order: nextNumber - 1,
+      day_of_week: day.day_of_week,
     });
     setCopyTarget(null);
     showToast('success', `Rutina copiada a "${targetProgram.name}".`);
@@ -309,27 +287,33 @@ export function ProgramEditorPage(): React.JSX.Element {
     navigate(`/programs/${newId}`);
   };
 
-  // ── Resumen: total real de ejercicios/sets + distribución muscular real
-  // (a partir de exercise.target_muscles), sin gráfico de radar — ver
-  // conversación de scope: "puede quedar con data mockeada", acá va con
-  // data real pero visualización simple (tabla), no el spider chart de Hevy.
+  // ── Resumen de fuerza (series por músculo principal) y de cardio ──
   const summary = useMemo(() => {
     let totalExercises = 0;
     let totalSets = 0;
+    let cardioSessions = 0;
+    let cardioMinutes = 0;
     const muscleCount = new Map<string, number>();
     for (const day of days) {
+      if (day.workout?.format === 'cardio') {
+        cardioSessions += 1;
+        cardioMinutes += day.workout.duration_min ?? 0;
+        continue;
+      }
       for (const we of day.workout?.exercises ?? []) {
+        if (we.kind === 'rest') continue;
         totalExercises += 1;
+        // Los intervalos van por tiempo: no suman series.
+        if (day.workout?.format === 'interval') continue;
         const sets = we.sets ?? 0;
         totalSets += sets;
-        for (const muscle of we.exercise?.target_muscles ?? []) {
-          muscleCount.set(muscle, (muscleCount.get(muscle) ?? 0) + sets);
-        }
+        const muscle = we.exercise ? localizedExercise(we.exercise, language).muscle : '—';
+        if (muscle !== '—') muscleCount.set(muscle, (muscleCount.get(muscle) ?? 0) + sets);
       }
     }
     const muscleRows = Array.from(muscleCount.entries()).sort((a, b) => b[1] - a[1]);
-    return { totalExercises, totalSets, muscleRows };
-  }, [days]);
+    return { totalExercises, totalSets, cardioSessions, cardioMinutes, muscleRows };
+  }, [days, language]);
 
   if (loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner size={28} /></div>;
   if (error || !program) return <div><Link to="/programs" className="back-link">← Volver a programas</Link><div className="empty-state"><div className="t">{error ?? 'Programa no encontrado'}</div></div></div>;
@@ -388,6 +372,8 @@ export function ProgramEditorPage(): React.JSX.Element {
             </button>
           </div>
 
+          {sortedDays.length > 0 && <WeekStrip days={sortedDays} onOpen={(dayId) => navigate(`/routines/${dayId}`)} />}
+
           {sortedDays.length === 0 ? (
             <div className="prog-drop">Este programa no tiene rutinas todavía. <button type="button" className="link-blue" onClick={() => setNewRoutineOpen(true)}>Agregar rutina</button></div>
           ) : (
@@ -414,20 +400,24 @@ export function ProgramEditorPage(): React.JSX.Element {
           <SummaryRow label="Total de ejercicios" value={summary.totalExercises} />
           <SummaryRow label="Total de series" value={summary.totalSets} />
 
-          <div className="msum-head">
-            <span className="msum-title">Series por grupo muscular</span>
-            <span className="mock-badge" title="Datos de ejemplo — reemplazar por el cálculo real cuando el catálogo tenga el mapeo de músculos.">Datos simulados</span>
-          </div>
-          <div className="msum-thead">
-            <span>Grupo muscular</span>
-            <span>Series</span>
-          </div>
-          {MOCK_MUSCLE_SETS.map(([muscle, sets]) => (
-            <div key={muscle} className={`msum-row${sets === 0 ? ' zero' : ''}`}>
-              <span className="m">{muscle}</span>
-              <span className="s">{sets}</span>
-            </div>
-          ))}
+          {summary.cardioSessions > 0 && <SummaryRow label="Sesiones de cardio" value={summary.cardioSessions} />}
+          {summary.cardioMinutes > 0 && <SummaryRow label="Minutos de cardio (aprox.)" value={summary.cardioMinutes} />}
+
+          {summary.muscleRows.length > 0 && (
+            <>
+              <div className="msum-head"><span className="msum-title">Series por grupo muscular</span></div>
+              <div className="msum-thead">
+                <span>Grupo muscular</span>
+                <span>Series</span>
+              </div>
+              {summary.muscleRows.map(([muscle, sets]) => (
+                <div key={muscle} className="msum-row">
+                  <span className="m">{muscle}</span>
+                  <span className="s">{sets}</span>
+                </div>
+              ))}
+            </>
+          )}
         </div>
       </div>
 
@@ -505,7 +495,7 @@ export function ProgramEditorPage(): React.JSX.Element {
 const ROUTINE_FORMATS: { format: WorkoutFormat; label: string; desc: string; Icon: (p: { size?: number }) => React.JSX.Element }[] = [
   { format: 'gym', label: 'Gimnasio', desc: 'Ejercicios con series, reps y peso.', Icon: DumbbellIcon },
   { format: 'interval', label: 'Intervalos', desc: 'Por tiempo: HIIT, TABATA, funcional.', Icon: TimerIcon },
-  { format: 'cardio', label: 'Cardio', desc: 'Sesión de cardio.', Icon: HeartIcon },
+  { format: 'cardio', label: 'Cardio', desc: 'Por pasos: calentamiento, ritmo, pausas y ciclos.', Icon: HeartIcon },
 ];
 
 /** Modal para crear una rutina eligiendo su formato (Gimnasio / Intervalos /
@@ -604,6 +594,37 @@ function DurationSelect({ value, onChange }: { value: string; onChange: (v: stri
   );
 }
 
+/** La semana de un vistazo: qué rutina toca cada día. */
+function WeekStrip({ days, onOpen }: { days: DayWithWorkout[]; onOpen: (dayId: string) => void }): React.JSX.Element {
+  const unassigned = days.filter((d) => d.day_of_week === null).length;
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div className="week-strip">
+        {WEEKDAY_NAMES.map((name, i) => {
+          const items = days.filter((d) => d.day_of_week === i);
+          return (
+            <div key={name} className="week-cell">
+              <div className="week-cell-day">{name.slice(0, 3)}</div>
+              {items.length === 0
+                ? <span className="week-cell-rest">Descanso</span>
+                : items.map((d) => (
+                  <button key={d.id} type="button" className={`week-chip${d.workout?.format === 'cardio' ? ' cardio' : ''}`} onClick={() => onOpen(d.id)} title={d.title}>
+                    {d.title}
+                  </button>
+                ))}
+            </div>
+          );
+        })}
+      </div>
+      {unassigned > 0 && (
+        <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
+          {unassigned === 1 ? 'Hay 1 rutina sin día.' : `Hay ${unassigned} rutinas sin día.`} Usá el menú ⋮ → "Asignar a un día".
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SummaryRow({ label, value }: { label: string; value: number }): React.JSX.Element {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
@@ -640,6 +661,10 @@ function RoutineCard({
   const [title, setTitle] = useState(day.title);
   const [menuOpen, setMenuOpen] = useState(false);
   const exercises = [...(day.workout?.exercises ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+  const cardioPlan = useMemo(
+    () => (day.workout?.format === 'cardio' ? parseCardioPlan(day.workout.cardio_plan) : null),
+    [day.workout?.format, day.workout?.cardio_plan],
+  );
 
   return (
     <div
@@ -674,7 +699,13 @@ function RoutineCard({
           ]}
         />
       </div>
-      {exercises.length === 0 ? (
+      {cardioPlan ? (
+        <div className="routine-row-cardio">
+          <div className="muted" style={{ fontSize: 13 }}>{summarizeCardioPlan(cardioPlan)}</div>
+          <CardioProfile plan={cardioPlan} height={36} />
+          <CardioStepList nodes={cardioPlan.steps} sport={cardioPlan.sport} />
+        </div>
+      ) : exercises.length === 0 ? (
         <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Sin ejercicios — abrí la rutina para agregarlos.</p>
       ) : (
         <div className="routine-row-ex">

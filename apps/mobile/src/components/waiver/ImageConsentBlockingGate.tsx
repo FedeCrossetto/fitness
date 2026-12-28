@@ -51,7 +51,7 @@ export function ImageConsentBlockingGate({ config, trainerId, onAccepted, onSkip
       onRequestClose={() => undefined}
       statusBarTranslucent
     >
-      <StatusBar barStyle="light-content" backgroundColor={authColors.background} />
+      <StatusBar barStyle="light-content" />
       <SafeAreaProvider>
         <ImageConsentGateContent config={config} trainerId={trainerId} onAccepted={onAccepted} onSkip={onSkip} />
       </SafeAreaProvider>

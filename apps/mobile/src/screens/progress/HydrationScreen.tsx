@@ -56,9 +56,9 @@ function GlassSphereOverlay({ size }: { size: number }): React.JSX.Element {
   }, [shift, size]);
 
   return (
-    <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {/* Capa fija: curvatura y bordes del vaso */}
-      <Svg width={size} height={size} style={StyleSheet.absoluteFillObject}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Defs>
           <RadialGradient id="glassVignette" cx="50%" cy="45%" r="55%">
             <Stop offset="68%" stopColor="#000" stopOpacity="0" />
@@ -73,7 +73,7 @@ function GlassSphereOverlay({ size }: { size: number }): React.JSX.Element {
       </Svg>
       {/* Capa con parallax: reflejos que se mueven con el teléfono */}
       <Animated.View
-        style={[StyleSheet.absoluteFillObject, { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}
+        style={[StyleSheet.absoluteFill, { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}
       >
         <Svg width={size} height={size}>
           <Defs>

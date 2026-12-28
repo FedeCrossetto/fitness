@@ -1,0 +1,69 @@
+import type { Language } from '../i18n';
+
+/** Versión de TalktoFit subida a Storage (ver apps/mobile/scripts/seed-talktofit.mjs). */
+export const EXERCISE_3D_VERSION = 'v2.2.4';
+
+export type Exercise3dSex = 'male' | 'female';
+
+interface Exercise3dMistake {
+  id: string;
+  region: string;
+  es: string;
+  en: string;
+}
+
+/** `exercises.metadata.model3d` — presente solo si el ejercicio tiene modelo 3D. */
+export interface Exercise3dModel {
+  source: 'talktofit';
+  version: string;
+  id: string;
+  /** Intensidad de cada músculo (0–1), en el orden de los grupos del clip. */
+  shares: number[];
+  mistakes: Exercise3dMistake[];
+}
+
+/** Lo que recibe el visor (scripts/exercise-3d-embed/main.ts). */
+export interface Exercise3dConfig {
+  /** false: solo el modelo, sin botones ni errores comunes. */
+  controls?: boolean;
+  data: string;
+  id: string;
+  sex: Exercise3dSex;
+  shares: number[];
+  mistakes: { id: string; region: string; label: string }[];
+  theme: { text: string; muted: string; surface: string; accent: string; onAccent: string };
+  labels: { play: string; pause: string; speed: string; mistakes: string; good: string; wrong: string };
+}
+
+export function getExercise3dModel(metadata: unknown): Exercise3dModel | null {
+  const model = (metadata as { model3d?: Partial<Exercise3dModel> } | null | undefined)?.model3d;
+  if (!model || typeof model.id !== 'string' || !/^[a-z0-9-]+$/.test(model.id)) return null;
+  return {
+    source: 'talktofit',
+    version: model.version ?? EXERCISE_3D_VERSION,
+    id: model.id,
+    shares: Array.isArray(model.shares) ? model.shares : [],
+    mistakes: Array.isArray(model.mistakes) ? model.mistakes : [],
+  };
+}
+
+const LABELS: Record<Language, Exercise3dConfig['labels']> = {
+  es: { play: 'Reproducir', pause: 'Pausar', speed: 'Velocidad', mistakes: 'Errores comunes', good: 'Correcto', wrong: 'Error' },
+  en: { play: 'Play', pause: 'Pause', speed: 'Speed', mistakes: 'Common mistakes', good: 'Correct', wrong: 'Mistake' },
+};
+
+export function buildExercise3dConfig(
+  model: Exercise3dModel,
+  options: { controls?: boolean; supabaseUrl: string; sex: Exercise3dSex; language: Language; theme: Exercise3dConfig['theme'] },
+): Exercise3dConfig {
+  return {
+    data: `${options.supabaseUrl}/storage/v1/object/public/exercise-media/talktofit/${model.version}`,
+    id: model.id,
+    sex: options.sex,
+    shares: model.shares,
+    mistakes: model.mistakes.map((mistake) => ({ id: mistake.id, region: mistake.region, label: mistake[options.language] })),
+    controls: options.controls ?? true,
+    theme: options.theme,
+    labels: LABELS[options.language],
+  };
+}

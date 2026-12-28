@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
   subduedTitle: { marginTop: spacing.sm },
   subduedMessage: { marginTop: spacing.xxs },
   message: { marginTop: spacing.xs, maxWidth: 280 },
-  action: { marginTop: spacing.xl, minWidth: 200 },
+  action: { alignSelf: 'center', marginTop: spacing.xl, minWidth: 200 },
   customAction: {
     marginTop: spacing.lg,
     minWidth: 200,

@@ -106,7 +106,7 @@ export function CheckoutResultScreen(): React.JSX.Element {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" backgroundColor={authColors.background} />
+      <StatusBar barStyle="light-content" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
         showsVerticalScrollIndicator={false}

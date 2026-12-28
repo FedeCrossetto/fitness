@@ -34,7 +34,7 @@ const TAB_ROOT_SCREEN: Partial<Record<string, string>> = {
   ProgressTab:  'Dashboard',
 };
 
-const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession'];
+const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession', 'CardioSession'];
 
 /** Padding horizontal interno de la fila (debe coincidir con styles.row). */
 const ROW_PAD = spacing.sm;
@@ -335,7 +335,7 @@ const createStyles = (colors: Colors) =>
     },
     // Liquid Glass (iOS 26+)
     glassBase: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: radius.pill,
     },
     capsule: {
@@ -346,19 +346,19 @@ const createStyles = (colors: Colors) =>
       borderRadius: radius.lg,
     },
     capsuleGlass: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: radius.lg,
     },
     // Fallback esmerilado
     glassSurface: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: radius.pill,
       overflow: 'hidden',
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.glass.border,
     },
     tintOverlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: colors.glass.background,
       opacity: 0.6,
     },

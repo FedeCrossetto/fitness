@@ -1,12 +1,17 @@
+import { describeSetTargets } from '@reset-fitness/shared';
 import type { WorkoutExerciseRow, ExerciseRow } from '../types/database';
 
 export type WorkoutExerciseItem = WorkoutExerciseRow & { exercise: ExerciseRow };
 
-export function formatExercisePrescription(item: Pick<WorkoutExerciseItem, 'sets' | 'reps' | 'weight_kg' | 'tempo' | 'rest_seconds'>): string {
-  const parts: string[] = [`${item.sets} x ${item.reps}`];
-  if (item.weight_kg != null) parts.push(`${item.weight_kg} kg`);
+export function formatExercisePrescription(
+  item: Pick<WorkoutExerciseItem, 'sets' | 'reps' | 'weight_kg' | 'tempo' | 'rest_seconds'> & Partial<Pick<WorkoutExerciseItem, 'sets_detail'>>,
+): string {
+  const targets = item.sets_detail?.length
+    ? item.sets_detail
+    : Array.from({ length: Math.max(1, item.sets) }, () => ({ reps: item.reps, kg: item.weight_kg }));
+  const parts = [describeSetTargets(targets)];
   if (item.tempo) parts.push(`Tempo ${item.tempo}`);
-  if (item.rest_seconds != null) parts.push(`${item.rest_seconds}s`);
+  if (item.rest_seconds) parts.push(`descanso ${item.rest_seconds} s`);
   return parts.join(' · ');
 }
 

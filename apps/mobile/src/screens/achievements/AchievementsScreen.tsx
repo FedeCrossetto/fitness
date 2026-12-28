@@ -204,7 +204,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
 
       <Modal visible={detail !== null} transparent animationType="fade" onRequestClose={() => setDetail(null)}>
         <View style={styles.detailBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setDetail(null)} accessibilityLabel="Cerrar" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setDetail(null)} accessibilityLabel="Cerrar" />
           <View style={styles.detailCard}>
             <IconButton
               icon="close"

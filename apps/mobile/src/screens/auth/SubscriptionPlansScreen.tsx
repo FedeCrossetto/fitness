@@ -430,7 +430,7 @@ export function SubscriptionPlansScreen({ expired = false }: Props): React.JSX.E
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" backgroundColor={authColors.background} />
+      <StatusBar barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>

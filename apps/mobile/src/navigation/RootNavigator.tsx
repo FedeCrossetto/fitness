@@ -79,6 +79,7 @@ export function RootNavigator(): React.JSX.Element {
   const evaluationGateVersion = useAuthStore((s) => s.evaluationGateVersion);
   const restoreActiveSession = useTrainingStore((s) => s.restoreActiveSession);
   const restoreActiveIntervalSession = useTrainingStore((s) => s.restoreActiveIntervalSession);
+  const restoreActiveCardioSession = useTrainingStore((s) => s.restoreActiveCardioSession);
   // Flujo de checkout activo (procesando/aprobado/rechazado): toma la pantalla
   // por encima del gate normal, así el resultado del pago se muestra completo
   // (incluida la pantalla "aprobado + Comencemos") sin que el gate lo saltee.
@@ -162,6 +163,10 @@ export function RootNavigator(): React.JSX.Element {
     void restoreActiveSession();
     void restoreActiveIntervalSession();
   }, [restoreActiveSession, restoreActiveIntervalSession]);
+
+  useEffect(() => {
+    if (currentSessionId) void restoreActiveCardioSession(currentSessionId);
+  }, [currentSessionId, restoreActiveCardioSession]);
 
   useEffect(() => {
     if (!session) return;

@@ -4,8 +4,7 @@ import {
   countCompletedSets,
   parseRepsNumber,
   summarizeWorkoutForFeed,
-  type WorkoutSessionDetail,
-} from './workoutSession';
+  type WorkoutSessionDetail, describeSetTargets } from './workoutSession';
 
 const sampleDetail: WorkoutSessionDetail = {
   workoutId: 'w1',
@@ -60,5 +59,14 @@ describe('summarizeWorkoutForFeed', () => {
 
   it('returns empty for null detail', () => {
     expect(summarizeWorkoutForFeed(null)).toEqual([]);
+  });
+});
+
+describe('describeSetTargets', () => {
+  it('resume series iguales y detalla las que cambian', () => {
+    const s = { reps: '10', kg: 20 };
+    expect(describeSetTargets([s, s, s])).toBe('3 × 10 · 20 kg');
+    expect(describeSetTargets([{ reps: '10', kg: 20, rpe: 7 }, { reps: '8', kg: 22.5, rpe: 8 }])).toBe('10 / 8 reps · 20 / 22,5 kg · RPE 7 / 8');
+    expect(describeSetTargets([{ reps: '', kg: null }, { reps: null, kg: null }])).toBe('2 series');
   });
 });

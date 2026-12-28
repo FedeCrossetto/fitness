@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { cardioSportLabel, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
+import type { StravaActivityRow } from '@reset-fitness/shared/types/database';
 import type { TrainingStackParamList } from '../../types/navigation';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import {
@@ -16,19 +18,24 @@ import {
   ProgressBar,
 } from '../../components/common';
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
+import { ActiveCardioSessionBanner } from '../../components/training/ActiveCardioSessionBanner';
 import { ActiveIntervalSessionBanner } from '../../components/training/ActiveIntervalSessionBanner';
 import { RecentWorkoutFeed } from '../../components/training/RecentWorkoutFeed';
+import { StravaRecent, stravaSport } from '../../components/health/Strava';
+import { useStravaStore } from '../../stores/stravaStore';
 import { useClientConfig } from '../../config/useClientConfig';
 import {
-  getCompletedWorkoutNames,
+  dayLabel,
+  getCompletedThisWeek,
   getNextWorkoutDay,
   getPhaseProgress,
   isCardioDay,
   isDayCompleted,
   isRestDay,
   isTrainableDay,
+  todayWeekdayIndex,
+  weekdayIndex,
 } from '../../lib/trainingProgram';
-import { addDays, todayISO } from '../../lib/dates';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore, type PhaseWithDays } from '../../stores/trainingStore';
@@ -37,25 +44,9 @@ import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'Program'>;
 
-// day_of_week: 0=Lunes .. 6=Domingo (convención de la DB)
-const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
-/** Índice de hoy en la convención de la DB (0=Lunes..6=Domingo). */
-function todayWeekdayIndex(): number {
-  return (new Date().getDay() + 6) % 7;
-}
-
-/** Etiqueta de día: día de semana asignado, o "Día N" si no tiene uno fijo. */
-function dayLabel(day: PhaseWithDays['days'][number], fallback: string): string {
-  if (day.day_of_week != null && day.day_of_week >= 0 && day.day_of_week <= 6) {
-    return WEEKDAYS[day.day_of_week]!;
-  }
-  return fallback;
-}
-
 export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t, i18n } = useTranslation();
+  const { t, i18n, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
   const { programKey } = useClientConfig();
 
@@ -73,6 +64,8 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   const logsLoading = useTrainingStore((s) => s.logsLoading);
   const loadRecentLogs = useTrainingStore((s) => s.loadRecentLogs);
   const restoreActiveSession = useTrainingStore((s) => s.restoreActiveSession);
+
+  const loadStrava = useStravaStore((s) => s.load);
 
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -106,12 +99,9 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
     void loadProgram();
   }, [programKey, loadProgram]);
 
-  // Solo cuentan los entrenamientos de ESTA semana (desde el lunes): el plan
-  // es un ciclo semanal, un log viejo no puede dejar el día como completado.
-  const completedWorkoutNames = useMemo(() => {
-    const weekStart = addDays(todayISO(), -todayWeekdayIndex());
-    return getCompletedWorkoutNames(recentLogs.filter((l) => l.date >= weekStart));
-  }, [recentLogs]);
+  useEffect(() => { void loadStrava(); }, [loadStrava]);
+
+  const completedWorkoutNames = useMemo(() => getCompletedThisWeek(recentLogs), [recentLogs]);
   const nextWorkoutDay = useMemo(
     () => getNextWorkoutDay(phases, completedWorkoutNames),
     [phases, completedWorkoutNames],
@@ -146,24 +136,43 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
 
   const openDay = useCallback((day: PhaseWithDays['days'][number]) => {
     if (isRestDay(day) || !day.workout) return;
-    if (isCardioDay(day)) {
+    // Cardio cargado sin pasos (rutinas anteriores): solo se puede registrar.
+    if (isCardioDay(day) && day.workout.format !== 'cardio') {
       navigation.navigate('CardioLog', {
-        activity: day.workout.title,
         durationMin: day.workout.duration_min ?? undefined,
+        workout: { id: day.workout.id, title: day.workout.title },
       });
       return;
     }
     navigation.navigate('WorkoutDetail', { workoutId: day.workout.id, dayTitle: day.title });
   }, [navigation]);
 
-  const renderDayCard = (day: PhaseWithDays['days'][number]) => {
+  // Una actividad de Strava se registra contra la sesión de cardio de ese día.
+  const registerStrava = (activity: StravaActivityRow) => {
+    const weekday = weekdayIndex(activity.local_date);
+    const planned = phases.flatMap((p) => p.days).find(
+      (d) => isCardioDay(d) && d.day_of_week === weekday && !isDayCompleted(d, completedWorkoutNames),
+    )?.workout;
+    navigation.navigate('CardioLog', {
+      activity: cardioSportLabel(stravaSport(activity.sport_type)),
+      stravaId: activity.id,
+      workout: planned ? { id: planned.id, title: planned.title } : undefined,
+    });
+  };
+
+  const renderDayCard = (day: PhaseWithDays['days'][number], index: number) => {
     const completed = isDayCompleted(day, completedWorkoutNames);
     const rest = isRestDay(day);
     const isToday = day.id === todayDayId;
     const meta = DAY_TYPE_META[day.day_type];
-    const num = String(day.day_number).padStart(2, '0');
-    const weekday = dayLabel(day, i18n(t.training.day_label, { n: day.day_number }));
-    const cardio = isCardioDay(day);
+    // La posición en la semana, no `day_number`: ese es el orden en que el coach las creó.
+    const num = String(index + 1).padStart(2, '0');
+    const weekday = dayLabel(day, i18n(t.training.day_label, { n: index + 1 }));
+    const cardioPlan = day.workout?.format === 'cardio' ? parseCardioPlan(day.workout.cardio_plan) : null;
+    const length = cardioPlan?.steps.length
+      ? summarizeCardioPlan(cardioPlan, language)
+      : day.workout?.duration_min != null ? `${day.workout.duration_min} min` : null;
+    const logOnly = isCardioDay(day) && day.workout?.format !== 'cardio';
 
     const body = (
       <View style={styles.dayCardRow}>
@@ -223,28 +232,30 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
             <AppText variant="caps11" color={rest ? colors.text.disabled : colors.text.tertiary}>
               {meta.label}
             </AppText>
-            {day.workout?.duration_min != null ? (
+            {length ? (
               <>
                 <Ionicons name="time-outline" size={13} color={colors.text.tertiary} />
                 <AppText variant="caps11" color={colors.text.tertiary}>
-                  {day.workout.duration_min} min
+                  {length}
                 </AppText>
               </>
             ) : null}
           </View>
 
           {/* CTA solo en el día de hoy: entrar directo sin buscar */}
-          {isToday && !rest && day.workout ? (
+          {isToday && !rest && !completed && day.workout ? (
             <Button
-              label={cardio ? t.training.register_cardio : t.training.start_workout}
-              icon={cardio ? 'pulse-outline' : 'play'}
+              label={logOnly ? t.training.register_cardio : t.training.start}
+              icon={logOnly ? 'pulse-outline' : 'play'}
               onPress={() => openDay(day)}
               style={styles.todayCta}
             />
           ) : null}
         </View>
 
-        {!rest && !isToday ? (
+        {completed ? (
+          <Ionicons name="checkmark-circle" size={20} color={colors.primary.default} style={styles.dayChevron} accessibilityLabel={t.training.completed_tag} />
+        ) : !rest && !isToday ? (
           <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} style={styles.dayChevron} />
         ) : null}
         {rest ? (
@@ -316,6 +327,10 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
     }
 
     if (!currentPhase) return null;
+    // Con días de la semana asignados, se listan de lunes a domingo.
+    const orderedDays = [...currentPhase.days].sort(
+      (a, b) => (a.day_of_week ?? 7) - (b.day_of_week ?? 7) || a.day_number - b.day_number,
+    );
     const phaseProgress = getPhaseProgress(currentPhase, completedWorkoutNames);
 
     return (
@@ -374,7 +389,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
             {t.training.empty_phase_days}
           </AppText>
         ) : (
-          currentPhase.days.map(renderDayCard)
+          orderedDays.map(renderDayCard)
         )}
 
         {/* Cardio libre fuera del plan */}
@@ -390,6 +405,8 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
           </AppText>
           <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} />
         </Pressable>
+
+        <StravaRecent onRegister={registerStrava} />
 
         <RecentWorkoutFeed logs={recentLogs} loading={logsLoading} limit={5} compact />
       </View>
@@ -419,6 +436,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
 
       <ActiveSessionBanner />
       <ActiveIntervalSessionBanner />
+      <ActiveCardioSessionBanner />
 
       {renderProgram()}
     </ScrollView>
@@ -488,7 +506,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   dayCardRest: { opacity: 0.65 },
   dayCardRow: { flexDirection: 'row', alignItems: 'stretch' },
   dayNumBlock: {
-    width: 76,
+    width: 92,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.sm,
     justifyContent: 'space-between',

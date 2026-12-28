@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
 import {
+  formatLogDistance,
   formatWorkoutDuration,
   formatWorkoutVolume,
   summarizeWorkoutForFeed,
@@ -31,7 +32,7 @@ interface FeedItemProps {
 const FeedItem = memo(function FeedItem({ log, compact, bodyGender, onPress }: FeedItemProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { t, i18n } = useTranslation();
+  const { t, i18n, language } = useTranslation();
 
   const isCardio = log.workout_type === 'cardio';
   const lines = summarizeWorkoutForFeed(log.session_detail);
@@ -41,7 +42,7 @@ const FeedItem = memo(function FeedItem({ log, compact, bodyGender, onPress }: F
     duration,
     volume,
     isCardio && log.distance != null && log.distance > 0
-      ? `${log.distance} ${log.distance_unit ?? 'km'}`
+      ? formatLogDistance(log.distance, log.distance_unit, language)
       : null,
   ]
     .filter(Boolean)

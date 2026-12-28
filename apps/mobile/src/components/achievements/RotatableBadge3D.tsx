@@ -108,16 +108,16 @@ export function RotatableBadge3D({ size = 180, icon = 'trophy', locked = false }
           transform: [{ perspective: 900 }, { rotateY }, { scaleX }],
         }}
       >
-        <Animated.View style={[StyleSheet.absoluteFillObject, { opacity: frontOpacity }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: frontOpacity }]}>
           <TrophyBadge size={size} icon={icon} locked={locked} />
         </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFillObject, { opacity: backOpacity }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: backOpacity }]}>
           <TrophyBadge size={size} icon={icon} locked />
         </Animated.View>
         <Animated.View
           pointerEvents="none"
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             { borderRadius: size / 2, backgroundColor: '#000', opacity: edgeShade },
           ]}
         />

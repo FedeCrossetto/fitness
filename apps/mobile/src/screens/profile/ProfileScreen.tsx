@@ -22,6 +22,7 @@ import { useBiometricLock } from '../../hooks/useBiometricLock';
 import { ORANGE } from '../auth/MentoriaView';
 import { hasPendingMentoriaEvaluation } from '../../services/evaluationGate';
 import { GarminSyncCard } from '../../components/health/GarminSyncCard';
+import { StravaCard } from '../../components/health/Strava';
 import { NUTRITION_MACRO_COLORS } from '../../components/nutrition/nutritionTheme';
 import * as Device from 'expo-device';
 import { cancelReminder, scheduleDailyReminder, isPushMessagesEnabled, enablePushMessages, disablePushMessages, getNotificationPermissionStatus, openNotificationSettings } from '../../services/notifications';
@@ -584,6 +585,7 @@ export function ProfileScreen({ navigation, route }: Props): React.JSX.Element {
           </Card>
 
           <GarminSyncCard />
+          <StravaCard />
         </View>
 
         {/* Notificaciones */}

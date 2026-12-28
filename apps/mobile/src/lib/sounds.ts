@@ -1,35 +1,30 @@
-import { Audio, type AVPlaybackSource } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
-const WATER_SOUND = require('../../assets/sounds/water.wav') as AVPlaybackSource;
+const WATER_SOUND = require('../../assets/sounds/water.wav') as number;
+const BEEP_SOUND = require('../../assets/sounds/beep.wav') as number;
 
 let audioReady = false;
 
 async function ensureAudio(): Promise<void> {
   if (audioReady) return;
-  await Audio.setAudioModeAsync({
-    playsInSilentModeIOS: true,
-    shouldDuckAndroid: true,
-  }).catch(() => undefined);
+  await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers' }).catch(() => undefined);
   audioReady = true;
 }
 
-async function createAndPlay(opts: {
-  rate: number;
-  volume: number;
-  shouldCorrectPitch?: boolean;
-}): Promise<void> {
-  const { sound } = await Audio.Sound.createAsync(WATER_SOUND, {
-    volume: opts.volume,
-    rate: opts.rate,
-    shouldCorrectPitch: opts.shouldCorrectPitch ?? false,
-  });
-  await sound.playAsync();
+async function createAndPlay(source: number, opts: { rate: number; volume: number }): Promise<void> {
+  const player = createAudioPlayer(source);
+  player.volume = opts.volume;
+  // Sin corrección de tono: bajar la velocidad también agrava el sonido.
+  player.shouldCorrectPitch = false;
+  player.setPlaybackRate(opts.rate);
   // Liberar cuando termina
-  sound.setOnPlaybackStatusUpdate((status) => {
-    if (status.isLoaded && status.didJustFinish) {
-      void sound.unloadAsync();
+  const subscription = player.addListener('playbackStatusUpdate', (status) => {
+    if (status.didJustFinish) {
+      subscription.remove();
+      player.remove();
     }
   });
+  player.play();
 }
 
 /**
@@ -43,12 +38,22 @@ export async function playWaterSound(variant: 'add' | 'remove' = 'add'): Promise
     await ensureAudio();
 
     if (variant === 'remove') {
-      await createAndPlay({ rate: 0.72, volume: 0.4, shouldCorrectPitch: false });
+      await createAndPlay(WATER_SOUND, { rate: 0.72, volume: 0.4 });
       return;
     }
 
-    await createAndPlay({ rate: 1, volume: 0.65, shouldCorrectPitch: false });
+    await createAndPlay(WATER_SOUND, { rate: 1, volume: 0.65 });
   } catch {
     // Sin audio en simulador o permisos denegados — no bloquear la acción.
+  }
+}
+
+/** Avisos del player de cardio: cuenta regresiva (corto) y cambio de paso (más agudo). */
+export async function playStepSound(variant: 'count' | 'change'): Promise<void> {
+  try {
+    await ensureAudio();
+    await createAndPlay(BEEP_SOUND, variant === 'change' ? { rate: 1.5, volume: 1 } : { rate: 1, volume: 0.6 });
+  } catch {
+    // Sin audio: el aviso háptico alcanza.
   }
 }

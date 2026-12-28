@@ -1,130 +1,57 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  computeSessionVolumeKg,
-  formatPreviousSetLine,
-  type WorkoutSessionExercise,
-  type WorkoutSessionSet,
-} from '@reset-fitness/shared';
-import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { formatDuration } from '../../lib/dates';
-import { sessionDetailFromActive, formatRestCountdown, getRestRemainingSeconds } from '../../lib/trainingSession';
+import type { WorkoutSessionExercise, WorkoutSessionSet } from '@reset-fitness/shared';
+import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
+import { nextInSuperset, suggestedSetValues, supersetLabels } from '../../lib/trainingSession';
 import { hapticSelect, hapticSuccess } from '../../lib/haptics';
-import { AppText, Button, EmptyState, IconButton, ProgressRing } from '../../components/common';
+import { AppText, BottomSheet, Button, EmptyState, IconButton } from '../../components/common';
 import { ExerciseSearchSheet } from '../../components/training/ExerciseSearchSheet';
 import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
-import { ExerciseIcon } from '../../components/training/ExerciseIcon';
-import { NUTRITION_MACRO_COLORS } from '../../components/nutrition/nutritionTheme';
+import { LiveExerciseBlock } from '../../components/training/live/LiveExerciseBlock';
+import { LiveStatsBar } from '../../components/training/live/LiveStatsBar';
+import { RestPickerSheet } from '../../components/training/live/RestPickerSheet';
+import { REST_BAR_HEIGHT, RestTimerBar } from '../../components/training/live/RestTimerBar';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useUiStore } from '../../stores/uiStore';
-import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
+import { useTabBarFooterBottom, useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import type { TrainingStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'LiveSession'>;
 
-function parseNumericInput(text: string): number | null {
-  const normalized = text.replace(',', '.').trim();
-  if (!normalized) return null;
-  const value = Number.parseFloat(normalized);
-  return Number.isFinite(value) ? value : null;
-}
-
-function parseIntInput(text: string): number | null {
-  const normalized = text.trim();
-  if (!normalized) return null;
-  const value = Number.parseInt(normalized, 10);
-  return Number.isFinite(value) ? value : null;
-}
-
-const SET_DONE_GREEN = `${NUTRITION_MACRO_COLORS.carbs}28`;
-
-function getPreviousLabelForSet(exercise: WorkoutSessionExercise, setNumber: number): string {
-  const match = exercise.previousSets?.find((s) => s.setNumber === setNumber);
-  if (match) return formatPreviousSetLine(match);
-  if (setNumber === 1 && exercise.previousLabel && !exercise.previousSets?.length) {
-    return exercise.previousLabel;
-  }
-  return '—';
-}
-
 export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
 
   const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding(spacing.xxl);
+  const restBottom = useTabBarFooterBottom();
 
-  const session = useAuthStore((s) => s.session);
-  const userId = session?.user.id;
+  const userId = useAuthStore((s) => s.session?.user.id);
 
   const activeSession = useTrainingStore((s) => s.activeSession);
   const updateSet = useTrainingStore((s) => s.updateSet);
-  const addSet = useTrainingStore((s) => s.addSet);
-  const setExerciseNotes = useTrainingStore((s) => s.setExerciseNotes);
-  const toggleRestEnabled = useTrainingStore((s) => s.toggleRestEnabled);
-  const skipRest = useTrainingStore((s) => s.skipRest);
+  const setExerciseRest = useTrainingStore((s) => s.setExerciseRest);
+  const startRest = useTrainingStore((s) => s.startRest);
   const addExerciseToSession = useTrainingStore((s) => s.addExerciseToSession);
   const finishSession = useTrainingStore((s) => s.finishSession);
   const discardSession = useTrainingStore((s) => s.discardSession);
 
-  const [now, setNow] = useState(() => Date.now());
+  const listRef = useRef<FlatList<WorkoutSessionExercise>>(null);
   const [finishing, setFinishing] = useState(false);
-  const lastRestEndKey = useRef<string | null>(null);
   const [exerciseSheetVisible, setExerciseSheetVisible] = useState(false);
-  const [previewExercise, setPreviewExercise] = useState<{
-    id: string;
-    name: string;
-    imageUrl: string | null;
-  } | null>(null);
+  const [timerVisible, setTimerVisible] = useState(false);
+  const [restFor, setRestFor] = useState<WorkoutSessionExercise | null>(null);
+  const [menuFor, setMenuFor] = useState<WorkoutSessionExercise | null>(null);
+  const [previewExercise, setPreviewExercise] = useState<WorkoutSessionExercise | null>(null);
 
-  useEffect(() => {
-    if (!activeSession) return;
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [activeSession]);
-
-  // Haptic + toast cuando el descanso llega a 0
-  useEffect(() => {
-    if (!activeSession?.activeRest) {
-      lastRestEndKey.current = null;
-      return;
-    }
-    const remaining = getRestRemainingSeconds(activeSession, now);
-    const key = activeSession.activeRest.workoutExerciseId;
-    if (remaining === 0 && lastRestEndKey.current !== key) {
-      lastRestEndKey.current = key;
-      hapticSuccess();
-      useUiStore.getState().showToast('success', '¡Listo! Siguiente serie');
-    }
-  }, [now, activeSession]);
-
-  const stats = useMemo(() => {
-    if (!activeSession) return { elapsed: 0, volume: 0, completedSets: 0, totalSets: 0 };
-    const detail = sessionDetailFromActive(activeSession);
-    return {
-      elapsed: Math.max(0, Math.floor((now - activeSession.startedAt) / 1000)),
-      volume: computeSessionVolumeKg(detail),
-      completedSets: detail.exercises.reduce(
-        (sum, ex) => sum + ex.sets.filter((s) => s.completed).length,
-        0,
-      ),
-      totalSets: detail.exercises.reduce((sum, ex) => sum + ex.sets.length, 0),
-    };
-  }, [activeSession, now]);
+  const exercises = activeSession?.exercises;
+  const labels = useMemo(() => supersetLabels((exercises ?? []).map((e) => ({ id: e.workoutExerciseId, group: e.supersetGroup })), t.training.superset), [exercises, t]);
 
   const onFinish = useCallback(async () => {
     if (!userId) return;
@@ -153,237 +80,64 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     ]);
   }, [discardSession, navigation, t]);
 
-  const toggleSetComplete = useCallback(
-    (workoutExerciseId: string, set: WorkoutSessionSet, exercise: WorkoutSessionExercise) => {
-      const completing = !set.completed;
-      hapticSelect();
-      updateSet(workoutExerciseId, set.id, { completed: completing });
+  const onPreview = useCallback((exercise: WorkoutSessionExercise) => {
+    hapticSelect();
+    setPreviewExercise(exercise);
+  }, []);
 
-      // Detectar PR: completando una serie con peso mayor al histórico
-      if (completing && set.weightKg != null && set.reps != null) {
-        const bestPrevious = exercise.previousSets?.reduce<number>(
-          (max, s) => (s.weightKg > max ? s.weightKg : max),
-          0,
-        ) ?? 0;
-        if (set.weightKg > bestPrevious && bestPrevious > 0) {
-          hapticSuccess();
-          useUiStore.getState().showToast('success', `¡Nuevo récord! ${set.weightKg} kg × ${set.reps}`);
-        }
+  const onMenu = useCallback((exercise: WorkoutSessionExercise) => {
+    hapticSelect();
+    setMenuFor(exercise);
+  }, []);
+
+  const onRest = useCallback((exercise: WorkoutSessionExercise) => {
+    hapticSelect();
+    setRestFor(exercise);
+  }, []);
+
+  const onToggleSet = useCallback(
+    (exercise: WorkoutSessionExercise, set: WorkoutSessionSet) => {
+      hapticSelect();
+      if (set.completed) {
+        updateSet(exercise.workoutExerciseId, set.id, { completed: false });
+        return;
+      }
+
+      // Tildar sin escribir nada toma lo sugerido en gris (la última vez, o el objetivo).
+      const suggested = suggestedSetValues(exercise, set.setNumber);
+      const weightKg = set.weightKg ?? suggested.weightKg;
+      const reps = set.reps ?? suggested.reps;
+      updateSet(exercise.workoutExerciseId, set.id, { completed: true, weightKg, reps });
+
+      const bestPrevious = exercise.previousSets.reduce((max, item) => Math.max(max, item.weightKg), 0);
+      if (weightKg != null && reps != null && bestPrevious > 0 && weightKg > bestPrevious) {
+        hapticSuccess();
+        useUiStore.getState().showToast('success', `¡Nuevo récord! ${weightKg} kg × ${reps}`);
+      }
+
+      const session = useTrainingStore.getState().activeSession;
+      const next = session ? nextInSuperset(session, exercise.workoutExerciseId) : null;
+      if (session && next) {
+        listRef.current?.scrollToIndex({ index: session.exercises.indexOf(next), animated: true });
       }
     },
     [updateSet],
   );
 
-  const renderSetRow = useCallback(
-    (exercise: WorkoutSessionExercise, set: WorkoutSessionSet) => {
-      const previousLabel = getPreviousLabelForSet(exercise, set.setNumber);
-      return (
-        <View key={set.id} style={[styles.setRow, set.completed && styles.setRowDone]}>
-          <AppText
-            variant="body14SemiBold"
-            color={set.completed ? colors.text.primary : colors.text.secondary}
-            style={styles.colSet}
-          >
-            {set.setNumber}
-          </AppText>
-          <AppText variant="body13" color={colors.text.tertiary} style={styles.colPrevious} numberOfLines={1}>
-            {previousLabel}
-          </AppText>
-          <TextInput
-            style={[styles.cellInput, styles.colKg, set.completed && styles.cellInputDone]}
-            keyboardType="decimal-pad"
-            placeholder="—"
-            placeholderTextColor={colors.text.tertiary}
-            value={set.weightKg != null ? String(set.weightKg) : ''}
-            onChangeText={(text) =>
-              updateSet(exercise.workoutExerciseId, set.id, { weightKg: parseNumericInput(text) })
-            }
-          />
-          <TextInput
-            style={[styles.cellInput, styles.colReps, set.completed && styles.cellInputDone]}
-            keyboardType="number-pad"
-            placeholder="—"
-            placeholderTextColor={colors.text.tertiary}
-            value={set.reps != null ? String(set.reps) : ''}
-            onChangeText={(text) =>
-              updateSet(exercise.workoutExerciseId, set.id, { reps: parseIntInput(text) })
-            }
-          />
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: set.completed }}
-            onPress={() => toggleSetComplete(exercise.workoutExerciseId, set, exercise)}
-            style={[styles.checkBtn, set.completed && styles.checkBtnDone]}
-          >
-            {set.completed ? (
-              <Ionicons name="checkmark" size={14} color={colors.text.primary} />
-            ) : null}
-          </Pressable>
-        </View>
-      );
-    },
-    [colors, styles, toggleSetComplete, updateSet],
-  );
-
-  const renderRestRow = useCallback(
-    (exercise: WorkoutSessionExercise) => {
-      if (!activeSession) return null;
-      const isActiveRest =
-        activeSession.activeRest?.workoutExerciseId === exercise.workoutExerciseId &&
-        getRestRemainingSeconds(activeSession, now) > 0;
-      const remaining = activeSession ? getRestRemainingSeconds(activeSession, now) : 0;
-
-      let label = t.training.rest_off;
-      if (activeSession.restEnabled) {
-        if (isActiveRest) {
-          label = i18n(t.training.rest_countdown, { time: formatRestCountdown(remaining) });
-        } else if (exercise.restSeconds && exercise.restSeconds > 0) {
-          label = i18n(t.training.rest_seconds_config, { n: exercise.restSeconds });
-        } else {
-          label = t.training.rest_ready;
-        }
-      }
-
-      const totalSec = activeSession?.activeRest?.totalSeconds ?? exercise.restSeconds ?? 0;
-      const ringProgress = isActiveRest && totalSec > 0 ? remaining / totalSec : 0;
-
-      return (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            hapticSelect();
-            toggleRestEnabled();
-          }}
-          style={({ pressed }) => [styles.restRow, pressed && styles.pressed]}
-        >
-          {isActiveRest ? (
-            <ProgressRing
-              size={36}
-              strokeWidth={3}
-              progress={ringProgress}
-              color={NUTRITION_MACRO_COLORS.carbs}
-              glow={false}
-            >
-              <AppText variant="caps11" color={NUTRITION_MACRO_COLORS.carbs}>
-                {remaining}
-              </AppText>
-            </ProgressRing>
-          ) : (
-            <Ionicons
-              name="timer-outline"
-              size={14}
-              color={colors.text.tertiary}
-            />
-          )}
-          <AppText
-            variant="body12Medium"
-            color={isActiveRest ? NUTRITION_MACRO_COLORS.carbs : colors.text.tertiary}
-            style={styles.restLabel}
-          >
-            {label}
-          </AppText>
-          {isActiveRest ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={(event) => {
-                event.stopPropagation();
-                hapticSelect();
-                skipRest();
-              }}
-              hitSlop={8}
-            >
-              <AppText variant="body12Medium" color={NUTRITION_MACRO_COLORS.carbs}>
-                {t.training.rest_skip}
-              </AppText>
-            </Pressable>
-          ) : null}
-        </Pressable>
-      );
-    },
-    [activeSession, colors, i18n, now, skipRest, styles, t, toggleRestEnabled],
-  );
-
+  const restEnabled = activeSession?.restEnabled ?? true;
   const renderExercise = useCallback(
     ({ item }: { item: WorkoutSessionExercise }) => (
-      <View style={styles.exerciseBlock}>
-        <View style={styles.exerciseHeader}>
-          <ExerciseIcon
-            icon="barbell-outline"
-            size={56}
-            imageUrl={item.imageUrl}
-            bodyPart={item.bodyPart}
-            onPress={() => {
-              hapticSelect();
-              setPreviewExercise({
-                id: item.exerciseId,
-                name: item.exerciseName,
-                imageUrl: item.imageUrl,
-              });
-            }}
-          />
-          <View style={styles.exerciseHeaderText}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                hapticSelect();
-                setPreviewExercise({
-                  id: item.exerciseId,
-                  name: item.exerciseName,
-                  imageUrl: item.imageUrl,
-                });
-              }}
-            >
-              <AppText variant="body16SemiBold" color={colors.text.primary} numberOfLines={2}>
-                {item.exerciseName}
-              </AppText>
-            </Pressable>
-          </View>
-        </View>
-
-        <TextInput
-          style={styles.exerciseNotes}
-          placeholder={t.training.exercise_notes_placeholder}
-          placeholderTextColor={colors.text.tertiary}
-          value={item.notes}
-          onChangeText={(text) => setExerciseNotes(item.workoutExerciseId, text)}
-        />
-
-        {renderRestRow(item)}
-
-        <View style={styles.tableHeader}>
-          <AppText variant="caps11" color={colors.text.tertiary} style={styles.colSet}>
-            {t.training.set_column}
-          </AppText>
-          <AppText variant="caps11" color={colors.text.tertiary} style={styles.colPrevious}>
-            {t.training.previous_column}
-          </AppText>
-          <AppText variant="caps11" color={colors.text.tertiary} style={styles.colKg}>
-            {t.training.kg_column}
-          </AppText>
-          <AppText variant="caps11" color={colors.text.tertiary} style={styles.colReps}>
-            {t.training.reps_column}
-          </AppText>
-          <View style={styles.colCheck} />
-        </View>
-
-        {item.sets.map((set) => renderSetRow(item, set))}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            hapticSelect();
-            addSet(item.workoutExerciseId);
-          }}
-          style={({ pressed }) => [styles.addSetBtn, pressed && styles.pressed]}
-        >
-          <Ionicons name="add" size={16} color={colors.text.secondary} />
-          <AppText variant="body14Medium" color={colors.text.secondary}>
-            {t.training.add_set}
-          </AppText>
-        </Pressable>
-      </View>
+      <LiveExerciseBlock
+        exercise={item}
+        supersetLabel={labels.get(item.workoutExerciseId) ?? null}
+        restEnabled={restEnabled}
+        onPreview={onPreview}
+        onMenu={onMenu}
+        onRest={onRest}
+        onToggleSet={onToggleSet}
+      />
     ),
-    [addSet, colors, renderRestRow, renderSetRow, setExerciseNotes, styles, t],
+    [labels, restEnabled, onPreview, onMenu, onRest, onToggleSet],
   );
 
   if (!activeSession) {
@@ -408,15 +162,19 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     );
   }
 
-  const exercises = activeSession.exercises;
+  const menuItems: { icon: keyof typeof Ionicons.glyphMap; label: string; run: (exercise: WorkoutSessionExercise) => void }[] = [
+    { icon: 'eye-outline', label: t.training.view_exercise, run: setPreviewExercise },
+    { icon: 'timer-outline', label: t.training.rest_pick_title, run: setRestFor },
+  ];
 
   return (
     <View style={[styles.flex, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.training.go_back} />
+        <IconButton icon="chevron-down" onPress={() => navigation.goBack()} accessibilityLabel={t.training.minimize} />
         <AppText variant="body16SemiBold" color={colors.text.primary} numberOfLines={1} style={styles.topTitle}>
           {activeSession.workoutTitle}
         </AppText>
+        <IconButton icon="alarm-outline" onPress={() => setTimerVisible(true)} accessibilityLabel={t.training.rest_timer} />
         <Button
           label={t.training.finish_short}
           onPress={() => void onFinish()}
@@ -427,35 +185,20 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
         />
       </View>
 
-      <View style={styles.statsBar}>
-        <View style={styles.stat}>
-          <AppText variant="caps11" color={colors.text.tertiary}>{t.training.duration}</AppText>
-          <AppText variant="body16SemiBold" color={colors.text.primary}>{formatDuration(stats.elapsed)}</AppText>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.stat}>
-          <AppText variant="caps11" color={colors.text.tertiary}>{t.training.volume}</AppText>
-          <AppText variant="body16SemiBold" color={colors.text.primary}>
-            {i18n(t.training.weight_kg, { n: stats.volume.toLocaleString('es-AR') })}
-          </AppText>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.stat}>
-          <AppText variant="caps11" color={colors.text.tertiary}>{t.training.sets_completed}</AppText>
-          <AppText variant="body16SemiBold" color={colors.text.primary}>
-            {stats.completedSets}
-          </AppText>
-        </View>
-      </View>
+      <LiveStatsBar session={activeSession} />
 
       <FlatList
-        data={exercises}
+        ref={listRef}
+        data={activeSession.exercises}
         keyExtractor={(item) => item.workoutExerciseId}
         renderItem={renderExercise}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.listContent, { paddingBottom: scrollBottom }]}
-        ItemSeparatorComponent={() => <View style={styles.blockGap} />}
+        automaticallyAdjustKeyboardInsets
+        onScrollToIndexFailed={({ index, averageItemLength }) =>
+          listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: true })
+        }
+        contentContainerStyle={{ paddingBottom: scrollBottom + (activeSession.activeRest ? REST_BAR_HEIGHT : 0) }}
         ListEmptyComponent={
           <EmptyState
             pillar="training"
@@ -466,24 +209,64 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
           />
         }
         ListFooterComponent={
-          activeSession?.isCustomWorkout ? (
-            <View style={styles.footer}>
+          <View style={styles.footer}>
+            {activeSession.isCustomWorkout ? (
               <Button
                 label={t.training.add_exercise}
                 icon="add"
-                variant="outline"
+                variant="primary"
                 onPress={() => setExerciseSheetVisible(true)}
                 fullWidth
               />
-              <Button label={t.training.discard_session} variant="ghost" size="md" onPress={onDiscard} fullWidth />
-            </View>
-          ) : (
-            <View style={styles.footer}>
-              <Button label={t.training.discard_session} variant="ghost" size="md" onPress={onDiscard} fullWidth />
-            </View>
-          )
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={onDiscard}
+              style={({ pressed }) => [styles.discard, pressed && styles.pressed]}
+            >
+              <AppText variant="body14SemiBold" color={colors.states.error}>{t.training.discard_session}</AppText>
+            </Pressable>
+          </View>
         }
       />
+
+      <RestTimerBar session={activeSession} bottom={restBottom} />
+
+      <RestPickerSheet
+        visible={timerVisible}
+        title={t.training.rest_start_title}
+        onPick={(seconds) => { if (seconds) startRest(seconds); }}
+        onClose={() => setTimerVisible(false)}
+      />
+
+      <RestPickerSheet
+        visible={restFor !== null}
+        title={t.training.rest_pick_title}
+        subtitle={restFor?.exerciseName}
+        value={restEnabled ? restFor?.restSeconds ?? null : null}
+        allowOff
+        onPick={(seconds) => { if (restFor) setExerciseRest(restFor.workoutExerciseId, seconds); }}
+        onClose={() => setRestFor(null)}
+      />
+
+      <BottomSheet visible={menuFor !== null} onClose={() => setMenuFor(null)} title={menuFor?.exerciseName}>
+        {menuItems.map((item) => (
+          <Pressable
+            key={item.label}
+            accessibilityRole="button"
+            onPress={() => {
+              const exercise = menuFor;
+              setMenuFor(null);
+              // iOS no presenta un modal mientras otro se está cerrando.
+              if (exercise) setTimeout(() => item.run(exercise), 350);
+            }}
+            style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
+          >
+            <Ionicons name={item.icon} size={20} color={colors.text.primary} />
+            <AppText variant="body16" color={colors.text.primary}>{item.label}</AppText>
+          </Pressable>
+        ))}
+      </BottomSheet>
 
       <ExerciseSearchSheet
         visible={exerciseSheetVisible}
@@ -498,10 +281,10 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
       <ExercisePreviewSheet
         visible={previewExercise !== null}
         onClose={() => setPreviewExercise(null)}
-        exerciseId={previewExercise?.id ?? null}
+        exerciseId={previewExercise?.exerciseId ?? null}
         fallback={
           previewExercise
-            ? { name: previewExercise.name, image_url: previewExercise.imageUrl }
+            ? { name: previewExercise.exerciseName, image_url: previewExercise.imageUrl }
             : undefined
         }
       />
@@ -516,121 +299,14 @@ const createStyles = (colors: Colors) =>
     topBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: layout.screenPadding - spacing.xs,
+      gap: spacing.sm,
+      paddingHorizontal: layout.screenPadding,
+      paddingTop: spacing.xxs,
       paddingBottom: spacing.sm,
     },
     topTitle: { flex: 1 },
-    statsBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: layout.screenPadding,
-      paddingBottom: spacing.md,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border.subtle,
-    },
-    stat: { flex: 1, alignItems: 'center', gap: 2 },
-    statDivider: {
-      width: StyleSheet.hairlineWidth,
-      height: 28,
-      backgroundColor: colors.border.subtle,
-    },
-    listContent: {
-      paddingHorizontal: layout.screenPadding,
-      paddingTop: spacing.sm,
-    },
-    blockGap: { height: spacing.lg },
-    exerciseBlock: {
-      backgroundColor: colors.surface.base,
-      borderRadius: radius.lg,
-      overflow: 'hidden',
-    },
-    exerciseHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.xs,
-    },
-    exerciseHeaderText: { flex: 1 },
-    exerciseNotes: {
-      marginHorizontal: spacing.md,
-      marginBottom: spacing.xs,
-      paddingVertical: spacing.xxs,
-      color: colors.text.primary,
-      fontSize: 13,
-    },
-    restRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.sm,
-    },
-    restLabel: { flex: 1 },
-    tableHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs,
-      backgroundColor: colors.surface.elevated,
-    },
-    setRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.md,
-      paddingVertical: 4,
-      minHeight: 46,
-    },
-    setRowDone: {
-      backgroundColor: SET_DONE_GREEN,
-      marginHorizontal: spacing.xs,
-      borderRadius: radius.md,
-    },
-    colSet: { width: 28, textAlign: 'center' },
-    colPrevious: { flex: 1.15, textAlign: 'center' },
-    colKg: { flex: 0.75 },
-    colReps: { flex: 0.75 },
-    colCheck: { width: 32, alignItems: 'center' },
-    cellInput: {
-      color: colors.text.primary,
-      fontSize: 16,
-      fontWeight: '600',
-      textAlign: 'center',
-      paddingVertical: 8,
-      paddingHorizontal: 4,
-      backgroundColor: 'transparent',
-    },
-    cellInputDone: {},
-    checkBtn: {
-      width: 26,
-      height: 26,
-      borderRadius: radius.pill,
-      borderWidth: 1.5,
-      borderColor: colors.border.strong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface.base,
-    },
-    checkBtnDone: {
-      backgroundColor: NUTRITION_MACRO_COLORS.carbs,
-      borderColor: NUTRITION_MACRO_COLORS.carbs,
-    },
-    addSetBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      marginHorizontal: spacing.md,
-      marginVertical: spacing.sm,
-      paddingVertical: spacing.md,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.border.default,
-      backgroundColor: colors.surface.elevated,
-    },
-    footer: { marginTop: spacing.lg, gap: spacing.sm },
-    pressed: { opacity: 0.85 },
-    disabled: { opacity: 0.6 },
+    footer: { marginTop: spacing.md, gap: spacing.sm, paddingHorizontal: layout.screenPadding },
+    discard: { height: layout.minHitTarget, alignItems: 'center', justifyContent: 'center' },
+    menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 },
+    pressed: { opacity: 0.7 },
   });

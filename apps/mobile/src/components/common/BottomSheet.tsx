@@ -52,7 +52,7 @@ const createStyles = (colors: Colors) =>
   StyleSheet.create({
     backdropContainer: { flex: 1, justifyContent: 'flex-end' },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: colors.surface.overlay,
     },
     sheet: {

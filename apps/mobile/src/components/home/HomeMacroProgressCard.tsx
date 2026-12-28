@@ -212,7 +212,7 @@ const createStyles = (colors: Colors) =>
       alignSelf: 'center',
     },
     gaugeCenter: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
       paddingBottom: GAUGE_RADIUS * 0.2,

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppText } from '../../components/common';
+import { Exercise3DView } from '../../components/training/Exercise3DView';
 import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
 import { hapticMedium, hapticSuccess, hapticTap } from '../../lib/haptics';
 import { useAuthStore } from '../../stores/authStore';
@@ -76,6 +77,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
   // Ejercicio (actual o siguiente) tocado para ver su detalle/video en grande.
   const [previewSegment, setPreviewSegment] = useState<IntervalSegment | null>(null);
+  const [failed3dId, setFailed3dId] = useState<string | null>(null);
 
   const paused = activeInterval?.paused ?? false;
 
@@ -279,7 +281,15 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
             disabled={!current || current.kind !== 'exercise'}
             onPress={() => current && setPreviewSegment(current)}
           >
-            {current?.imageUrl ? (
+            {current?.model3d && failed3dId !== current.model3d.id ? (
+              <Exercise3DView
+                key={current.model3d.id}
+                model={current.model3d}
+                controls={false}
+                style={styles.canvasImg}
+                onError={() => setFailed3dId(current.model3d?.id ?? null)}
+              />
+            ) : current?.imageUrl ? (
               <Image source={{ uri: current.imageUrl }} style={styles.canvasImg} resizeMode="cover" />
             ) : (
               <View style={[styles.canvasImg, styles.center, { backgroundColor: C.surfaceLowest }]}>

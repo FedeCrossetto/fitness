@@ -39,11 +39,13 @@ import { useTrainingStore } from '../../stores/trainingStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { useUiStore } from '../../stores/uiStore';
 import {
+  formatPace,
   formatWorkoutDuration,
   formatWorkoutVolume,
   summarizeWorkoutForFeed,
 } from '@reset-fitness/shared';
 import type { WorkoutLogRow } from '../../types/database';
+import { CardioResultCard } from '../../components/training/CardioSteps';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
 import { CompletionHero } from '../../components/training/CompletionHero';
 import type { BodyGender } from '../../components/progress';
@@ -137,7 +139,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   const recentLogs = useTrainingStore((s) => s.recentLogs);
   const appleHealth = useSyncStore((s) => s.appleHealth);
   const setAppleHealth = useSyncStore((s) => s.setAppleHealth);
-  const strava = useSyncStore((s) => s.strava);
 
   const bodyGender: BodyGender =
     measurements[0]?.gender === 'female' ? 'female' : 'male';
@@ -148,6 +149,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   // Campos editables estilo Hevy
   const [rpe, setRpe] = useState<number | null>(null);
   const [comments, setComments] = useState('');
+  const [distance, setDistance] = useState('');
   const [workoutName, setWorkoutName] = useState('');
   const [editingName, setEditingName] = useState(false);
   const [performedAt, setPerformedAt] = useState<Date>(new Date());
@@ -171,6 +173,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     if (result) {
       setRpe(result.rpe);
       setComments(result.comments ?? '');
+      setDistance(result.distance ? String(result.distance).replace('.', ',') : '');
       setWorkoutName(result.workout_name);
       setPerformedAt(new Date(result.performed_at ?? result.created_at));
       setGymName(result.gym_name);
@@ -257,6 +260,10 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     [datePickerMode]
   );
 
+  const isCardioLog = log?.workout_type === 'cardio';
+  const parsedDistance = parseFloat(distance.replace(',', '.'));
+  const distanceValue = Number.isFinite(parsedDistance) && parsedDistance > 0 ? Math.round(parsedDistance * 1000) / 1000 : null;
+
   /** ¿El alumno cargó algo que todavía no está en la DB? */
   const hasUnsavedChanges = useCallback((): boolean => {
     if (!log) return false;
@@ -267,9 +274,10 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
       gymName !== log.gym_name ||
       (isPublic ? 'public' : 'private') !== log.visibility ||
       photoUri !== null ||
+      (isCardioLog && distanceValue !== (log.distance || null)) ||
       performedAt.getTime() !== new Date(log.performed_at ?? log.created_at).getTime()
     );
-  }, [log, rpe, comments, workoutName, gymName, isPublic, photoUri, performedAt]);
+  }, [log, rpe, comments, workoutName, gymName, isPublic, photoUri, performedAt, isCardioLog, distanceValue]);
 
   const onSave = useCallback(async () => {
     if (!log || !userId || saving) return;
@@ -294,6 +302,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         gym_name: gymName,
         visibility: isPublic ? 'public' : 'private',
         photo_url: photoPath,
+        ...(isCardioLog ? { distance: distanceValue, distance_unit: log.distance_unit ?? 'km' } : {}),
       });
       if (!ok) {
         useUiStore.getState().showToast('error', t.training.log_save_error);
@@ -313,7 +322,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     } finally {
       setSaving(false);
     }
-  }, [log, userId, saving, photoUri, rpe, workoutName, comments, performedAt, gymName, isPublic, appleHealth, updateLogFeedback, goToProgram, t]);
+  }, [log, userId, saving, photoUri, rpe, workoutName, comments, performedAt, gymName, isPublic, appleHealth, updateLogFeedback, goToProgram, t, isCardioLog, distanceValue]);
 
   /** Salir del resumen sin perder lo cargado: si hay cambios, se guardan solos. */
   const exitSaving = useCallback(async () => {
@@ -328,11 +337,13 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     if (!log) return;
     const durationLabel = formatWorkoutDuration(log.duration_min, log.elapsed_seconds);
     const volumeLabel = formatWorkoutVolume(log.total_volume_kg);
-    const parts = [durationLabel, volumeLabel, `${log.completed_sets} ${t.training.sets}`].filter(Boolean);
+    const parts = isCardioLog
+      ? [durationLabel, distanceValue ? `${distance} ${log.distance_unit ?? 'km'}` : null].filter(Boolean)
+      : [durationLabel, volumeLabel, `${log.completed_sets} ${t.training.sets}`].filter(Boolean);
     await Share.share({
       message: `💪 ${log.workout_name} · ${parts.join(' · ')} — METODO R3SET`,
     });
-  }, [log, t]);
+  }, [log, t, isCardioLog, distance, distanceValue]);
 
   const onDiscard = useCallback(() => {
     if (!log || !userId) return;
@@ -401,8 +412,12 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     }
 
     const exerciseLines = summarizeWorkoutForFeed(log.session_detail);
-    const durationLabel = formatWorkoutDuration(log.duration_min, log.elapsed_seconds);
-    const volumeLabel = formatWorkoutVolume(log.total_volume_kg);
+    const durationLabel = formatWorkoutDuration(log.duration_min, log.elapsed_seconds ?? log.duration_seconds);
+    const volumeLabel = isCardioLog ? null : formatWorkoutVolume(log.total_volume_kg);
+    const cardioSeconds = log.elapsed_seconds ?? log.duration_seconds ?? 0;
+    const shownDistance = celebrate ? distanceValue : log.distance || null;
+    const pace = isCardioLog && shownDistance && log.distance_unit !== 'mi' && cardioSeconds > 0 ? cardioSeconds / shownDistance : null;
+    const cardioResult = log.session_detail?.cardio ?? null;
     const completedSets =
       log.completed_sets ?? exerciseLines.reduce((s, l) => s + l.completedSets, 0);
     // session_detail sólo existe en logs de gym (series/reps) — un log de
@@ -478,25 +493,56 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
               </AppText>
             </View>
           ) : null}
-          <View style={styles.statCell}>
-            <AppText variant="caps11" color={colors.text.tertiary}>
-              {t.training.sets_completed}
-            </AppText>
-            <AppText variant="metricSmall" color={colors.text.primary}>
-              {completedSets}
-            </AppText>
-          </View>
-          {log.distance != null && log.distance > 0 ? (
+          {isCardioLog ? null : (
+            <View style={styles.statCell}>
+              <AppText variant="caps11" color={colors.text.tertiary}>
+                {t.training.sets_completed}
+              </AppText>
+              <AppText variant="metricSmall" color={colors.text.primary}>
+                {completedSets}
+              </AppText>
+            </View>
+          )}
+          {shownDistance ? (
             <View style={styles.statCell}>
               <AppText variant="caps11" color={colors.text.tertiary}>
                 {t.training.distance}
               </AppText>
               <AppText variant="metricSmall" color={colors.text.primary}>
-                {log.distance} {log.distance_unit ?? 'km'}
+                {String(shownDistance).replace('.', ',')} {log.distance_unit ?? 'km'}
+              </AppText>
+            </View>
+          ) : null}
+          {pace ? (
+            <View style={styles.statCell}>
+              <AppText variant="caps11" color={colors.text.tertiary}>
+                {t.cardio.pace}
+              </AppText>
+              <AppText variant="metricSmall" color={colors.text.primary}>
+                {formatPace(pace)} /km
               </AppText>
             </View>
           ) : null}
         </Card>
+
+        {/* La app no mide distancia: la pasa el alumno desde su reloj. */}
+        {celebrate && isCardioLog ? (
+          <Card>
+            <Input
+              label={log.distance_unit === 'mi' ? `${t.training.distance} (mi)` : t.cardio.distance_km}
+              placeholder="0,0"
+              keyboardType="decimal-pad"
+              icon="navigate-outline"
+              value={distance}
+              onChangeText={setDistance}
+            />
+            {distanceValue ? null : (
+              <AppText variant="body12" color={colors.text.tertiary} style={styles.distanceHint}>
+                {t.cardio.distance_hint}
+              </AppText>
+            )}
+          </Card>
+        ) : null}
 
         {/* RPE */}
         <Card style={styles.rpeCard}>
@@ -530,7 +576,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
           >
             {photoPreview ? (
               <>
-                <Image source={{ uri: photoPreview }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} />
+                <Image source={{ uri: photoPreview }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
                 {celebrate ? (
                   <View style={styles.photoChangeBadge}>
                     <Ionicons name="camera-outline" size={14} color="#fff" />
@@ -570,17 +616,21 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
               />
             ) : null}
             <View style={styles.settingDivider} />
-            {renderSettingRow(
-              'location-outline',
-              t.training.gym,
-              gymName ?? t.training.select_label,
-              () => {
-                hapticSelect();
-                openGymSheet();
-              },
-              gymName != null,
+            {isCardioLog ? null : (
+              <>
+                {renderSettingRow(
+                  'location-outline',
+                  t.training.gym,
+                  gymName ?? t.training.select_label,
+                  () => {
+                    hapticSelect();
+                    openGymSheet();
+                  },
+                  gymName != null,
+                )}
+                <View style={styles.settingDivider} />
+              </>
             )}
-            <View style={styles.settingDivider} />
             <View style={styles.settingRow}>
               <Ionicons name="eye-outline" size={18} color={colors.text.secondary} />
               <AppText variant="body14Medium" color={colors.text.primary} style={styles.settingLabel}>
@@ -603,17 +653,17 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
             {renderSettingRow(
               'sync-outline',
               t.training.sync_with,
-              [appleHealth && Platform.OS === 'ios' ? 'Apple Health' : null, strava ? 'Strava' : null]
-                .filter(Boolean)
-                .join(', ') || t.training.select_label,
+              appleHealth && Platform.OS === 'ios' ? 'Apple Health' : t.training.select_label,
               () => {
                 hapticSelect();
                 setSyncSheetVisible(true);
               },
-              appleHealth || strava,
+              appleHealth,
             )}
           </Card>
         ) : null}
+
+        {cardioResult ? <CardioResultCard result={cardioResult} /> : null}
 
         {/* Zonas trabajadas */}
         {isStrength ? (
@@ -872,19 +922,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
             thumbColor={appleHealth && Platform.OS === 'ios' ? colors.primary.default : colors.text.tertiary}
           />
         </View>
-        <View style={styles.settingDivider} />
-        <View style={styles.syncRow}>
-          <Ionicons name="bicycle-outline" size={20} color={colors.text.secondary} />
-          <View style={styles.gymInfo}>
-            <AppText variant="body14SemiBold" color={colors.text.disabled}>
-              Strava
-            </AppText>
-            <AppText variant="body12" color={colors.text.tertiary}>
-              {t.training.sync_soon}
-            </AppText>
-          </View>
-          <Switch value={false} disabled trackColor={{ false: colors.surface.elevated, true: colors.surface.elevated }} />
-        </View>
       </BottomSheet>
     </KeyboardAvoidingView>
   );
@@ -925,6 +962,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   statCell: { flex: 1, gap: 2 },
+  distanceHint: { marginTop: spacing.xs },
 
   rpeCard: { gap: spacing.sm, paddingVertical: spacing.sm },
   rpeTitle: { letterSpacing: 0.4 },

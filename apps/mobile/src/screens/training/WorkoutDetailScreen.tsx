@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { cardioSportLabel, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import {
   AppText,
@@ -13,12 +14,14 @@ import {
   IconButton,
 } from '../../components/common';
 import { formatExercisePrescription } from '../../lib/trainingExercise';
+import { supersetLabels } from '../../lib/trainingSession';
 import { localizedExercise } from '../../lib/exerciseI18n';
 import { isCustomWorkout } from '../../lib/trainingProgram';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore, type WorkoutWithExercises } from '../../stores/trainingStore';
 import { DAY_TYPE_META } from './trainingMeta';
+import { CardioPlanSteps, CardioProfileBars } from '../../components/training/CardioSteps';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
 import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
 import { ExerciseSearchSheet } from '../../components/training/ExerciseSearchSheet';
@@ -27,6 +30,11 @@ import type { TrainingStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'WorkoutDetail'>;
 type ExerciseItem = WorkoutWithExercises['exercises'][number];
+type SessionKind = 'gym' | 'interval' | 'cardio';
+
+function sessionKind(format: WorkoutWithExercises['format']): SessionKind {
+  return format === 'interval' || format === 'cardio' ? format : 'gym';
+}
 
 export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Element {
   const { colors } = useTheme();
@@ -49,6 +57,9 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
   const discardSession = useTrainingStore((s) => s.discardSession);
   const activeIntervalSession = useTrainingStore((s) => s.activeIntervalSession);
   const discardIntervalSession = useTrainingStore((s) => s.discardIntervalSession);
+  const activeCardioSession = useTrainingStore((s) => s.activeCardioSession);
+  const startCardioSession = useTrainingStore((s) => s.startCardioSession);
+  const discardCardioSession = useTrainingStore((s) => s.discardCardioSession);
 
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
   const [starting, setStarting] = useState(false);
@@ -60,87 +71,84 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
   }, [workoutId, loadWorkoutDetail]);
 
   const detail = workoutDetail?.id === workoutId ? workoutDetail : null;
-  const isResume = activeSession?.workoutId === workoutId;
+  const isResume = [activeSession?.workoutId, activeIntervalSession?.workoutId, activeCardioSession?.state.workoutId].includes(workoutId);
+  const isCardio = detail?.format === 'cardio';
+  const cardioPlan = useMemo(() => (isCardio ? parseCardioPlan(detail?.cardio_plan) : null), [isCardio, detail?.cardio_plan]);
+  const supersets = useMemo(
+    () => supersetLabels((detail?.exercises ?? []).map((e) => ({ id: e.id, group: e.superset_group })), t.training.superset),
+    [detail?.exercises, t],
+  );
+  const cardioReady = cardioPlan != null && cardioPlan.steps.length > 0;
   const isCustom = detail != null && isCustomWorkout(detail, userId);
 
   const headerMetaLine = detail
     ? [
         DAY_TYPE_META[detail.workout_type].label,
-        detail.duration_min != null ? i18n(t.training.duration_min, { n: detail.duration_min }) : null,
-        detail.blocks === 1
+        !isCardio && detail.duration_min != null ? i18n(t.training.duration_min, { n: detail.duration_min }) : null,
+        isCardio ? null : detail.blocks === 1
           ? i18n(t.training.blocks_label, { n: 1 })
           : i18n(t.training.blocks_label_plural, { n: detail.blocks }),
         detail.calories_est != null ? i18n(t.training.calories_est, { n: detail.calories_est }) : null,
       ].filter(Boolean).join(' · ')
     : '';
 
+  const openSession = useCallback((kind: SessionKind, target: { workoutId: string; workoutTitle: string }) => {
+    if (kind === 'cardio') navigation.navigate('CardioSession');
+    else navigation.navigate(kind === 'interval' ? 'IntervalSession' : 'LiveSession', target);
+  }, [navigation]);
+
   const begin = useCallback(async () => {
     if (!detail || !userId) return;
-    setStarting(true);
-    if (useTrainingStore.getState().activeSession) await discardSession();
-    await startSession(userId, detail.id, detail.title);
-    setStarting(false);
-    navigation.navigate('LiveSession', { workoutId: detail.id, workoutTitle: detail.title });
-  }, [detail, userId, discardSession, startSession, navigation]);
+    if (detail.format === 'cardio') {
+      if (!cardioPlan) return;
+      startCardioSession(userId, detail.id, detail.title, cardioPlan);
+    } else if (detail.format !== 'interval') {
+      setStarting(true);
+      await startSession(userId, detail.id, detail.title);
+      setStarting(false);
+    }
+    openSession(sessionKind(detail.format), { workoutId: detail.id, workoutTitle: detail.title });
+  }, [detail, userId, cardioPlan, startCardioSession, startSession, openSession]);
 
   const handleStart = useCallback(() => {
     if (!detail) return;
-    const isIntervalFormat = detail.format === 'interval';
-
+    const target = { workoutId: detail.id, workoutTitle: detail.title };
     // Retomando la MISMA rutina que ya está en curso → entra directo, sin modal.
-    if (isIntervalFormat && activeIntervalSession?.workoutId === detail.id) {
-      navigation.navigate('IntervalSession', { workoutId: detail.id, workoutTitle: detail.title });
-      return;
-    }
-    if (!isIntervalFormat && isResume) {
-      navigation.navigate('LiveSession', { workoutId: detail.id, workoutTitle: detail.title });
-      return;
-    }
+    if (isResume) { openSession(sessionKind(detail.format), target); return; }
 
     // Hay OTRO entreno (de cualquier formato) en curso → preguntar, como Hevy:
     // Continuar en curso / Empezar nuevo / Cancelar.
-    const other = activeSession && activeSession.workoutId !== detail.id
-      ? { kind: 'gym' as const, workoutId: activeSession.workoutId, workoutTitle: activeSession.workoutTitle }
-      : activeIntervalSession && activeIntervalSession.workoutId !== detail.id
-        ? { kind: 'interval' as const, workoutId: activeIntervalSession.workoutId, workoutTitle: activeIntervalSession.workoutTitle }
-        : null;
-
-    if (other) {
-      Alert.alert(
-        t.training.session_in_progress,
-        i18n(t.training.session_in_progress_message, { title: other.workoutTitle }),
-        [
-          { text: t.ui.cancel, style: 'cancel' },
-          {
-            text: 'Continuar en curso',
-            onPress: () => {
-              if (other.kind === 'gym') navigation.navigate('LiveSession', { workoutId: other.workoutId, workoutTitle: other.workoutTitle });
-              else navigation.navigate('IntervalSession', { workoutId: other.workoutId, workoutTitle: other.workoutTitle });
-            },
+    const other: { kind: SessionKind; workoutId: string; workoutTitle: string } | null = activeSession
+      ? { kind: 'gym', workoutId: activeSession.workoutId, workoutTitle: activeSession.workoutTitle }
+      : activeIntervalSession
+        ? { kind: 'interval', workoutId: activeIntervalSession.workoutId, workoutTitle: activeIntervalSession.workoutTitle }
+        : activeCardioSession
+          ? { kind: 'cardio', workoutId: activeCardioSession.state.workoutId, workoutTitle: activeCardioSession.state.workoutTitle }
+          : null;
+    if (!other) { void begin(); return; }
+    Alert.alert(
+      t.training.session_in_progress,
+      i18n(t.training.session_in_progress_message, { title: other.workoutTitle }),
+      [
+        { text: t.ui.cancel, style: 'cancel' },
+        { text: t.training.continue_current, onPress: () => openSession(other.kind, { workoutId: other.workoutId, workoutTitle: other.workoutTitle }) },
+        {
+          text: t.training.discard_and_start,
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              await Promise.all([
+                activeSession ? discardSession() : null,
+                activeIntervalSession ? discardIntervalSession() : null,
+                activeCardioSession ? discardCardioSession() : null,
+              ]);
+              await begin();
+            })();
           },
-          {
-            text: t.training.discard_and_start,
-            style: 'destructive',
-            onPress: () => {
-              void (async () => {
-                if (other.kind === 'gym') await discardSession();
-                else await discardIntervalSession();
-                if (isIntervalFormat) navigation.navigate('IntervalSession', { workoutId: detail.id, workoutTitle: detail.title });
-                else void begin();
-              })();
-            },
-          },
-        ],
-      );
-      return;
-    }
-
-    if (isIntervalFormat) {
-      navigation.navigate('IntervalSession', { workoutId: detail.id, workoutTitle: detail.title });
-      return;
-    }
-    void begin();
-  }, [detail, isResume, activeSession, activeIntervalSession, begin, navigation, t, i18n, discardSession, discardIntervalSession]);
+        },
+      ],
+    );
+  }, [detail, isResume, activeSession, activeIntervalSession, activeCardioSession, begin, openSession, t, i18n, discardSession, discardIntervalSession, discardCardioSession]);
 
   const handleAddExercise = useCallback(async (exercise: Pick<NonNullable<ExerciseItem['exercise']>, 'id' | 'name' | 'image_url'>) => {
     if (!detail || !userId || !isCustom || addingExercise) return;
@@ -208,6 +216,10 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
           <AppText variant="body12" color={colors.text.secondary} numberOfLines={2}>
             {prescription}
           </AppText>
+          {supersets.has(item.id) ? (
+            <AppText variant="body12SemiBold" color={colors.text.secondary}>{supersets.get(item.id)}</AppText>
+          ) : null}
+          {item.notes ? <AppText variant="body12" color={colors.text.tertiary}>{item.notes}</AppText> : null}
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} />
       </Pressable>
@@ -240,6 +252,22 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
       );
     }
 
+    if (isCardio) {
+      if (!cardioPlan || !cardioReady) {
+        return <EmptyState pillar="training" hideIllustration title={t.cardio.steps_title} message={t.cardio.no_steps} />;
+      }
+      return (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.listContent, styles.cardioContent, { paddingBottom: scrollBottom + 52 }]}
+        >
+          <AppText variant="body16SemiBold" color={colors.text.primary}>{summarizeCardioPlan(cardioPlan, language)}</AppText>
+          <CardioProfileBars plan={cardioPlan} />
+          <CardioPlanSteps nodes={cardioPlan.steps} sport={cardioPlan.sport} />
+        </ScrollView>
+      );
+    }
+
     return (
       <FlatList
         data={detail.exercises}
@@ -250,7 +278,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <AppText variant="caps12" color={colors.text.tertiary} style={styles.listTitle}>
-            {i18n(t.training.exercises_count, { n: detail.exercises.length })}
+            {i18n(t.training.exercises_count, { n: detail.exercises.filter((e) => e.kind !== 'rest').length })}
           </AppText>
         }
         ListEmptyComponent={
@@ -284,7 +312,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
       <View style={styles.header}>
         <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.training.go_back} />
         <View style={styles.headerTitles}>
-          {dayTitle ? (
+          {dayTitle && dayTitle !== detail?.title ? (
             <AppText variant="caps11" color={colors.text.tertiary} numberOfLines={1}>
               {dayTitle}
             </AppText>
@@ -303,7 +331,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
                 </AppText>
               ) : null}
               {detail.notes ? (
-                <AppText variant="body12" color={colors.text.tertiary} numberOfLines={2}>
+                <AppText variant="body12" color={colors.text.tertiary} numberOfLines={5}>
                   {detail.notes}
                 </AppText>
               ) : null}
@@ -314,12 +342,25 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
 
       <View style={styles.flex}>{renderBody()}</View>
 
-      {detail ? (
+      {detail && (!isCardio || cardioReady) ? (
         <View style={[styles.footer, { bottom: footerBottom }]}>
+          {cardioPlan ? (
+            <Button
+              label={t.cardio.log_done}
+              variant="outline"
+              style={styles.logDone}
+              onPress={() => navigation.navigate('CardioLog', {
+                activity: cardioSportLabel(cardioPlan.sport),
+                workout: { id: detail.id, title: detail.title },
+              })}
+              fullWidth
+            />
+          ) : null}
           <Button
-            label={isResume ? t.training.continue_workout : t.training.start_workout}
+            label={isCardio
+              ? (isResume ? t.cardio.resume : t.cardio.start)
+              : isResume ? t.training.continue_workout : t.training.start_workout}
             icon="play"
-            variant="outline"
             onPress={handleStart}
             loading={starting}
             fullWidth
@@ -356,7 +397,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   padded: { paddingHorizontal: layout.screenPadding },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.sm,
     paddingHorizontal: layout.screenPadding,
     marginBottom: spacing.sm,
@@ -398,7 +439,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     position: 'absolute',
     left: layout.screenPadding,
     right: layout.screenPadding,
+    gap: spacing.xs,
   },
+  // Opaco: flota sobre la lista de pasos.
+  logDone: { backgroundColor: colors.background, borderRadius: radius.md },
+  cardioContent: { gap: spacing.md, paddingTop: spacing.xs },
   sheetScroll: { maxHeight: 460 },
   sheetImage: {
     width: '100%',

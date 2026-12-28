@@ -1,6 +1,8 @@
 import React, { useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import Swipeable from 'react-native-gesture-handler/Swipeable';
+import type { SharedValue } from 'react-native-reanimated';
+import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from './SwipeDeleteAction';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, spacing, useThemedStyles, useTheme } from '../../theme';
 import { AppText } from '../common/AppText';
@@ -10,7 +12,6 @@ import { hapticWarning } from '../../lib/haptics';
 import { useTranslation } from '../../stores/i18nStore';
 import type { FoodRow } from '../../types/database';
 
-const DELETE_ACTION_WIDTH = 72;
 
 interface FoodSearchRowProps {
   food: FoodRow;
@@ -32,7 +33,7 @@ export function FoodSearchRow({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
-  const swipeRef = useRef<Swipeable>(null);
+  const swipeRef = useRef<SwipeableMethods>(null);
 
   const amount = food.default_serving_grams ?? (food.serving_unit === 'unit' ? 1 : 100);
   const unit = food.serving_unit ?? 'g';
@@ -45,29 +46,15 @@ export function FoodSearchRow({
     onDelete?.();
   };
 
-  const renderRightActions = (
-    _progress: Animated.AnimatedInterpolation<number>,
-    dragX: Animated.AnimatedInterpolation<number>,
-  ) => {
-    const scale = dragX.interpolate({
-      inputRange: [-DELETE_ACTION_WIDTH, 0],
-      outputRange: [1, 0.85],
-      extrapolate: 'clamp',
-    });
-
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Eliminar ${food.name}`}
-        onPress={handleDelete}
-        style={styles.deletePressable}
-      >
-        <Animated.View style={[styles.deleteAction, { transform: [{ scale }] }]}>
-          <Ionicons name="trash-outline" size={22} color="#FFFFFF" />
-        </Animated.View>
-      </Pressable>
-    );
-  };
+  const renderRightActions = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
+    <SwipeDeleteAction
+      translation={translation}
+      label={`Eliminar ${food.name}`}
+      onPress={handleDelete}
+      style={styles.deletePressable}
+      iconStyle={styles.deleteAction}
+    />
+  );
 
   const row = (
     <Pressable

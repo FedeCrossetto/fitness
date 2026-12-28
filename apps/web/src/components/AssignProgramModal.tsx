@@ -189,7 +189,7 @@ export function AssignProgramModal({
     await Promise.all(
       Array.from(selected).map(async (id) => {
         const client = clients.find((c) => c.id === id);
-        const cloneName = client?.full_name ? `${program.name} for ${client.full_name}` : program.name;
+        const cloneName = client?.full_name ? `${program.name} · ${client.full_name}` : program.name;
         const { data: newId, error } = await supabase.rpc('clone_program', {
           p_program_id: program.id,
           p_new_name: cloneName,

@@ -41,6 +41,7 @@ import { ProgramScreen } from '../screens/training/ProgramScreen';
 import { WorkoutDetailScreen } from '../screens/training/WorkoutDetailScreen';
 import { LiveSessionScreen } from '../screens/training/LiveSessionScreen';
 import { IntervalSessionScreen } from '../screens/training/IntervalSessionScreen';
+import { CardioSessionScreen } from '../screens/training/CardioSessionScreen';
 import { SessionSummaryScreen } from '../screens/training/SessionSummaryScreen';
 import { CardioLogScreen } from '../screens/training/CardioLogScreen';
 
@@ -121,6 +122,7 @@ export function TrainingStack(): React.JSX.Element {
       <Training.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
       <Training.Screen name="LiveSession" component={LiveSessionScreen} />
       <Training.Screen name="IntervalSession" component={IntervalSessionScreen} />
+      <Training.Screen name="CardioSession" component={CardioSessionScreen} options={{ gestureEnabled: false }} />
       <Training.Screen name="SessionSummary" component={SessionSummaryScreen} />
       <Training.Screen name="CardioLog" component={CardioLogScreen} />
     </Training.Navigator>

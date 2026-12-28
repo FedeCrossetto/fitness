@@ -1,22 +1,39 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { WorkoutSessionDetail } from '@reset-fitness/shared';
+import {
+  buildCardioResult,
+  cardioSessionElapsedMs,
+  cardioSportLabel,
+  createCardioSession,
+  expandCardioPlan,
+  suggestedCardioMeters,
+  type CardioPlan,
+  type CardioSegment,
+  type CardioSessionState,
+  type CardioSport,
+  type WorkoutSessionDetail,
+} from '@reset-fitness/shared';
 import { supabase } from '../lib/supabase';
 import { invalidateCache, staleWhileRevalidate } from '../lib/cache';
-import { todayISO } from '../lib/dates';
+import { todayISO, toISODate } from '../lib/dates';
+import { syncCardioAlerts } from '../services/cardioAlerts';
 import { defaultClientConfig } from '../config/clientConfig';
 import { useAuthStore } from './authStore';
 import { useBrandingStore } from './brandingStore';
+import { useI18nStore } from './i18nStore';
 import { useUiStore } from './uiStore';
 import {
   addExerciseToSession,
   addSetToExercise,
+  adjustActiveRest,
   buildFinishPayload,
   buildSessionExercises,
   clearActiveRest,
   normalizeStoredSession,
+  removeSetFromExercise,
+  setExerciseRestSeconds,
+  startManualRest,
   startRestAfterSet,
-  toggleSessionRestEnabled,
   type ActiveSession,
   updateExerciseNotes,
   updateSetInSession,
@@ -49,6 +66,11 @@ async function syncTrainingGoal(userId: string): Promise<void> {
   await goalsStore.syncAutoGoal(userId, 'training', 1);
 }
 
+export type ExerciseSearchResult = Pick<
+  ExerciseRow,
+  'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles' | 'secondary_muscles' | 'external_source'
+>;
+
 export interface PhaseWithDays extends TrainingPhaseRow {
   days: (TrainingDayRow & { workout: WorkoutWithCover | null })[];
 }
@@ -71,6 +93,27 @@ export interface ActiveIntervalSession {
   startedAt: number;
   pausedElapsedMs: number;
   paused: boolean;
+}
+
+const ACTIVE_CARDIO_SESSION_KEY = 'reset-fitness:activeCardioSession';
+
+/** Sesión de cardio en curso. Guarda los pasos ya desplegados para poder
+ * correr sin señal y para que un cambio del coach no altere lo que se está
+ * haciendo. */
+export interface ActiveCardioSession {
+  userId: string;
+  state: CardioSessionState;
+  segments: CardioSegment[];
+  sport: CardioSport;
+  goalMeters: number | null;
+  /** Inicio real (el del reloj se corre con cada pausa). */
+  performedAt: number;
+}
+
+async function persistCardioSession(session: ActiveCardioSession | null): Promise<void> {
+  syncCardioAlerts(session);
+  if (!session) await AsyncStorage.removeItem(ACTIVE_CARDIO_SESSION_KEY);
+  else await AsyncStorage.setItem(ACTIVE_CARDIO_SESSION_KEY, JSON.stringify(session));
 }
 
 async function persistIntervalSession(session: ActiveIntervalSession | null): Promise<void> {
@@ -137,6 +180,7 @@ interface TrainingState {
 
   activeSession: ActiveSession | null;
   activeIntervalSession: ActiveIntervalSession | null;
+  activeCardioSession: ActiveCardioSession | null;
   lastSavedLog: WorkoutLogRow | null;
 
   recentLogs: WorkoutLogRow[];
@@ -163,6 +207,12 @@ interface TrainingState {
   startIntervalSession: (workoutId: string, workoutTitle: string) => void;
   updateIntervalSession: (patch: Partial<Pick<ActiveIntervalSession, 'startedAt' | 'pausedElapsedMs' | 'paused'>>) => void;
   discardIntervalSession: () => Promise<void>;
+  restoreActiveCardioSession: (userId: string) => Promise<void>;
+  startCardioSession: (userId: string, workoutId: string, workoutTitle: string, plan: CardioPlan) => void;
+  updateCardioSession: (state: CardioSessionState) => void;
+  discardCardioSession: () => Promise<void>;
+  /** Guarda la sesión en curso como registro. Si falla devuelve null y la sesión queda para reintentar. */
+  saveCardioSession: () => Promise<WorkoutLogRow | null>;
   updateSet: (
     workoutExerciseId: string,
     setId: string,
@@ -170,17 +220,28 @@ interface TrainingState {
   ) => void;
   addSet: (workoutExerciseId: string) => void;
   setExerciseNotes: (workoutExerciseId: string, notes: string) => void;
-  toggleRestEnabled: () => void;
+  removeSet: (workoutExerciseId: string, setId: string) => void;
+  setExerciseRest: (workoutExerciseId: string, seconds: number | null) => void;
+  startRest: (seconds: number) => void;
+  adjustRest: (deltaSeconds: number) => void;
   skipRest: () => void;
-  searchExercises: (query: string) => Promise<Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles' | 'external_source'>[]>;
+  /** Primero los que tienen modelo 3D (TalktoFit), después el resto de la librería. */
+  searchExercises: (query: string) => Promise<ExerciseSearchResult[]>;
   addExerciseToSession: (userId: string, exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>) => Promise<void>;
   updateSessionMeta: (data: Partial<Pick<ActiveSession, 'notes' | 'rpe' | 'heartRate' | 'calories'>>) => void;
   finishSession: (userId: string) => Promise<WorkoutLogRow | null>;
   discardSession: () => Promise<void>;
   logCardio: (
     userId: string,
-    data: { activity: string; distance: number; distanceUnit: string; durationSeconds: number },
-  ) => Promise<boolean>;
+    data: {
+      activity: string;
+      distance: number;
+      distanceUnit: string;
+      durationSeconds: number;
+      /** Rutina del plan a la que corresponde, si se registra una sesión planificada. */
+      workout?: { id: string; title: string };
+    },
+  ) => Promise<WorkoutLogRow | null>;
   logIntervalWorkout: (
     userId: string,
     data: { workoutId: string; workoutName: string; workoutType: string | null; durationSeconds: number; completedExercises: string[] },
@@ -195,7 +256,7 @@ interface TrainingState {
     patch: Partial<
       Pick<
         WorkoutLogRow,
-        'rpe' | 'comments' | 'performed_at' | 'gym_name' | 'visibility' | 'photo_url' | 'date' | 'workout_name'
+        'rpe' | 'comments' | 'performed_at' | 'gym_name' | 'visibility' | 'photo_url' | 'date' | 'workout_name' | 'distance' | 'distance_unit'
       >
     >,
   ) => Promise<boolean>;
@@ -213,6 +274,7 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
   detailError: null,
   activeSession: null,
   activeIntervalSession: null,
+  activeCardioSession: null,
   lastSavedLog: null,
   recentLogs: [],
   logsLoading: false,
@@ -438,6 +500,89 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     await persistIntervalSession(null);
   },
 
+  restoreActiveCardioSession: async (userId) => {
+    try {
+      const raw = await AsyncStorage.getItem(ACTIVE_CARDIO_SESSION_KEY);
+      if (!raw) return;
+      const session = JSON.parse(raw) as ActiveCardioSession;
+      // De otra cuenta usada en este teléfono, o dañada: no sirve.
+      if (session?.userId !== userId || !session.state?.workoutId || !Array.isArray(session.segments) || session.segments.length === 0) {
+        await AsyncStorage.removeItem(ACTIVE_CARDIO_SESSION_KEY);
+        return;
+      }
+      set({ activeCardioSession: session });
+    } catch {
+      // sesión no restaurable
+    }
+  },
+
+  startCardioSession: (userId, workoutId, workoutTitle, plan) => {
+    const now = Date.now();
+    const session: ActiveCardioSession = {
+      userId,
+      state: createCardioSession(workoutId, workoutTitle, now),
+      segments: expandCardioPlan(plan),
+      sport: plan.sport,
+      goalMeters: plan.goalMeters,
+      performedAt: now,
+    };
+    set({ activeCardioSession: session });
+    void persistCardioSession(session);
+  },
+
+  updateCardioSession: (state) => {
+    const current = get().activeCardioSession;
+    if (!current || current.state === state) return;
+    const updated = { ...current, state };
+    set({ activeCardioSession: updated });
+    void persistCardioSession(updated);
+  },
+
+  discardCardioSession: async () => {
+    set({ activeCardioSession: null });
+    await persistCardioSession(null);
+  },
+
+  saveCardioSession: async () => {
+    const session = get().activeCardioSession;
+    if (!session) return null;
+    const now = Date.now();
+    const { state, segments, sport, goalMeters, userId } = session;
+    const result = buildCardioResult(state, segments, sport, now);
+    const seconds = Math.max(1, Math.round(cardioSessionElapsedMs(state, now) / 1000));
+    const meters = suggestedCardioMeters(result, goalMeters);
+    try {
+      const { data, error } = await supabase
+        .from('workout_logs')
+        .insert({
+          user_id: userId,
+          date: toISODate(new Date(session.performedAt)),
+          performed_at: new Date(session.performedAt).toISOString(),
+          workout_name: state.workoutTitle,
+          workout_type: 'cardio',
+          workout_id: state.workoutId,
+          cardio_activity: cardioSportLabel(sport),
+          distance: meters == null ? null : meters / 1000,
+          distance_unit: 'km',
+          duration_seconds: seconds,
+          duration_min: Math.max(1, Math.round(seconds / 60)),
+          elapsed_seconds: seconds,
+          completed: true,
+          completed_sets: 0,
+          session_detail: { workoutId: state.workoutId, exercises: [], cardio: result },
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      set({ lastSavedLog: data });
+      void syncTrainingGoal(userId);
+      void get().loadRecentLogs(userId);
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
   startSession: async (userId, workoutId, workoutTitle) => {
     let detail = get().workoutDetail;
     if (!detail || detail.id !== workoutId) {
@@ -497,12 +642,40 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     void persistSession(updated);
   },
 
-  toggleRestEnabled: () => {
+  removeSet: (workoutExerciseId, setId) => {
     const session = get().activeSession;
     if (!session) return;
-    const updated = toggleSessionRestEnabled(session);
+    const updated = removeSetFromExercise(session, workoutExerciseId, setId);
     set({ activeSession: updated });
     void persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
+  },
+
+  setExerciseRest: (workoutExerciseId, seconds) => {
+    const session = get().activeSession;
+    if (!session) return;
+    const updated = setExerciseRestSeconds(session, workoutExerciseId, seconds);
+    set({ activeSession: updated });
+    void persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
+  },
+
+  startRest: (seconds) => {
+    const session = get().activeSession;
+    if (!session) return;
+    const updated = startManualRest(session, seconds);
+    set({ activeSession: updated });
+    void persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
+  },
+
+  adjustRest: (deltaSeconds) => {
+    const session = get().activeSession;
+    if (!session) return;
+    const updated = adjustActiveRest(session, deltaSeconds);
+    set({ activeSession: updated });
+    void persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
   },
 
   skipRest: () => {
@@ -514,16 +687,25 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
   },
 
   searchExercises: async (query) => {
-    let request = supabase
-      .from('exercises')
-      .select('id, name, image_url, body_part, target_muscles, external_source')
-      .order('name')
-      .limit(40);
-    if (query.trim()) {
-      request = request.ilike('name', `%${query.trim()}%`);
-    }
-    const { data } = await request;
-    return (data ?? []) as Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles' | 'external_source'>[];
+    const language = useI18nStore.getState().language;
+    // `,()"\` y los comodines tienen significado en el filtro .or() / ilike.
+    const words = query.replace(/[,()"\\%_*]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const fetchGroup = async (with3d: boolean): Promise<ExerciseSearchResult[]> => {
+      let request = supabase
+        .from('exercises')
+        .select('id, name, image_url, body_part, target_muscles, secondary_muscles, external_source, localized_name:metadata->i18n->' + language + '->>name')
+        .order('name')
+        .limit(40);
+      request = with3d ? request.not('metadata->model3d', 'is', null) : request.is('metadata->model3d', null);
+      for (const word of words) {
+        request = request.or(`name.ilike.%${word}%,metadata->i18n->es->>name.ilike.%${word}%`);
+      }
+      const { data } = await request;
+      type Row = ExerciseSearchResult & { localized_name: string | null };
+      return ((data ?? []) as unknown as Row[]).map(({ localized_name, ...row }) => ({ ...row, name: localized_name || row.name }));
+    };
+    const [with3d, rest] = await Promise.all([fetchGroup(true), fetchGroup(false)]);
+    return [...with3d, ...rest];
   },
 
   addExerciseToSession: async (userId, exercise) => {
@@ -586,12 +768,13 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     void endLiveWorkout();
   },
 
-  logCardio: async (userId, { activity, distance, distanceUnit, durationSeconds }) => {
+  logCardio: async (userId, { activity, distance, distanceUnit, durationSeconds, workout }) => {
     try {
-      const { error } = await supabase.from('workout_logs').insert({
+      const { data, error } = await supabase.from('workout_logs').insert({
         user_id: userId,
         date: todayISO(),
-        workout_name: activity,
+        workout_name: workout?.title ?? activity,
+        workout_id: workout?.id ?? null,
         workout_type: 'cardio',
         cardio_activity: activity,
         distance,
@@ -600,13 +783,14 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
         duration_min: Math.max(1, Math.round(durationSeconds / 60)),
         completed: true,
         completed_sets: 0,
-      });
+      }).select().single();
       if (error) throw error;
+      set({ lastSavedLog: data });
       void syncTrainingGoal(userId);
       void get().loadRecentLogs(userId);
-      return true;
+      return data;
     } catch {
-      return false;
+      return null;
     }
   },
 
@@ -731,7 +915,9 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     }
   },
 
-  reset: () => set({
+  reset: () => {
+    syncCardioAlerts(null);
+    set({
     phases: [],
     phasesLoading: false,
     phasesError: null,
@@ -740,6 +926,7 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     detailError: null,
     activeSession: null,
     activeIntervalSession: null,
+    activeCardioSession: null,
     lastSavedLog: null,
     recentLogs: [],
     logsLoading: false,
@@ -747,5 +934,6 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     logsLoadingMore: false,
     customWorkouts: [],
     customLoading: false,
-  }),
+    });
+  },
 }));

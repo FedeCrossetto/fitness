@@ -231,7 +231,7 @@ const createStyles = (_colors: Colors) => StyleSheet.create({
     flexShrink: 0,
   },
 figure: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },

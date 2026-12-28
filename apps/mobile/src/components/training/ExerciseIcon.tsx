@@ -14,6 +14,7 @@ interface ExerciseIconProps {
   size?: number;
   muted?: boolean;
   contentFit?: 'cover' | 'contain';
+  shape?: 'rounded' | 'circle';
   onPress?: () => void;
 }
 
@@ -27,12 +28,13 @@ export function ExerciseIcon({
   size = 44,
   muted = false,
   contentFit = 'cover',
+  shape = 'rounded',
   onPress,
 }: ExerciseIconProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const glyph = Math.max(16, Math.round(size * 0.4));
-  const borderRadius = size > 40 ? radius.md : radius.pill;
+  const borderRadius = shape === 'rounded' && size > 40 ? radius.md : radius.pill;
   const showImage = canShowExerciseImage(imageUrl, externalSource);
   const pressable = Boolean(onPress && (showImage || bodyPart || targetMuscle));
   const fallbackIcon = resolveExerciseFallbackIcon(bodyPart, targetMuscle) as ExerciseFallbackIcon;
@@ -66,9 +68,11 @@ export function ExerciseIcon({
         style={({ pressed }) => [...wrapStyle, pressed && styles.pressed]}
       >
         {content}
-        <View style={styles.expandBadge}>
-          <Ionicons name="expand-outline" size={10} color={colors.text.primary} />
-        </View>
+        {shape === 'rounded' ? (
+          <View style={styles.expandBadge}>
+            <Ionicons name="expand-outline" size={10} color={colors.text.primary} />
+          </View>
+        ) : null}
       </Pressable>
     );
   }

@@ -141,7 +141,7 @@ export function LogMealScreen({ navigation }: Props): React.JSX.Element {
         >
           {photoUri ? (
             <>
-              <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} />
+              <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
               <View style={styles.photoChangeBadge}>
                 <Ionicons name="camera-outline" size={14} color="#fff" />
                 <AppText variant="caps11" color="#fff">Cambiar foto</AppText>

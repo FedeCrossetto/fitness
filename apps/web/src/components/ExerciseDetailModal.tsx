@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import { getExercise3dModel } from '@reset-fitness/shared';
 import type { ExerciseRow } from '@reset-fitness/shared/types/database';
+import { Exercise3DView } from '@/components/Exercise3DView';
 import { DumbbellIcon } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localizedExercise } from '@/lib/exerciseI18n';
@@ -24,6 +27,8 @@ export function ExerciseDetailModal({
   const { language } = useTranslation();
   const t = L[language] ?? L.es;
   const loc = localizedExercise(exercise, language);
+  const [failed3d, setFailed3d] = useState(false);
+  const model3d = failed3d ? null : getExercise3dModel(exercise.metadata);
   const equipment = exercise.equipment?.join(', ') || '—';
   const primaryMuscle = loc.muscle;
   const exerciseType = exercise.exercise_type ?? '—';
@@ -35,7 +40,9 @@ export function ExerciseDetailModal({
         <div className="exdetail-left">
           <h2 className="exdetail-title">{loc.name}</h2>
           <div className="exdetail-img">
-            {exercise.image_url ? (
+            {model3d ? (
+              <Exercise3DView model={model3d} title={loc.name} onError={() => setFailed3d(true)} />
+            ) : exercise.image_url ? (
               <img src={exercise.image_url} alt={loc.name} />
             ) : (
               <DumbbellIcon size={48} />

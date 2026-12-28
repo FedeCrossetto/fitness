@@ -29,13 +29,14 @@ import { NUTRITION_MACRO_COLORS } from '../../components/nutrition/nutritionThem
 import { SubscriptionBanner } from '../../components/home/SubscriptionBanner';
 import { ExpiryWarningBanner } from '../../components/home/ExpiryWarningBanner';
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
+import { ActiveCardioSessionBanner } from '../../components/training/ActiveCardioSessionBanner';
 import { ActiveIntervalSessionBanner } from '../../components/training/ActiveIntervalSessionBanner';
 import { TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { useAuthStore } from '../../stores/authStore';
 import { useGoalsStore } from '../../stores/goalsStore';
 import { computeMacroTotals, useNutritionStore } from '../../stores/nutritionStore';
 import { useProgressStore } from '../../stores/progressStore';
-import { getCompletedWorkoutNames, getNextWorkoutDay, getProgramStats } from '../../lib/trainingProgram';
+import { dayLabel, getCompletedThisWeek, getNextWorkoutDay, getProgramStats } from '../../lib/trainingProgram';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useInboxStore } from '../../stores/inboxStore';
 import { getTrophyStats } from '../../services/trophies';
@@ -230,7 +231,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
   }, [recentPhotos, photoUrls]);
 
   const trainedToday = recentLogs.some((l) => l.date === today);
-  const completedWorkoutNames = useMemo(() => getCompletedWorkoutNames(recentLogs), [recentLogs]);
+  const completedWorkoutNames = useMemo(() => getCompletedThisWeek(recentLogs), [recentLogs]);
   const programStats = useMemo(
     () => getProgramStats(phases, completedWorkoutNames),
     [phases, completedWorkoutNames],
@@ -240,7 +241,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
     ?? nextWorkoutDay?.title
     ?? null;
   const nextWorkoutDayLabel = nextWorkoutDay
-    ? `Día ${nextWorkoutDay.day_number}`
+    ? dayLabel(nextWorkoutDay, `Día ${nextWorkoutDay.day_number}`)
     : null;
 
   const hydrationGoalMl = hydration?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
@@ -373,6 +374,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
         <FadeInView delay={160}>
         <ActiveSessionBanner />
         <ActiveIntervalSessionBanner />
+        <ActiveCardioSessionBanner />
 
         <SubscriptionBanner onPress={() => navigation.navigate('Subscription')} />
         <ExpiryWarningBanner onPress={() => navigation.navigate('Subscription')} />
@@ -773,7 +775,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     backgroundColor: colors.surface.base,
     borderColor: colors.border.default,
   },
-  dayCardGlow: { ...StyleSheet.absoluteFillObject },
+  dayCardGlow: { ...StyleSheet.absoluteFill },
   dayCardContent: { gap: spacing.xs },
   dayCardTop: {
     flexDirection: 'row',
@@ -936,7 +938,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     backgroundColor: colors.surface.elevated,
   },
   photoThumbBlur: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   photoMore: {
     flex: 1,

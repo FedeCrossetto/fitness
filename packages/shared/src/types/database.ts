@@ -239,6 +239,8 @@ export interface WorkoutRow {
   workout_type: WorkoutType;
   /** Estructura de la rutina: gym (series/reps), interval (por tiempo) o cardio. */
   format: WorkoutFormat;
+  /** Pasos de la sesión (solo `format='cardio'`). Leer con `parseCardioPlan`. */
+  cardio_plan?: Json | null;
   duration_min: number | null;
   blocks: number;
   calories_est: number | null;
@@ -686,6 +688,24 @@ type TableDef<Row, Required extends keyof Row = never> = {
   Relationships: [];
 };
 
+/** Actividad de Strava de los últimos 7 días. Solo la lee su dueño; la escribe el servidor. */
+export interface StravaActivityRow {
+  id: number;
+  user_id: string;
+  name: string;
+  sport_type: string;
+  start_at: string;
+  local_date: string;
+  distance_m: number | null;
+  moving_seconds: number | null;
+  elapsed_seconds: number | null;
+  average_hr: number | null;
+  max_hr: number | null;
+  elevation_m: number | null;
+  device_name: string | null;
+  fetched_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -728,6 +748,7 @@ export interface Database {
       user_trophy_days: TableDef<UserTrophyDayRow, 'user_id' | 'date'>;
       workout_likes: TableDef<WorkoutLikeRow, 'workout_log_id' | 'author_id'>;
       workout_comments: TableDef<WorkoutCommentRow, 'workout_log_id' | 'author_id' | 'body'>;
+      strava_activities: TableDef<StravaActivityRow, 'id'>;
       client_coach_notes: TableDef<ClientCoachNotesRow, 'client_id' | 'trainer_id'>;
     };
     Views: Record<string, never>;
@@ -841,6 +862,10 @@ export interface Database {
       resolve_active_program_key: {
         Args: { p_client_id: string };
         Returns: string | null;
+      };
+      get_my_strava_status: {
+        Args: Record<string, never>;
+        Returns: { connected: boolean; connected_at?: string; last_sync_at?: string | null };
       };
       get_my_active_program_key: {
         Args: Record<string, never>;

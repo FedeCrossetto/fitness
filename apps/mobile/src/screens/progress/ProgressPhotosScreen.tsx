@@ -335,7 +335,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     padding: spacing.lg,
   },
   stagedImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   stagedActions: {
     position: 'absolute',

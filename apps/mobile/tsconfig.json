@@ -5,7 +5,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "ignoreDeprecations": "5.0",
+    "ignoreDeprecations": "6.0",
+    "customConditions": ["react-native-legacy-deep-imports", "react-native"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
@@ -13,5 +14,5 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "supabase/functions", "vendor", "scripts/muscle-map-embed", "src/generated/muscle-map-dist"]
+  "exclude": ["node_modules", "supabase/functions", "vendor", "scripts/muscle-map-embed", "scripts/exercise-3d-embed", "src/generated/muscle-map-dist"]
 }

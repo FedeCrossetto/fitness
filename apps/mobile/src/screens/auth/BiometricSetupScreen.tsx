@@ -92,7 +92,7 @@ export function BiometricSetupScreen({ onDecided }: Props): React.JSX.Element {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" backgroundColor={authColors.background} />
+      <StatusBar barStyle="light-content" />
 
       {/* Halo decorativo de fondo */}
       <View pointerEvents="none" style={styles.bgGlowTop} />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { describeCardioPlan, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import type {
   ExerciseRow,
   ProgramRow,
@@ -105,7 +106,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
       setDays(((dayRows ?? []) as unknown as DayWithWorkout[]).map((d) => ({
         ...d,
         workout: d.workout ? { ...d.workout, exercises: [...d.workout.exercises].sort((a, b) => a.sort_order - b.sort_order) } : null,
-      })));
+      })).sort((a, b) => (a.day_of_week ?? 7) - (b.day_of_week ?? 7)));
     })();
   // active identity changes when programs reload
   }, [active?.id]);
@@ -122,7 +123,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const assignProgram = async (program: ProgramRow): Promise<string | null> => {
     if (assigning) return null;
     setAssigning(true);
-    const cloneName = clientName ? `${program.name} for ${clientName}` : program.name;
+    const cloneName = clientName ? `${program.name} · ${clientName}` : program.name;
     const { data: newId, error } = await supabase.rpc('clone_program', {
       p_program_id: program.id, p_new_name: cloneName, p_client_id: clientId,
     });
@@ -299,6 +300,24 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   );
 }
 
+const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/** Qué tiene cada día, en una línea: pasos de cardio o series × ejercicio. */
+function describeDay(d: DayWithWorkout, language: 'es' | 'en'): string {
+  const w = d.workout;
+  if (!w) return 'Descanso';
+  if (w.format === 'cardio') {
+    const plan = parseCardioPlan(w.cardio_plan);
+    return plan && plan.steps.length > 0 ? `${plan.steps.length > 1 ? `${summarizeCardioPlan(plan)}: ` : ''}${describeCardioPlan(plan).join(' → ')}` : 'Sesión sin pasos todavía';
+  }
+  const items = w.exercises.filter((we) => we.kind !== 'rest');
+  if (items.length === 0) return 'Rutina sin ejercicios todavía';
+  return items.map((we) => {
+    const name = we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio';
+    return w.format === 'interval' ? `${we.duration_seconds ?? 0}s ${name}` : `${we.sets ?? 1} × ${name}`;
+  }).join(', ');
+}
+
 function rank(tag?: string): number {
   if (tag === 'Agendado') return 0;
   if (tag === 'Sin fecha') return 1;
@@ -341,17 +360,8 @@ function ActiveCard({
         <div className="apd-days">
           {days.map((d) => (
             <div key={d.id} className="apd-day">
-              <div className="apd-day-name">Día {d.day_number}{d.title ? ` - ${d.title}` : ''}</div>
-              {d.workout && d.workout.exercises.length > 0 ? (
-                <p className="apd-day-exs">
-                  {d.workout.exercises.map((we) => {
-                    const name = we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio';
-                    return `${we.sets ?? 1} × ${name}`;
-                  }).join(', ')}
-                </p>
-              ) : (
-                <p className="apd-day-exs">Descanso</p>
-              )}
+              <div className="apd-day-name">{d.day_of_week != null ? WEEKDAYS[d.day_of_week] : `Día ${d.day_number}`}{d.title ? ` - ${d.title}` : ''}</div>
+              <p className="apd-day-exs">{describeDay(d, language)}</p>
             </div>
           ))}
         </div>

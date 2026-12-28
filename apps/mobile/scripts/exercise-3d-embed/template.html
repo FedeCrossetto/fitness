@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; font: 600 12px -apple-system, Inter, Roboto, system-ui, sans-serif; color: var(--text); user-select: none; -webkit-user-select: none; }
+#view { position: relative; flex: 1; min-height: 0; }
+#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; opacity: 0; transition: opacity .25s; }
+.ready #stage { opacity: 1; }
+button { font: inherit; border: 0; color: var(--text); background: var(--surface); border-radius: 999px; padding: 0 12px; height: 32px; white-space: nowrap; flex: none; cursor: pointer; }
+.round { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+#side { position: absolute; right: 10px; top: 10px; display: grid; gap: 8px; }
+#form { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; }
+#form[hidden] { display: none; }
+#form [aria-pressed=true][data-tone=bad] { background: #d92d20; color: #fff; }
+#form [aria-pressed=true][data-tone=good] { background: #03a35a; color: #fff; }
+#mistakes { display: flex; align-items: center; gap: 6px; padding: 8px 10px; overflow-x: auto; scrollbar-width: none; }
+#mistakes:empty { display: none; }
+#mistakes::-webkit-scrollbar { display: none; }
+#mistakes span { color: var(--muted); flex: none; margin-right: 2px; }
+#mistakes [aria-pressed=true] { background: var(--accent); color: var(--onAccent); }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="stage"></canvas><div id="form" hidden></div><div id="side"></div></div>
+<div id="mistakes"></div>
+<!--CONFIG-->
+<script>__BUNDLE__</script>
+</body>
+</html>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { ProfileRow, WorkoutLogRow, MealLogRow, ProgressPhotoRow, BodyMeasurementRow } from '@reset-fitness/shared/types/database';
-import { formatMacroDisplay, DEFAULT_KCAL_GOAL, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed } from '@reset-fitness/shared';
+import type { ProfileRow, ProgramRow, WorkoutLogRow, MealLogRow, ProgressPhotoRow, BodyMeasurementRow } from '@reset-fitness/shared/types/database';
+import { formatMacroDisplay, DEFAULT_KCAL_GOAL, formatLogDistance, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
+import { resolveActiveProgramKey } from '@/lib/activeProgram';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/hooks/useTranslation';
 import { TrophyIcon, UsersIcon, CheckIcon, DumbbellIcon } from '@/components/icons';
@@ -160,6 +161,8 @@ function buildActivities(
     | 'elapsed_seconds'
     | 'total_volume_kg'
     | 'session_detail'
+    | 'distance'
+    | 'distance_unit'
   >[],
   mLogs: MealLogForFeed[],
   pPhotos: Pick<ProgressPhotoRow, 'id' | 'user_id' | 'photo_url' | 'position' | 'created_at'>[],
@@ -180,7 +183,8 @@ function buildActivities(
     );
     const statsParts = [
       formatWorkoutDuration(w.duration_min, w.elapsed_seconds),
-      formatWorkoutVolume(w.total_volume_kg),
+      w.distance ? formatLogDistance(w.distance, w.distance_unit) : null,
+      w.total_volume_kg ? formatWorkoutVolume(w.total_volume_kg) : null,
     ].filter(Boolean);
     items.push({
       id: `w-${w.id}`,
@@ -485,7 +489,7 @@ export function DashboardPage(): React.JSX.Element {
       ] = await Promise.all([
         supabase
           .from('workout_logs')
-          .select('id, user_id, workout_name, workout_type, completed, created_at, duration_min, elapsed_seconds, total_volume_kg, session_detail')
+          .select('id, user_id, workout_name, workout_type, completed, created_at, duration_min, elapsed_seconds, total_volume_kg, session_detail, distance, distance_unit')
           .in('user_id', ids)
           .gte('created_at', since7Iso)
           .order('created_at', { ascending: false })
@@ -553,8 +557,20 @@ export function DashboardPage(): React.JSX.Element {
     }[];
     if (people.length === 0) { setRoster([]); setRosterLoading(false); return; }
 
+    // El programa vigente se resuelve por fecha: `assigned_program_key` solo se
+    // recalcula al escribir, y queda viejo cuando un programa agendado arranca.
+    const { data: programRows } = await supabase.from('programs').select('*').in('client_id', people.map((p) => p.id));
+    const programsByClient = new Map<string, ProgramRow[]>();
+    for (const p of (programRows ?? []) as ProgramRow[]) {
+      programsByClient.set(p.client_id!, [...(programsByClient.get(p.client_id!) ?? []), p]);
+    }
+    const activeKey = (p: { id: string; assigned_program_key: string | null }): string | null => {
+      const own = programsByClient.get(p.id);
+      return own ? resolveActiveProgramKey(own) : p.assigned_program_key;
+    };
+
     // Días entrenables por programa (descanso no cuenta como asignado).
-    const keys = [...new Set(people.map((p) => p.assigned_program_key).filter((k): k is string => !!k))];
+    const keys = [...new Set(people.map(activeKey).filter((k): k is string => !!k))];
     const daysByKey = new Map<string, number>();
     if (keys.length > 0) {
       const { data: phaseRows } = await supabase
@@ -595,7 +611,7 @@ export function DashboardPage(): React.JSX.Element {
       avatar_url: p.avatar_url,
       phone: p.phone,
       lastLoginAt: p.last_login_at,
-      assignedThisWeek: p.assigned_program_key ? (daysByKey.get(p.assigned_program_key) ?? 0) : 0,
+      assignedThisWeek: daysByKey.get(activeKey(p) ?? '') ?? 0,
       completedThisWeek: doneByUser.get(p.id) ?? 0,
     })));
     setRosterLoading(false);
@@ -685,7 +701,7 @@ export function DashboardPage(): React.JSX.Element {
       const idx = Math.min(buckets - 1, Math.floor(((t - (now - ms)) / ms) * buckets));
       if (idx >= 0) counts[idx] += 1;
     }
-    return counts.some((c) => c > 0) ? counts : [1, 2, 2, 3, 3, 4, 3, 5, 4, 6];
+    return counts;
   }, [windowed, range]);
 
   const filtered = useMemo(
@@ -855,9 +871,7 @@ export function DashboardPage(): React.JSX.Element {
                             <li key={line}>{line}</li>
                           ))}
                         </ul>
-                      ) : (
-                        <div className="act-panel-detail">{a.detail}</div>
-                      )}
+                      ) : null}
                     </div>
                   ) : (
                     <div className="act-panel-detail">{a.detail}</div>

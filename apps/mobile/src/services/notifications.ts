@@ -8,12 +8,11 @@ import { supabase } from '../lib/supabase';
 export const PUSH_MESSAGES_PREF_KEY = 'reset-fitness:push-messages-enabled';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    // Con la app abierta, el player de cardio ya avisa el cambio de paso.
+    const show = notification.request.content.data?.type !== 'cardio_step';
+    return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+  },
 });
 
 type NotifType = 'message' | 'plan' | 'payment' | 'achievement' | 'progress' | string;

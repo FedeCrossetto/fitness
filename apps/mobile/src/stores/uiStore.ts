@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { InteractionManager } from 'react-native';
 import { todayISO } from '../lib/dates';
 
 export type ToastKind = 'success' | 'error' | 'info';
@@ -62,12 +61,6 @@ export const useUiStore = create<UiState>((set) => ({
   setActiveDate: (date) => set({ activeDate: date }),
   resetActiveDate: () => set({ activeDate: todayISO() }),
 
-  // Se difiere al siguiente tick libre en vez de mostrarse en el acto: si la
-  // meta se completa justo cuando otra pantalla-modal se está cerrando (ej.
-  // "Registrar comida" haciendo goBack()), abrir este overlay (un <Modal/>
-  // nativo) en el mismo tick que esa transición choca dos presentaciones
-  // nativas a la vez — en iOS eso puede colgar o cerrar la app sin error en
-  // JS. Mismo problema que resuelve afterSheetDismiss() en fotos de progreso.
   triggerTrophyCelebration: (goalCount) => {
     // Una sola celebración por día: sin este guard, cualquier resincronización
     // de metas (al enfocar una pantalla, al volver de background, etc.) podría
@@ -82,9 +75,7 @@ export const useUiStore = create<UiState>((set) => ({
     // nativo) en el mismo tick que esa transición choca dos presentaciones
     // nativas a la vez — en iOS eso puede colgar o cerrar la app sin error en
     // JS. Mismo problema que resuelve afterSheetDismiss() en fotos de progreso.
-    InteractionManager.runAfterInteractions(() => {
-      setTimeout(() => set({ celebrateTrophy: true, celebrateGoalCount: goalCount }), 300);
-    });
+    setTimeout(() => set({ celebrateTrophy: true, celebrateGoalCount: goalCount }), 600);
   },
   dismissTrophyCelebration: () => set({ celebrateTrophy: false }),
 }));

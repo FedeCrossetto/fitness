@@ -42,18 +42,18 @@ export function ProgressiveBlurHeader({
 
   return (
     <View style={[styles.wrapper, { height: insets.top + 52 }]} pointerEvents="box-none">
-      <Animated.View style={[StyleSheet.absoluteFill, containerStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, containerStyle]} pointerEvents="none">
         <BlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         <View style={styles.tintOverlay} />
       </Animated.View>
-      <View style={[styles.bar, { paddingTop: insets.top }]}>
-        <View style={styles.slot}>{leftSlot}</View>
-        <Animated.View style={titleStyle}>
+      <View style={[styles.bar, { paddingTop: insets.top }]} pointerEvents="box-none">
+        <View style={styles.slot} pointerEvents="box-none">{leftSlot}</View>
+        <Animated.View style={titleStyle} pointerEvents="none">
           <AppText variant="body16SemiBold" color={colors.text.primary}>
             {title}
           </AppText>
         </Animated.View>
-        <View style={styles.slot}>{rightSlot}</View>
+        <View style={styles.slot} pointerEvents="box-none">{rightSlot}</View>
       </View>
     </View>
   );
@@ -69,7 +69,7 @@ const createStyles = (colors: Colors) =>
       zIndex: 10,
     },
     tintOverlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: colors.surface.overlay,
       opacity: 0.6,
     },

@@ -296,7 +296,7 @@ export function WaterLevelBox({
           <LinearGradient
             colors={[withAlpha(color, 0.5), darken(color, 0.35, 0.6), darken(color, 0.7, 0.75)]}
             locations={[0, 0.4, 1]}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           {/* Superficie y olas se desvanecen cuando no queda aire (recipiente colmado) */}
           <Animated.View style={{ width: '100%', height: 0, opacity: airAnim }}>

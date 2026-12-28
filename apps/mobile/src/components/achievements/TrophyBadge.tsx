@@ -28,7 +28,7 @@ export function TrophyBadge({ size = 64, icon = 'trophy', locked = false }: Trop
 
   return (
     <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size} style={StyleSheet.absoluteFillObject}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Defs>
           <RadialGradient id={`face_${uid}`} cx="38%" cy="30%" r="75%">
             <Stop offset="0%" stopColor={goldA} stopOpacity={1} />
@@ -70,7 +70,7 @@ export function TrophyBadge({ size = 64, icon = 'trophy', locked = false }: Trop
 
 const styles = StyleSheet.create({
   iconWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

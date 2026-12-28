@@ -90,7 +90,7 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.root}>
         {permission?.granted ? (
-          <CameraView ref={cameraRef} style={StyleSheet.absoluteFillObject} facing={facing} />
+          <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
         ) : (
           <View style={styles.permission}>
             <Ionicons name="camera-outline" size={48} color={colors.primary.default} />
@@ -103,7 +103,7 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
 
         {/* Guías de alineación (grilla + líneas de referencia corporal) */}
         {permission?.granted && guides ? (
-          <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <View style={[styles.vLine, { left: '33%' }]} />
             <View style={[styles.vLine, { left: '66%' }]} />
             <View style={[styles.hGuide, { top: '22%' }]}>
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   countdownOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

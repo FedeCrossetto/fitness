@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { formatLogDistance } from '@reset-fitness/shared';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { formatDuration, formatShortDate } from '../../lib/dates';
 import { hapticSuccess } from '../../lib/haptics';
@@ -17,6 +18,8 @@ import {
   Input,
   SegmentedTabs,
 } from '../../components/common';
+import { StravaActivityInfo } from '../../components/health/Strava';
+import { useStravaStore } from '../../stores/stravaStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
@@ -31,7 +34,7 @@ const DISTANCE_UNITS = ['km', 'mi'] as const;
 
 export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
 
   const insets = useSafeAreaInsets();
@@ -51,6 +54,8 @@ export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element
   const [minutes, setMinutes] = useState(
     route.params?.durationMin != null ? String(route.params.durationMin) : '',
   );
+  const workout = route.params?.workout;
+  const stravaActivity = useStravaStore((s) => s.activities.find((a) => a.id === route.params?.stravaId));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -69,17 +74,20 @@ export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element
     if (!userId || !activity || !isValid) return;
     setSaving(true);
     const distanceNum = parseFloat(distance.replace(',', '.'));
-    const ok = await logCardio(userId, {
+    const log = await logCardio(userId, {
       activity,
       distance: Number.isFinite(distanceNum) ? distanceNum : 0,
       distanceUnit: DISTANCE_UNITS[unitIndex],
       durationSeconds: minutesNum * 60,
+      workout,
     });
     setSaving(false);
-    if (ok) {
+    if (log) {
       hapticSuccess();
       useUiStore.getState().showToast('success', t.training.cardio_saved);
-      navigation.goBack();
+      // Una sesión del plan sigue en el resumen, para sumar esfuerzo y comentarios.
+      if (workout) navigation.replace('SessionSummary', { logId: log.id });
+      else navigation.goBack();
     } else {
       useUiStore.getState().showToast('error', t.training.cardio_save_error);
     }
@@ -95,7 +103,7 @@ export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element
             {t.training.cardio_title}
           </AppText>
           <AppText variant="body13" color={colors.text.tertiary}>
-            {t.training.register_cardio}
+            {workout?.title ?? t.training.register_cardio}
           </AppText>
         </View>
       </View>
@@ -105,6 +113,13 @@ export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {stravaActivity ? (
+          <Card style={styles.stravaCard}>
+            <AppText variant="body13SemiBold" color={colors.text.secondary}>{t.strava.reference}</AppText>
+            <StravaActivityInfo activity={stravaActivity} />
+            <AppText variant="body12" color={colors.text.tertiary}>{t.strava.reference_hint}</AppText>
+          </Card>
+        ) : null}
         <Card elevated style={styles.formCard}>
           <AppText variant="caps12" color={colors.text.tertiary} style={styles.label}>
             {t.training.activity}
@@ -186,7 +201,7 @@ export function CardioLogScreen({ navigation, route }: Props): React.JSX.Element
                   <AppText variant="body12" color={colors.text.tertiary}>
                     {formatShortDate(log.date)}
                     {log.distance != null && log.distance > 0
-                      ? ` · ${log.distance} ${log.distance_unit ?? 'km'}`
+                      ? ` · ${formatLogDistance(log.distance, log.distance_unit, language)}`
                       : ''}
                   </AppText>
                 </View>
@@ -218,6 +233,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   content: {
     paddingHorizontal: layout.screenPadding,
   },
+  stravaCard: { marginBottom: spacing.sm, gap: spacing.xs },
   formCard: { marginBottom: spacing.lg },
   label: { marginBottom: spacing.xs },
   customActivity: { marginBottom: spacing.sm },

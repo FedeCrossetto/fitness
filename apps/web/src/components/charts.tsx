@@ -33,9 +33,11 @@ function smoothPath(pts: [number, number][]): string {
     const t  = 0.45;
 
     const cp1x = p1[0] + (p2[0] - p0[0]) * t / 3;
-    const cp1y = p1[1] + (p2[1] - p0[1]) * t / 3;
+    // Los puntos de control no salen del tramo: la curva no baja de cero ni pasa el máximo.
+    const inside = (y: number): number => Math.min(Math.max(y, Math.min(p1[1], p2[1])), Math.max(p1[1], p2[1]));
+    const cp1y = inside(p1[1] + (p2[1] - p0[1]) * t / 3);
     const cp2x = p2[0] - (p3[0] - p1[0]) * t / 3;
-    const cp2y = p2[1] - (p3[1] - p1[1]) * t / 3;
+    const cp2y = inside(p2[1] - (p3[1] - p1[1]) * t / 3);
 
     d.push(`C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2[0].toFixed(2)},${p2[1].toFixed(2)}`);
   }
