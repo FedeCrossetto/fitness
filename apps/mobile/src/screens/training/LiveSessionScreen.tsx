@@ -88,11 +88,19 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     }
   }, [userId, finishSession, navigation, t]);
 
+  const discard = useCallback(() => {
+    void discardSession();
+    navigation.goBack();
+  }, [discardSession, navigation]);
+
   const onFinish = useCallback(() => {
     if (!activeSession) return;
     const { workoutId, workoutTitle, isCustomWorkout, baseline } = activeSession;
-    if (!workoutId && !activeSession.exercises.some((exercise) => exercise.sets.some((set) => set.completed))) {
-      useUiStore.getState().showToast('error', t.routines.empty_finish);
+    if (!activeSession.exercises.some((exercise) => exercise.sets.some((set) => set.completed))) {
+      Alert.alert(t.training.nothing_done, t.training.nothing_done_msg, [
+        { text: t.training.continue_workout, style: 'cancel' },
+        { text: t.training.discard_workout, style: 'destructive', onPress: discard },
+      ]);
       return;
     }
     // Cambió los ejercicios o las series de su propia rutina: ¿queda así para la próxima?
@@ -112,7 +120,7 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
       { text: t.routines.update_no, onPress: () => void finish() },
       { text: t.routines.update_yes, onPress: () => void update() },
     ]);
-  }, [activeSession, finish, userId, loadRoutines, t, i18n]);
+  }, [activeSession, finish, discard, userId, loadRoutines, t, i18n]);
 
   const onDiscard = useCallback(() => {
     Alert.alert(t.training.discard_session, t.training.discard_session_confirm, [
@@ -120,13 +128,10 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
       {
         text: t.training.discard,
         style: 'destructive',
-        onPress: () => {
-          void discardSession();
-          navigation.goBack();
-        },
+        onPress: discard,
       },
     ]);
-  }, [discardSession, navigation, t]);
+  }, [discard, t]);
 
   const onPreview = useCallback((exercise: WorkoutSessionExercise) => {
     hapticSelect();
