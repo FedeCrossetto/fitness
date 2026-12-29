@@ -41,7 +41,7 @@ export function CoachPlans({ plans, current, applied, busy, onBuy, onApply }: Co
   return (
     <View style={styles.root}>
       <View style={styles.heading}>
-        <AppText style={styles.eyebrow} color="rgba(255,255,255,0.45)">{t.plans.pick}</AppText>
+        <AppText style={styles.eyebrow} color="rgba(255,255,255,0.45)">{t.plans.coaching}</AppText>
         <Headline first={t.plans.headline} accent={t.plans.headline_accent} />
       </View>
 

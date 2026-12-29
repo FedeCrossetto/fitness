@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Accordion, AppText, BottomSheet, IconButton, SegmentedTabs } from '../../components/common';
+import { Accordion, AppText, BottomSheet, IconButton } from '../../components/common';
 import { useAppActive } from '../../hooks/useAppActive';
 import { usePlans } from '../../hooks/usePlans';
 import { useStorePrices } from '../../hooks/useStorePrices';
@@ -33,7 +33,7 @@ interface PlansProps {
   onClose?: () => void;
 }
 
-/** Primero los planes con entrenador; si no quiere, Reset Pro o seguir gratis. */
+/** Al empezar, primero el coaching; si no quiere, Reset Pro o seguir gratis. Desde la app, al revés. */
 export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -119,6 +119,9 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
   const pro = plans?.pro.find((p) => p.id === pickedPro) ?? plans?.pro.at(-1);
   const note = gate === 'expired' ? t.plans.reason.expired : reason ? t.plans.reason[reason] : null;
   const isPro = view === 'pro';
+  /** Por dónde se entró: desde la otra vista se vuelve acá. */
+  const home = withCoach ? 'coach' : firstView;
+  const canGoBack = view !== home;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -134,8 +137,8 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
       </Svg>
 
       <View style={styles.bar}>
-        {gate && isPro ? (
-          <IconButton icon="chevron-back" onPress={() => show('coach')} accessibilityLabel={t.plans.keep} color={plan.text} backgroundColor="transparent" />
+        {canGoBack ? (
+          <IconButton icon="chevron-back" onPress={() => show(home)} accessibilityLabel={t.plans.keep} color={plan.text} backgroundColor="transparent" />
         ) : <View style={styles.barSide} />}
         <AppText style={styles.brand} color={plan.text}>Reset</AppText>
         {onClose ? (
@@ -150,14 +153,8 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
             <AppText variant="body13SemiBold" color={plan.text} style={styles.flex}>{note}</AppText>
           </View>
         ) : null}
-        {!gate && !withCoach ? (
-          <View style={styles.tabs}>
-            <SegmentedTabs tabs={[t.plans.tab_pro, t.plans.tab_coach]} activeIndex={isPro ? 0 : 1} onChange={(i) => show(i === 0 ? 'pro' : 'coach')} />
-          </View>
-        ) : null}
-
         {isPro ? (
-          <ProPlans plans={plans?.pro ?? null} prices={prices} selected={pro} onSelect={setPickedPro} />
+          <ProPlans plans={plans?.pro ?? null} prices={prices} selected={pro} onSelect={setPickedPro} onCoaching={() => show('coach')} />
         ) : (
           <CoachPlans
             plans={plans?.base ?? null}
@@ -170,13 +167,7 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
         )}
 
         <View style={styles.footer}>
-          {gate && !isPro ? <PlanLink label={t.plans.skip_coach} onPress={() => show('pro')} /> : null}
-          {gate && isPro ? (
-            <AppText variant="body13" color={plan.soft} align="center">
-              {t.plans.want_coach}{' '}
-              <AppText variant="body13SemiBold" color={plan.lime} onPress={() => show('coach')}>{t.plans.want_coach_link}</AppText>
-            </AppText>
-          ) : null}
+          {!isPro && !withCoach ? <PlanLink label={t.plans.skip_coach} onPress={() => show('pro')} /> : null}
           <PlanLink label={t.plans.faq_link} onPress={() => setFaq(true)} />
           {isPro && hasAppStore ? <PlanLink label={t.plans.apple.restore} loading={restoring} onPress={() => void restore()} /> : null}
           <AppText variant="body12" color={plan.faint} align="center">
@@ -205,9 +196,9 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
         </View>
       ) : null}
 
-      <BottomSheet visible={faq} onClose={() => setFaq(false)} title={t.plans.faq_title}>
+      <BottomSheet visible={faq} onClose={() => setFaq(false)} title={t.plans.faq_link}>
         <ScrollView style={styles.faq} showsVerticalScrollIndicator={false}>
-          <Accordion items={t.plans.faq} />
+          <Accordion items={isPro ? t.plans.faq : t.plans.coach_faq} />
         </ScrollView>
       </BottomSheet>
     </View>
@@ -223,7 +214,6 @@ const styles = StyleSheet.create({
   brand: { fontFamily: plan.display, fontSize: 18, lineHeight: 24, letterSpacing: -0.4 },
   content: { gap: 20, paddingTop: 8 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: plan.padding, padding: 12, borderWidth: 1, borderColor: 'rgba(193,237,0,0.3)', backgroundColor: 'rgba(193,237,0,0.06)' },
-  tabs: { paddingHorizontal: plan.padding },
   footer: { paddingHorizontal: plan.padding, alignItems: 'center', gap: 6 },
   underline: { textDecorationLine: 'underline' },
   signOut: { paddingVertical: 10 },

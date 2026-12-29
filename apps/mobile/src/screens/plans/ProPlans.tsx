@@ -7,6 +7,7 @@ import { formatUsd, planMonths, savedMonths } from '../../lib/plans';
 import { useTranslation } from '../../stores/i18nStore';
 import type { StoreProduct } from '../../services/applePro';
 import type { PlanRow } from '../../types/database';
+import { CoachingCard } from './CoachingCard';
 import { Headline, plan } from './planParts';
 
 interface ProPlansProps {
@@ -16,10 +17,12 @@ interface ProPlansProps {
   prices: Map<string, StoreProduct> | null | undefined;
   selected: PlanRow | undefined;
   onSelect: (planId: string) => void;
+  /** Con esto se ofrece el coaching. */
+  onCoaching?: () => void;
 }
 
 /** Reset Pro: anual o mensual, y qué cambia con respecto a la versión gratis. */
-export function ProPlans({ plans, prices, selected, onSelect }: ProPlansProps): React.JSX.Element {
+export function ProPlans({ plans, prices, selected, onSelect, onCoaching }: ProPlansProps): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const monthly = plans?.find((p) => planMonths(p) === 1);
   // El que más conviene, primero.
@@ -71,6 +74,8 @@ export function ProPlans({ plans, prices, selected, onSelect }: ProPlansProps): 
           );
         })}
       </View>
+
+      {onCoaching ? <CoachingCard onPress={onCoaching} /> : null}
 
       <View>
         <View style={styles.row}>

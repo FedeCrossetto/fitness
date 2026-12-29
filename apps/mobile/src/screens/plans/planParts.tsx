@@ -20,13 +20,13 @@ export const plan = {
 } as const;
 
 /** Título en dos líneas: la segunda en lima e inclinada. */
-export function Headline({ first, accent }: { first: string; accent: string }): React.JSX.Element {
+export function Headline({ first, accent, small = false }: { first: string; accent: string; small?: boolean }): React.JSX.Element {
   return (
     <View accessibilityRole="header" accessible accessibilityLabel={`${first} ${accent}`}>
-      <AppText color={plan.text} style={styles.headline}>{first}</AppText>
+      <AppText color={plan.text} style={[styles.headline, small && styles.headlineSmall]}>{first}</AppText>
       {/* La fuente no trae cursiva: se inclina el bloque. */}
       <View style={styles.slant}>
-        <AppText color={plan.lime} numberOfLines={1} adjustsFontSizeToFit style={styles.headline}>{accent}</AppText>
+        <AppText color={plan.lime} numberOfLines={1} adjustsFontSizeToFit style={[styles.headline, small && styles.headlineSmall]}>{accent}</AppText>
       </View>
     </View>
   );
@@ -80,6 +80,7 @@ export function PlanLink({ label, onPress, loading = false }: { label: string; o
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   headline: { fontFamily: plan.display, fontSize: 36, lineHeight: 41, letterSpacing: -1.8, textTransform: 'uppercase' },
+  headlineSmall: { fontSize: 24, lineHeight: 28, letterSpacing: -1 },
   slant: { alignSelf: 'flex-start', maxWidth: '100%', marginLeft: 3, transform: [{ skewX: '-10deg' }] },
   check: { flexDirection: 'row', gap: 8 },
   checkIcon: { marginTop: 1 },

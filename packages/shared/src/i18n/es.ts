@@ -1330,11 +1330,14 @@ export const es = {
 
   plans: {
     title: 'Planes',
-    pick: 'Elegí tu plan',
     headline: 'Empezá tu',
     headline_accent: 'transformación.',
     tab_pro: 'Reset Pro',
-    tab_coach: 'Con entrenador',
+    coaching: "Coaching personalizado",
+    coaching_title: "Un plan hecho",
+    coaching_accent: "para vos.",
+    coaching_sub: "{{name}} arma tu rutina, sigue tu progreso y te acompaña de cerca.",
+    coaching_sub_any: "Tu coach arma tu rutina, sigue tu progreso y te acompaña de cerca.",
     current: 'Tu plan actual',
     load_error: 'No pudimos cargar los planes. Probá de nuevo en un rato.',
 
@@ -1384,7 +1387,7 @@ export const es = {
     mentoria_applied: 'Solicitud enviada',
     trust: ['Acceso inmediato', 'Pago seguro', 'Soporte WhatsApp'],
 
-    skip_coach: 'Ahora no, seguir sin entrenador',
+    skip_coach: 'Ahora no, seguir por mi cuenta',
     pro_headline: 'Entrená',
     pro_headline_accent: 'sin límites.',
     pro_sub: 'Todas las funciones de la app, por tu cuenta.',
@@ -1427,8 +1430,6 @@ export const es = {
       manage: 'Administrar en el App Store',
       twice: 'Apple te sigue cobrando Reset Pro, que ya viene incluido en tu plan. Cancelalo para no pagar dos veces.',
     },
-    want_coach: '¿Querés que un entrenador arme tu plan?',
-    want_coach_link: 'Ver Plan Base y Mentoría',
 
     reason: {
       routines: 'Llegaste a las 3 rutinas de la versión gratis.',
@@ -1436,23 +1437,34 @@ export const es = {
       measurements: 'Las medidas corporales son parte de Pro. El peso es gratis.',
       photos: 'Guardar fotos de progreso es parte de Pro.',
       nutrition: 'Registrar comidas y macros es parte de Pro.',
-      chat: 'El chat con el entrenador viene con el Plan Base y la Mentoría.',
-      expired: 'Tu plan terminó. Renovalo para seguir con tu entrenador.',
+      chat: 'El chat con tu coach viene con el Plan Base y la Mentoría.',
+      expired: 'Tu plan terminó. Renovalo para seguir con tu coach.',
     },
 
     faq_link: 'Preguntas frecuentes',
-    faq_title: 'Planes y pagos',
     faq: [
       { q: '¿Qué incluye Reset Pro?', a: 'Comidas y macros, rutinas propias sin límite, gráficos con todo tu historial, todas las medidas corporales y las fotos de progreso. El resto de la app es igual en las dos versiones.' },
-      { q: '¿Qué diferencia hay entre Pro, el Plan Base y la Mentoría?', a: 'Con Pro usás la app por tu cuenta. El Plan Base suma una rutina hecha por el entrenador y seguimiento semanal. La Mentoría es acompañamiento 1 a 1, con entrenamiento y alimentación a medida y contacto directo. Los dos planes con entrenador incluyen Pro.' },
+      { q: '¿Qué diferencia hay entre Pro, el Plan Base y la Mentoría?', a: 'Con Pro usás la app por tu cuenta. El Plan Base suma una rutina hecha por tu coach y seguimiento semanal. La Mentoría es acompañamiento 1 a 1, con entrenamiento y alimentación a medida y contacto directo. Los dos planes de coaching incluyen Pro.' },
       { q: '¿Puedo usar la app gratis?', a: 'Sí, sin límite de tiempo. Registrás todos los entrenamientos que quieras, con hasta 3 rutinas propias y gráficos del último mes.' },
-      { q: '¿Cómo se paga?', a: 'Pro es una suscripción de Apple: se paga desde el iPhone con el medio de pago de tu cuenta. Los planes con entrenador se pagan por Mercado Pago, con tarjeta o con el dinero de tu cuenta. Se renuevan solos hasta que los canceles.' },
+      { q: '¿Cómo se paga?', a: 'Pro es una suscripción de Apple: se paga desde el iPhone con el medio de pago de tu cuenta. Los planes de coaching se pagan por Mercado Pago, con tarjeta o con el dinero de tu cuenta. Se renuevan solos hasta que los canceles.' },
       { q: '¿Cómo cancelo?', a: 'Desde Ajustes → Suscripción, cuando quieras. No se te vuelve a cobrar y mantenés el acceso hasta el final del período que ya pagaste.' },
       { q: '¿Hay reembolsos?', a: 'No se devuelven períodos ya empezados, salvo en los casos que marca la ley. Los reembolsos de Pro los maneja Apple. El detalle está en los términos y condiciones.' },
       { q: '¿Qué pasa si cambio de teléfono?', a: 'No perdés nada: el plan y tus datos están en tu cuenta. Entrá en el teléfono nuevo de la misma forma en que te registraste.' },
       { q: '¿Puedo pasar de mensual a anual?', a: 'Sí, cuando quieras. El año empieza el día que lo pagás y el plan mensual deja de cobrarse.' },
-      { q: 'Tengo Pro y quiero un entrenador. ¿Pierdo lo que pagué?', a: 'Al activarse el Plan Base o la Mentoría, Pro ya viene incluido. Cancelalo desde Ajustes → Suscripción para no pagarlo dos veces: Apple solo te deja hacerlo a vos. Los días de Pro que te quedaban no se descuentan del plan nuevo.' },
+      { q: 'Tengo Pro y quiero coaching. ¿Pierdo lo que pagué?', a: 'Al activarse el Plan Base o la Mentoría, Pro ya viene incluido. Cancelalo desde Ajustes → Suscripción para no pagarlo dos veces: Apple solo te deja hacerlo a vos. Los días de Pro que te quedaban no se descuentan del plan nuevo.' },
       { q: '¿Se borran mis datos si dejo Pro?', a: 'No. Tus comidas, rutinas, medidas y fotos siguen guardadas. Los límites de la versión gratis valen para lo que cargues después.' },
+    ],
+
+    /** Las mismas que en alegerezcoach.com: si cambian allá, cambiarlas acá. */
+    coach_faq: [
+      { q: "¿Necesito experiencia previa para empezar?", a: "No. Nuestros programas están diseñados tanto para personas que recién comienzan como para quienes ya tienen experiencia entrenando. Adaptamos el entrenamiento a tu nivel actual y progresamos paso a paso." },
+      { q: "¿Cómo funciona el seguimiento?", a: "A través de nuestra aplicación registrás tus entrenamientos, progreso y hábitos. Además, realizamos seguimientos periódicos para ajustar el plan según tu evolución." },
+      { q: "¿Qué incluye el acompañamiento nutricional y psicológico?", a: "Contarás con la posibilidad de ser atendido por profesionales especializados que te ayudarán a mejorar tu alimentación, fortalecer hábitos y trabajar los aspectos emocionales que muchas veces dificultan sostener el cambio." },
+      { q: "¿Cuál es la diferencia entre el Plan Base y la Mentoría 1 a 1?", a: "El Plan Base incluye entrenamiento personalizado, aplicación, seguimiento y acompañamiento profesional. La Mentoría 1 a 1 incluye todo lo anterior, más comunicación directa con Ale Gerez, seguimiento personalizado de alimentación y hábitos, sesiones individuales y ajustes permanentes según tu evolución." },
+      { q: "¿Cuándo obtengo acceso después de inscribirme?", a: "Los alumnos del Plan Base reciben acceso a la plataforma una vez confirmado el pago. En el caso de la Mentoría 1 a 1, primero deberás completar una solicitud de evaluación. Revisará personalmente tu caso y, si considera que puede ayudarte, se pondrá en contacto dentro de las próximas 24 horas hábiles para coordinar una videollamada." },
+      { q: "¿Puedo cancelar mi suscripción en cualquier momento?", a: "Sí. Podés cancelar tu suscripción cuando lo desees y seguirás teniendo acceso hasta finalizar el período ya abonado. No existen permanencias ni penalizaciones." },
+      { q: "¿Por qué este programa es diferente?", a: "Porque fue creado desde la experiencia real. Ale Gerez llegó a pesar más de 160 kg y atravesó personalmente el proceso de transformación que hoy ayuda a recorrer a otras personas. El programa combina entrenamiento, nutrición y trabajo de hábitos para lograr cambios sostenibles en el tiempo." },
+      { q: "¿Cómo sé qué plan es el adecuado para mí?", a: "Si estás comenzando o buscás una guía estructurada, el Plan Base suele ser la mejor opción. Si necesitás un acompañamiento más cercano y personalizado, podés solicitar una evaluación para la Mentoría 1 a 1." },
     ],
 
     result: {

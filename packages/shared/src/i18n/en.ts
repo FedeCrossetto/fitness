@@ -1332,11 +1332,14 @@ export const en: Translations = {
 
   plans: {
     title: 'Plans',
-    pick: 'Choose your plan',
     headline: 'Start your',
     headline_accent: 'transformation.',
     tab_pro: 'Reset Pro',
-    tab_coach: 'With a coach',
+    coaching: "Personalized coaching",
+    coaching_title: "A plan built",
+    coaching_accent: "for you.",
+    coaching_sub: "{{name}} builds your routine, tracks your progress and supports you closely.",
+    coaching_sub_any: "Your coach builds your routine, tracks your progress and supports you closely.",
     current: 'Your current plan',
     load_error: 'We couldn’t load the plans. Try again in a while.',
 
@@ -1386,7 +1389,7 @@ export const en: Translations = {
     mentoria_applied: 'Request sent',
     trust: ['Instant access', 'Secure payment', 'WhatsApp support'],
 
-    skip_coach: 'Not now, continue without a coach',
+    skip_coach: 'Not now, continue on my own',
     pro_headline: 'Train',
     pro_headline_accent: 'without limits.',
     pro_sub: 'Every feature in the app, on your own.',
@@ -1429,8 +1432,6 @@ export const en: Translations = {
       manage: 'Manage in the App Store',
       twice: 'Apple is still charging you for Reset Pro, which your plan already includes. Cancel it so you do not pay twice.',
     },
-    want_coach: 'Want a coach to build your plan?',
-    want_coach_link: 'See Base Plan and Mentoring',
 
     reason: {
       routines: 'You reached the 3 routines of the free version.',
@@ -1443,18 +1444,29 @@ export const en: Translations = {
     },
 
     faq_link: 'FAQ',
-    faq_title: 'Plans and payments',
     faq: [
       { q: 'What does Reset Pro include?', a: 'Meals and macros, unlimited routines of your own, charts with your full history, every body measurement and progress photos. The rest of the app is the same in both versions.' },
-      { q: 'What’s the difference between Pro, the Base Plan and Mentoring?', a: 'With Pro you use the app on your own. The Base Plan adds a routine made by the coach and weekly follow-up. Mentoring is 1-on-1 coaching, with tailored training and nutrition and direct contact. Both coach plans include Pro.' },
+      { q: 'What’s the difference between Pro, the Base Plan and Mentoring?', a: 'With Pro you use the app on your own. The Base Plan adds a routine made by the coach and weekly follow-up. Mentoring is 1-on-1 coaching, with tailored training and nutrition and direct contact. Both coaching plans include Pro.' },
       { q: 'Can I use the app for free?', a: 'Yes, for as long as you want. Log all the workouts you like, with up to 3 routines of your own and charts for the last month.' },
-      { q: 'How do I pay?', a: 'Pro is an Apple subscription: you pay on your iPhone with the payment method in your account. Coach plans are paid through Mercado Pago, by card or with your balance. They renew automatically until you cancel.' },
+      { q: 'How do I pay?', a: 'Pro is an Apple subscription: you pay on your iPhone with the payment method in your account. Coaching plans are paid through Mercado Pago, by card or with your balance. They renew automatically until you cancel.' },
       { q: 'How do I cancel?', a: 'From Settings → Subscription, whenever you want. You won’t be charged again and you keep access until the end of the period you already paid for.' },
       { q: 'Are there refunds?', a: 'Periods that already started are not refunded, except where the law says otherwise. Apple handles refunds for Pro. The details are in the terms and conditions.' },
       { q: 'What if I change phones?', a: 'You lose nothing: the plan and your data are in your account. Sign in on the new phone the same way you signed up.' },
       { q: 'Can I switch from monthly to yearly?', a: 'Yes, anytime. The year starts on the day you pay for it and the monthly plan stops being charged.' },
-      { q: 'I have Pro and want a coach. Do I lose what I paid?', a: 'When the Base Plan or Mentoring starts, Pro is already included. Cancel it from Settings → Subscription so you don’t pay twice: Apple only lets you do it. The Pro days you had left are not discounted from the new plan.' },
+      { q: 'I have Pro and want coaching. Do I lose what I paid?', a: 'When the Base Plan or Mentoring starts, Pro is already included. Cancel it from Settings → Subscription so you don’t pay twice: Apple only lets you do it. The Pro days you had left are not discounted from the new plan.' },
       { q: 'Is my data deleted if I leave Pro?', a: 'No. Your meals, routines, measurements and photos stay saved. The limits of the free version apply to what you add afterwards.' },
+    ],
+
+    /** Las mismas que en alegerezcoach.com: si cambian allá, cambiarlas acá. */
+    coach_faq: [
+      { q: "Do I need previous experience to start?", a: "No. Our programs are designed for both beginners and people who already have training experience. We adapt the training to your current level and progress step by step." },
+      { q: "How does the follow-up work?", a: "Through our app, you log your workouts, progress, and habits. We also run periodic check-ins to adjust your plan based on how you're progressing." },
+      { q: "What does the nutritional and psychological support include?", a: "You'll have access to specialized professionals who'll help you improve your diet, strengthen your habits, and work through the emotional factors that often make it hard to sustain change." },
+      { q: "What's the difference between the Base Plan and the 1-on-1 Mentorship?", a: "The Base Plan includes personalized training, the app, follow-up, and professional support. The 1-on-1 Mentorship includes all of that, plus direct communication with Ale Gerez, personalized tracking of your diet and habits, individual sessions, and ongoing adjustments based on your progress." },
+      { q: "When do I get access after signing up?", a: "Base Plan members get access to the platform as soon as payment is confirmed. For the 1-on-1 Mentorship, you'll first need to complete an evaluation request. Ale will personally review your case and, if he believes he can help you, will reach out within the next 24 business hours to schedule a video call." },
+      { q: "Can I cancel my subscription at any time?", a: "Yes. You can cancel your subscription whenever you want, and you'll keep access until the end of the period you've already paid for. There are no lock-in periods or penalties." },
+      { q: "Why is this program different?", a: "Because it was built from real experience. Ale Gerez once weighed over 160 kg and personally went through the transformation process he now helps others go through. The program combines training, nutrition, and habit work to achieve changes that actually last." },
+      { q: "How do I know which plan is right for me?", a: "If you're just starting out or looking for structured guidance, the Base Plan is usually the best fit. If you need closer, more personalized support, you can request an evaluation for the 1-on-1 Mentorship." },
     ],
 
     result: {
