@@ -1,4 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { Measure } from '../lib/measures';
+import type { RoutineDraft } from '../services/routines';
 import type { MealType, PhotoPosition } from './database';
 
 export type AuthStackParamList = {
@@ -6,7 +8,7 @@ export type AuthStackParamList = {
   Login: { code?: string; prefillEmail?: string; prefillError?: string } | undefined;
   SignUp: { code?: string } | undefined;
   VerifyEmail: { email: string; password?: string };
-  ForgotPassword: undefined;
+  ForgotPassword: { email?: string } | undefined;
   PasswordResetSent: { email: string };
   Onboarding: undefined;
 };
@@ -14,18 +16,29 @@ export type AuthStackParamList = {
 export type HomeStackParamList = {
   HomeMain: undefined;
   Goals: undefined;
-  Profile: { section?: 'health' } | undefined;
-  Community: undefined;
-  Messages: { focus?: 'groups' } | undefined;
+  Messages: undefined;
   CommunityChat: { communityId: string; communityName?: string; communityAvatarUrl?: string | null };
   Subscription: undefined;
-  MentoriaUpgrade: undefined;
-  CoachChat: undefined;
+  /** Sin parámetros: la charla con mi entrenador. El entrenador pasa el alumno. */
+  CoachChat: { clientId: string; name: string | null; avatarUrl?: string | null } | undefined;
   Achievements: undefined;
   Hydration: undefined;
   TrainerPanel: undefined;
   LegalPermissions: undefined;
   ImageConsentSettings: undefined;
+} & SocialStackParamList;
+
+/** Pantallas de personas y entrenamientos: están en Inicio y en Perfil, para volver siempre a donde se estaba. */
+export type SocialStackParamList = {
+  SocialInbox: undefined;
+  FindPeople: { tab?: 'search' | 'contacts' } | undefined;
+  People: { kind: 'followers' | 'following' | 'requests' | 'blocked'; userId?: string };
+  UserProfile: { userId: string };
+  CompareAthletes: { userId: string; name: string };
+  SharedWorkout: { logId: string };
+  WorkoutCalendar: undefined;
+  SessionSummary: { logId: string; edit?: boolean };
+  RoutineEditor: RoutineEditorParams;
 };
 
 /** Cliente nuevo que eligió Mentoría 1-1 y todavía no fue activado por el
@@ -33,15 +46,29 @@ export type HomeStackParamList = {
 export type MentoriaWaitStackParamList = {
   Waiting: undefined;
   Profile: undefined;
+  AccountSettings: undefined;
+  Schedule: undefined;
+  /** Usar la app gratis o con Pro mientras espera la reunión. */
+  Plans: undefined;
 };
+
+export type PlansView = 'coach' | 'pro';
+/** Límite de la versión gratis que llevó a la pantalla de planes. */
+export type PlansReason = 'routines' | 'charts' | 'measurements' | 'photos' | 'chat';
+
+type RoutineEditorParams = { workoutId?: string; draft?: RoutineDraft } | undefined;
 
 export type TrainingStackParamList = {
   Program: undefined;
+  Explore: undefined;
+  ProgramOffer: { id: string; title: string };
   WorkoutDetail: { workoutId: string; dayTitle?: string };
-  LiveSession: { workoutId: string; workoutTitle: string };
+  LiveSession: undefined;
+  /** Sin parámetros crea una rutina; `draft` arranca con un entrenamiento ya hecho. */
+  RoutineEditor: RoutineEditorParams;
   IntervalSession: { workoutId: string; workoutTitle: string };
   CardioSession: undefined;
-  SessionSummary: { logId: string; celebrate?: boolean };
+  SessionSummary: { logId: string; edit?: boolean };
   CardioLog: {
     activity?: string;
     durationMin?: number;
@@ -53,7 +80,8 @@ export type TrainingStackParamList = {
 };
 
 export type NutritionStackParamList = {
-  MealsDay: undefined;
+  /** add = abrir el buscador de alimentos al entrar. */
+  MealsDay: { add?: boolean } | undefined;
   FoodDetail: {
     mealType: MealType;
     foodId?: string;
@@ -63,20 +91,39 @@ export type NutritionStackParamList = {
     /** create = nuevo alimento en Creados; edit = editar alimento creado */
     entryMode?: 'create' | 'edit';
     initialName?: string;
+    /** Calorías dichas por voz, para el plato entero. */
+    initialKcal?: number;
     voiceTranscript?: string;
-    scanPurpose?: 'create' | 'add';
   };
-  BarcodeScanner: { mealType: MealType; purpose?: 'create' | 'add' };
-  VoiceLog: { mealType: MealType; purpose?: 'create' | 'add' };
+  BarcodeScanner: { mealType: MealType };
+  VoiceLog: { mealType: MealType };
   LogMeal: undefined;
+};
+
+/** Pestaña Perfil: el perfil, el progreso, la parte social y los ajustes. */
+export type ProfileStackParamList = Omit<HomeStackParamList, 'HomeMain'> & ProgressStackParamList & {
+  ProfileMain: undefined;
+  EditProfile: undefined;
+  YearReview: { year: number };
+  Settings: undefined;
+  AccountSettings: undefined;
+  NotificationSettings: undefined;
+  WorkoutSettings: undefined;
+  PrivacySettings: undefined;
+  IntegrationSettings: undefined;
+  AppearanceSettings: undefined;
+  ExportData: undefined;
+  Help: undefined;
 };
 
 export type ProgressStackParamList = {
   Dashboard: undefined;
-  WeightDetail: undefined;
+  MeasureDetail: { measure?: Measure } | undefined;
   ProgressPhotos: undefined;
+  AddProgressPhotos: undefined;
   ProgressPhotoCompare: { position?: PhotoPosition };
   Measurements: undefined;
+  AddMeasurements: undefined;
   Hydration: undefined;
   Records: undefined;
 };
@@ -85,13 +132,15 @@ export type MainTabsParamList = {
   HomeTab: NavigatorScreenParams<HomeStackParamList>;
   TrainingTab: NavigatorScreenParams<TrainingStackParamList>;
   AddTab: undefined;
-  NutritionTab: NavigatorScreenParams<NutritionStackParamList>;
-  ProgressTab: NavigatorScreenParams<ProgressStackParamList>;
+  /** Solo el botón de la barra: abre la pantalla Nutrition. */
+  NutritionTab: undefined;
+  ProfileTab: NavigatorScreenParams<ProfileStackParamList>;
 };
 
 export type RootStackParamList = {
-  Auth: NavigatorScreenParams<AuthStackParamList>;
-  Main: NavigatorScreenParams<MainTabsParamList>;
+  Tabs: NavigatorScreenParams<MainTabsParamList>;
+  Nutrition: NavigatorScreenParams<NutritionStackParamList> | undefined;
+  Plans: { view?: PlansView; reason?: PlansReason } | undefined;
 };
 
 export type AddMenuAction = 'meal' | 'water' | 'weight' | 'photo' | 'workout';

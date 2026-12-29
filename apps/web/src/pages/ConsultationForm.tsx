@@ -248,7 +248,9 @@ const CODE_REF = [
 
 const cfTable = () => supabase.from('consultation_form_configs');
 
-const PLAN_TITLES: Record<PlanType, string> = {
+/** R3SET Pro no lleva formulario: no hay un entrenador que arme el plan. */
+type FormPlan = Exclude<PlanType, 'pro'>;
+const PLAN_TITLES: Record<FormPlan, string> = {
   mentoria: 'Mentoría 1 a 1',
   base: 'Plan Base',
 };
@@ -257,7 +259,7 @@ export function ConsultationFormPage(): React.JSX.Element {
   const { session } = useAuth();
   const { t } = useTranslation();
   const { planType: planTypeParam } = useParams<{ planType: string }>();
-  const planType: PlanType = planTypeParam === 'mentoria' ? 'mentoria' : 'base';
+  const planType: FormPlan = planTypeParam === 'mentoria' ? 'mentoria' : 'base';
   const trainerId = session?.user.id;
 
   const [code, setCode]     = useState(DEFAULT_FORM);

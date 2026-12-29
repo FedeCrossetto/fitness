@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, spacing, useThemedStyles, useTheme } from '../../theme';
+import { formatShortDate, isTodayDate } from '../../lib/dates';
 import { useTranslation } from '../../stores/i18nStore';
 import { AppText } from '../common/AppText';
 import { MacroSegmentBar } from './MacroSegmentBar';
@@ -10,12 +11,15 @@ import { nutritionCardStyle } from './nutritionTheme';
 import type { MacroTotals } from '../../stores/nutritionStore';
 
 interface MacroDaySummaryProps {
+  /** Día que se está viendo (YYYY-MM-DD). */
+  date: string;
   totals: MacroTotals;
   kcalGoal: number;
   macroGoals: { protein: number; carbs: number; fat: number };
 }
 
 export function MacroDaySummary({
+  date,
   totals,
   kcalGoal,
   macroGoals,
@@ -39,7 +43,7 @@ export function MacroDaySummary({
         <MacroSegmentRing totals={totals} macroGoals={macroGoals} size={168} strokeWidth={8}>
           <View style={styles.dayPill}>
             <AppText variant="caps11" color={colors.text.tertiary}>
-              {t.ui.today}
+              {isTodayDate(date) ? t.ui.today : formatShortDate(date)}
             </AppText>
           </View>
           <View style={styles.kcalRow}>

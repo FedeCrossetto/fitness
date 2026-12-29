@@ -27,7 +27,7 @@ export function MealSectionActionsSheet({
 }: MealSectionActionsSheetProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   const targetMeals = MEAL_TYPES.filter((type) => type !== sourceMealType);
 
@@ -44,7 +44,7 @@ export function MealSectionActionsSheet({
         </AppText>
         <AppText variant="body13" color={colors.text.secondary} style={styles.hint}>
           {itemCount > 0
-            ? i18n(t.nutrition.duplicate_meal_hint, { n: itemCount })
+            ? t.nutrition.duplicate_meal_hint
             : t.nutrition.duplicate_meal_empty}
         </AppText>
 

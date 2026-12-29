@@ -1,11 +1,12 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { CameraView, type BarcodeScanningResult } from 'expo-camera';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { AppText, Button, ErrorState, IconButton } from '../../components/common';
+import { useCameraAccess } from '../../hooks/useCameraAccess';
 import { hapticSuccess, hapticWarning } from '../../lib/haptics';
 import { fetchProductByBarcode } from '../../services/openFoodFacts';
 import { setScanProductCache } from '../../services/scanProductCache';
@@ -26,8 +27,8 @@ export function BarcodeScannerScreen({ navigation, route }: Props): React.JSX.El
   const { t } = useTranslation();
 
   const insets = useSafeAreaInsets();
-  const { mealType, purpose = 'add' } = route.params;
-  const [permission, requestPermission] = useCameraPermissions();
+  const { mealType } = route.params;
+  const camera = useCameraAccess();
   const scannedRef = useRef(false);
   const [lookupState, setLookupState] = useState<LookupState>('idle');
 
@@ -46,10 +47,9 @@ export function BarcodeScannerScreen({ navigation, route }: Props): React.JSX.El
   const openManualEntry = useCallback(() => {
     navigation.replace('FoodDetail', {
       mealType,
-      scanPurpose: purpose,
-      ...(purpose === 'create' ? { entryMode: 'create' as const } : {}),
+      entryMode: 'create',
     });
-  }, [mealType, navigation, purpose]);
+  }, [mealType, navigation]);
 
   const handleScan = useCallback(
     (result: BarcodeScanningResult) => {
@@ -71,8 +71,7 @@ export function BarcodeScannerScreen({ navigation, route }: Props): React.JSX.El
           navigation.replace('FoodDetail', {
             mealType,
             barcode: result.data,
-            scanPurpose: purpose,
-            ...(purpose === 'create' ? { entryMode: 'create' as const } : {}),
+            entryMode: 'create',
           });
           setLookupState('idle');
           scannedRef.current = false;
@@ -83,27 +82,30 @@ export function BarcodeScannerScreen({ navigation, route }: Props): React.JSX.El
         }
       })();
     },
-    [lookupState, mealType, navigation, purpose],
+    [lookupState, mealType, navigation],
   );
 
   const scanningEnabled = lookupState === 'idle' || lookupState === 'notfound' || lookupState === 'error';
 
   return (
     <View style={styles.flex}>
-      {permission === null ? (
+      {camera.granted === null ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary.default} />
           <AppText variant="body14" color={colors.text.secondary} style={styles.permissionText}>
             {t.nutrition.scan_permission_request}
           </AppText>
         </View>
-      ) : !permission.granted ? (
+      ) : !camera.granted ? (
         <View style={styles.center}>
           <ErrorState
+            icon="camera-outline"
+            title={t.nutrition.scan_permission_title}
             message={t.nutrition.scan_permission_denied}
-            onRetry={() => void requestPermission()}
+            actionLabel={camera.blocked ? t.ui.open_settings : t.nutrition.scan_permission_allow}
+            onRetry={camera.ask}
           />
-          <Button label={t.ui.open_settings} variant="ghost" size="md" onPress={() => void Linking.openSettings()} />
+          <Button label={t.nutrition.manual_entry} variant="ghost" size="md" onPress={openManualEntry} fullWidth />
         </View>
       ) : (
         <>

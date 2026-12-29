@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BodyMeasurementRow, ProgressPhotoRow, WorkoutLogRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
+import { whatsappLink } from '@/lib/whatsapp';
+import { workoutSeconds } from '@reset-fitness/shared';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 
@@ -119,7 +121,7 @@ function TrainingCalendar({ trainedDates }: { trainedDates: Set<string> }): Reac
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <button type="button" className="cal-nav" onClick={() => setMonth(new Date(year, m - 1, 1))}>‹</button>
-        <span style={{ fontWeight: 650, fontSize: 13, textTransform: 'capitalize' }}>{month.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}</span>
+        <span className="date-label" style={{ fontWeight: 650, fontSize: 13 }}>{month.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}</span>
         <button type="button" className="cal-nav" onClick={() => setMonth(new Date(year, m + 1, 1))}>›</button>
       </div>
       <div className="cal-grid cal-week">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}</div>
@@ -200,7 +202,7 @@ export function ClientOverview({ clientId, goal, phone, createdAt, level, planWe
       b.count += 1;
       b.volume += Number(l.total_volume_kg ?? 0);
       b.sets += l.completed_sets ?? 0;
-      b.durationSum += (l.duration_seconds ? Math.round(l.duration_seconds / 60) : l.duration_min ?? 0);
+      b.durationSum += Math.round(workoutSeconds(l) / 60);
     }
     return list;
   }, [logs]);
@@ -229,7 +231,7 @@ export function ClientOverview({ clientId, goal, phone, createdAt, level, planWe
     showToast('success', 'Nota guardada.');
   };
 
-  const waLink = phone ? `https://wa.me/${phone.replace(/\D/g, '')}` : null;
+  const waLink = whatsappLink(phone);
 
   return (
     <div className="ov-layout">

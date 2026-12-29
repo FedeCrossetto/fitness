@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { PlanRow, SubscriptionRow } from '@reset-fitness/shared/types/database';
+import type { PlanRow, ProgramPurchaseRow, SubscriptionRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,7 +21,7 @@ type PaymentRow = {
   planName: string;
   amount: number;
   date: string;
-  status: 'paid' | 'pending' | 'overdue' | 'cancelled';
+  status: 'paid' | 'pending' | 'overdue' | 'cancelled' | 'refunded';
 };
 
 type PaymentsData = {
@@ -96,16 +96,18 @@ export function PaymentsPage(): React.JSX.Element {
       if (clientIds.length > 0) {
         const { data: subs, error: subsError } = await supabase
           .from('subscriptions')
-          .select('id, user_id, plan_id, status, started_at, created_at, mp_preapproval_id')
+          .select('id, user_id, plan_id, status, started_at, created_at, mp_preapproval_id, amount_ars')
           .in('user_id', clientIds)
           .neq('status', 'pending')
+          // Lo que se paga en el App Store lo cobra y lo informa Apple.
+          .is('apple_original_id', null)
           .order('created_at', { ascending: false })
           .limit(100);
 
         if (subsError) throw subsError;
 
         const planById = new Map(mergedPlans.map((p) => [p.id, p]));
-        const allSubs = (subs as (Pick<SubscriptionRow, 'id' | 'user_id' | 'plan_id' | 'status' | 'started_at' | 'created_at'> & { mp_preapproval_id: string | null })[] | null) ?? [];
+        const allSubs = (subs as (Pick<SubscriptionRow, 'id' | 'user_id' | 'plan_id' | 'status' | 'started_at' | 'created_at' | 'mp_preapproval_id' | 'amount_ars'>)[] | null) ?? [];
 
         // Suscripciones de pago único/manual: la fila de `subscriptions` ES el pago.
         const oneTimeRows: PaymentRow[] = allSubs
@@ -117,7 +119,7 @@ export function PaymentsPage(): React.JSX.Element {
               clientId: sub.user_id,
               clientName: clientMap.get(sub.user_id) ?? '—',
               planName: plan?.name ?? sub.plan_id,
-              amount: plan?.effectivePrice ?? 0,
+              amount: sub.amount_ars ?? plan?.effectivePrice ?? 0,
               date: sub.started_at ?? sub.created_at,
               status: mapStatus(sub.status),
             };
@@ -160,7 +162,26 @@ export function PaymentsPage(): React.JSX.Element {
             .filter((row) => !!row.clientId);
         }
 
-        paymentRows = [...oneTimeRows, ...chargeRows].sort(
+        const { data: sales, error: salesError } = await supabase
+          .from('program_purchases')
+          .select('id, user_id, title, price_ars, status, approved_at, created_at')
+          .eq('trainer_id', userId!)
+          .neq('status', 'pending')
+          .gt('price_ars', 0)
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (salesError) throw salesError;
+        const programRows: PaymentRow[] = ((sales as ProgramPurchaseRow[] | null) ?? []).map((sale) => ({
+          id: sale.id,
+          clientId: sale.user_id,
+          clientName: clientMap.get(sale.user_id) ?? '—',
+          planName: i18n(t.payments.program_sale, { title: sale.title }),
+          amount: sale.price_ars,
+          date: sale.approved_at ?? sale.created_at,
+          status: sale.status === 'refunded' ? 'refunded' : 'paid',
+        }));
+
+        paymentRows = [...oneTimeRows, ...chargeRows, ...programRows].sort(
           (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
         );
       }
@@ -198,6 +219,7 @@ export function PaymentsPage(): React.JSX.Element {
     pending: t.payments.status_pending,
     overdue: t.payments.status_overdue,
     cancelled: t.payments.status_cancelled,
+    refunded: t.payments.status_refunded,
   };
 
   const statusClass: Record<PaymentRow['status'], string> = {
@@ -205,6 +227,7 @@ export function PaymentsPage(): React.JSX.Element {
     pending: 'pay-badge pay-badge--pending',
     overdue: 'pay-badge pay-badge--overdue',
     cancelled: 'pay-badge pay-badge--cancelled',
+    refunded: 'pay-badge pay-badge--cancelled',
   };
 
   return (

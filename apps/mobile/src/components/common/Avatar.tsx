@@ -54,7 +54,7 @@ export function Avatar({
     <View style={[styles.fallback, dimension]}>
       <AppText
         variant={size >= 56 ? 'metricSmall' : 'body14SemiBold'}
-        color={colors.primary.dark}
+        color={colors.primary.text}
       >
         {initialsOf(name)}
       </AppText>

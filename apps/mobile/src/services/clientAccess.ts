@@ -25,11 +25,11 @@ export function needsTrainerLink(profile: ProfileRow | null | undefined): boolea
 }
 
 /**
- * Cliente vinculado pero todavía no activado por el entrenador (estado 'pending').
- * Mientras esté pendiente, la app queda bloqueada (no puede usar funciones).
+ * Todavía no eligió cómo usar la app: ni tiene un plan con entrenador
+ * (estado 'pending') ni entró gratis o con Pro. Mientras tanto ve los planes.
  */
 export function isPendingActivation(profile: ProfileRow | null | undefined): boolean {
   if (!profile) return false;
   if (isStaffProfile(profile)) return false;
-  return profile.role === 'client' && !!profile.trainer_id && profile.client_status === 'pending';
+  return profile.role === 'client' && !!profile.trainer_id && profile.client_status === 'pending' && !profile.free_since;
 }

@@ -5,7 +5,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { spacing, radius, Colors, useThemedStyles, useTheme } from '../../theme';
 import { AppText } from '../common';
 import { useAuthStore } from '../../stores/authStore';
-import { fetchActiveSubscriptionWithPlan } from '../../services/payments';
+import { useTranslation } from '../../stores/i18nStore';
+import { fetchSubscription, isAutoRenewing, isLive } from '../../services/payments';
 import { isStaffProfile } from '../../services/clientAccess';
 import { notifyPlanExpiringSoon } from '../../services/notifications';
 
@@ -23,6 +24,7 @@ interface Props {
 export function ExpiryWarningBanner({ onPress }: Props): React.JSX.Element | null {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t, i18n } = useTranslation();
   const session = useAuthStore((s) => s.session);
   const profile = useAuthStore((s) => s.profile);
   const userId = session?.user.id;
@@ -35,8 +37,9 @@ export function ExpiryWarningBanner({ onPress }: Props): React.JSX.Element | nul
       let cancelled = false;
       void (async () => {
         try {
-          const sub = await fetchActiveSubscriptionWithPlan(userId);
-          if (!cancelled && sub?.expires_at) {
+          const sub = await fetchSubscription(userId);
+          // Lo que se renueva solo no necesita aviso.
+          if (!cancelled && sub?.expires_at && isLive(sub) && !isAutoRenewing(sub)) {
             const d = daysUntil(sub.expires_at);
             const warn = d > 0 && d <= WARN_DAYS;
             setDaysLeft(warn ? d : null);
@@ -54,23 +57,20 @@ export function ExpiryWarningBanner({ onPress }: Props): React.JSX.Element | nul
 
   if (daysLeft === null) return null;
 
-  const sub =
-    daysLeft === 1
-      ? 'Tu plan vence mañana. Renovalo para no perder tu acceso.'
-      : `Tu plan vence en ${daysLeft} días. Renovalo para no perder tu acceso.`;
+  const sub = daysLeft === 1 ? t.ui.renew_tomorrow : i18n(t.ui.renew_days, { n: daysLeft });
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Renová tu plan. ${sub}`}
+      accessibilityLabel={`${t.ui.renew_title}. ${sub}`}
       style={styles.wrap}
     >
       <View style={styles.row}>
         <Ionicons name="time-outline" size={18} color={colors.states.warning} />
         <View style={styles.copy}>
           <AppText variant="body13SemiBold" color={colors.states.warning}>
-            Renová tu plan
+            {t.ui.renew_title}
           </AppText>
           <AppText variant="body12" color={colors.states.warning} style={styles.text}>
             {sub}

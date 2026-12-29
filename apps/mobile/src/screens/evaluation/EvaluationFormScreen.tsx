@@ -2,7 +2,6 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../theme';
 import { AppText, IconButton } from '../../components/common';
+import { openTermsAndConditions } from '../../lib/legalLinks';
 import { anyClient } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/authStore';
 import { authColors } from '../auth/authScreenTheme';
@@ -26,6 +26,7 @@ import {
   OptionRow,
   PhoneField,
   SectionLabel,
+  useScrollToError,
   formStyles,
 } from '../auth/formFields';
 import { isValidOnboardingPhone } from '../auth/OnboardingScreen';
@@ -71,6 +72,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const { mark, scrollToError } = useScrollToError(scrollRef);
   const scrollFieldAboveKeyboard = useCallback((nodeHandle: number, extraRoom = 0) => {
     scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(nodeHandle, extraRoom, true);
   }, []);
@@ -97,6 +99,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
     if (!form.acceptedTerms) errors.acceptedTerms = 'Tenés que aceptar los términos y condiciones.';
 
     setFieldErrors(errors);
+    scrollToError(Object.keys(errors));
     return Object.keys(errors).length === 0;
   };
 
@@ -144,7 +147,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
 
   return (
     <View style={styles.flex}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[
@@ -172,6 +175,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             Contanos sobre vos. Esta información me ayuda a evaluar tu caso antes de la llamada.
           </AppText>
 
+          {mark('firstName', 'lastName', 'email')}
           <AuthInput
             label="NOMBRE"
             placeholder="Ej: Juana"
@@ -205,6 +209,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             containerStyle={formStyles.field}
           />
 
+          {mark('country', 'city', 'phone')}
           <CountryField
             value={form.country}
             onChange={(country) => {
@@ -249,6 +254,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             />
           </View>
 
+          {mark('gender')}
           <SectionLabel>SEXO</SectionLabel>
           <View style={formStyles.optionGroup}>
             {ONBOARDING_GENDERS.map(({ label, value }) => (
@@ -273,6 +279,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             />
           ) : null}
 
+          {mark('weightKg', 'heightCm')}
           <View style={[styles.bodyRow, styles.sectionSpacing]}>
             <AuthInput
               label="PESO (KG)"
@@ -311,6 +318,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             </AppText>
           </Pressable>
 
+          {mark('mainGoal')}
           <SectionLabel>¿CUÁL ES TU OBJETIVO PRINCIPAL?</SectionLabel>
           <View style={formStyles.chips}>
             {EVALUATION_GOALS.map((goal) => (
@@ -324,6 +332,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
           </View>
           <FieldError message={fieldErrors.mainGoal} />
 
+          {mark('situation')}
           <AuthInput
             label="CONTANOS BREVEMENTE TU SITUACIÓN ACTUAL"
             placeholder="Rutina actual, lesiones, hábitos, lo que quieras contar"
@@ -336,6 +345,7 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
             containerStyle={[formStyles.field, styles.sectionSpacing]}
           />
 
+          {mark('acceptedTerms')}
           <Pressable
             onPress={() => update('acceptedTerms', !form.acceptedTerms)}
             style={({ pressed }) => [styles.termsRow, pressed && formStyles.pressed]}
@@ -346,7 +356,11 @@ export function EvaluationFormScreen({ onBack, onSubmitted }: EvaluationFormScre
               {form.acceptedTerms ? <Ionicons name="checkmark" size={14} color={authColors.background} /> : null}
             </View>
             <AppText variant="body13" color={authColors.textSecondary} style={formStyles.optionLabel}>
-              He leído y acepto los términos y condiciones.
+              He leído y acepto los{' '}
+              <AppText variant="body13" color={authColors.textSecondary} style={styles.link} onPress={openTermsAndConditions} suppressHighlighting>
+                términos y condiciones
+              </AppText>
+              .
             </AppText>
           </Pressable>
           <FieldError message={fieldErrors.acceptedTerms} />
@@ -393,6 +407,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   laterRowActive: { borderColor: LIMA },
+  link: { textDecorationLine: 'underline' },
   termsRow: {
     flexDirection: 'row',
     alignItems: 'center',

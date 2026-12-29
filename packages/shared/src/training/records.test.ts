@@ -41,7 +41,10 @@ describe('discos y calentamiento', () => {
 
 describe('tipos de serie', () => {
   const sets: { type?: SetType }[] = [{ type: 'warmup' }, {}, { type: 'drop' }, { type: 'failure' }, {}];
-  it('numera solo las de trabajo', () => expect(setBadges(sets)).toEqual(['C', '1', 'D', 'F', '4']));
+  it('numera solo las de trabajo', () => {
+    expect(setBadges(sets)).toEqual(['C', '1', 'D', 'F', '4']);
+    expect(setBadges(sets, 'en')[0]).toBe('W');
+  });
   it('empareja trabajo con trabajo aunque haya calentamiento', () => {
     const list = [{ kg: 1 }, { kg: 2 }] as { kg: number; type?: SetType }[];
     expect(matchingSet(list, sets, 1)?.kg).toBe(1);

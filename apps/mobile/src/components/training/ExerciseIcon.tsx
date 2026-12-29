@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { canShowExerciseImage, resolveExerciseFallbackIcon, type ExerciseFallbackIcon } from '@reset-fitness/shared';
 import { radius, Colors, useThemedStyles, useTheme } from '../../theme';
+import { useTranslation } from '../../stores/i18nStore';
 
 interface ExerciseIconProps {
   icon?: keyof typeof Ionicons.glyphMap;
@@ -33,6 +34,7 @@ export function ExerciseIcon({
 }: ExerciseIconProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
   const glyph = Math.max(16, Math.round(size * 0.4));
   const borderRadius = shape === 'rounded' && size > 40 ? radius.md : radius.pill;
   const showImage = canShowExerciseImage(imageUrl, externalSource);
@@ -63,7 +65,7 @@ export function ExerciseIcon({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Ver ejercicio en grande"
+        accessibilityLabel={t.training.view_exercise}
         onPress={onPress}
         style={({ pressed }) => [...wrapStyle, pressed && styles.pressed]}
       >

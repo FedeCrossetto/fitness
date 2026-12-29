@@ -1,26 +1,29 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RECORD_LABELS, sessionRecords, setMarks, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { RECORD_LABELS, cleanSupersets, routineSignature, sessionRecords, setMarks, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
 import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { nextExerciseIndex, suggestedSetValues, supersetLabels, workingWeight } from '../../lib/trainingSession';
 import { hapticSelect, hapticSuccess } from '../../lib/haptics';
-import { AppText, BottomSheet, Button, EmptyState, IconButton } from '../../components/common';
-import { ExerciseSearchSheet } from '../../components/training/ExerciseSearchSheet';
+import { AppText, Button, EmptyState, IconButton } from '../../components/common';
+import { ExerciseMenu, type ExerciseMenuItem } from '../../components/training/ExerciseMenu';
+import { ExercisePicker } from '../../components/training/ExercisePicker';
 import { formatKg } from '../../components/training/ExerciseProgress';
-import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
+import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { LiveExerciseBlock } from '../../components/training/live/LiveExerciseBlock';
 import { LiveStatsBar } from '../../components/training/live/LiveStatsBar';
 import { PlateCalculatorSheet } from '../../components/training/live/PlateCalculatorSheet';
 import { RestPickerSheet } from '../../components/training/live/RestPickerSheet';
 import { REST_BAR_HEIGHT, RestTimerBar } from '../../components/training/live/RestTimerBar';
 import { SetOptionsSheet } from '../../components/training/live/SetOptionsSheet';
+import { saveRoutine } from '../../services/routines';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useUiStore } from '../../stores/uiStore';
+import { useWorkoutPrefs } from '../../stores/workoutPrefsStore';
 import { useTabBarFooterBottom, useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import type { TrainingStackParamList } from '../../types/navigation';
 
@@ -41,7 +44,10 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const updateSet = useTrainingStore((s) => s.updateSet);
   const setExerciseRest = useTrainingStore((s) => s.setExerciseRest);
   const startRest = useTrainingStore((s) => s.startRest);
-  const addExerciseToSession = useTrainingStore((s) => s.addExerciseToSession);
+  const addExercises = useTrainingStore((s) => s.addExercisesToSession);
+  const setExercises = useTrainingStore((s) => s.setSessionExercises);
+  const loadRoutines = useTrainingStore((s) => s.loadRoutines);
+  const keepAwake = useWorkoutPrefs((s) => s.keepAwake);
   const replaceExercise = useTrainingStore((s) => s.replaceExerciseInSession);
   const addWarmupSets = useTrainingStore((s) => s.addWarmupSets);
   const finishSession = useTrainingStore((s) => s.finishSession);
@@ -61,7 +67,13 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const exercises = activeSession?.exercises;
   const labels = useMemo(() => supersetLabels((exercises ?? []).map((e) => ({ id: e.workoutExerciseId, group: e.supersetGroup })), t.training.superset), [exercises, t]);
 
-  const onFinish = useCallback(async () => {
+  useEffect(() => {
+    if (!keepAwake || Platform.OS === 'web') return;
+    void activateKeepAwakeAsync('workout').catch(() => undefined);
+    return () => { void deactivateKeepAwake('workout').catch(() => undefined); };
+  }, [keepAwake]);
+
+  const finish = useCallback(async () => {
     if (!userId) return;
     setFinishing(true);
     const log = await finishSession(userId);
@@ -70,9 +82,35 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
       navigation.replace('SessionSummary', { logId: log.id });
     } else {
       setFinishing(false);
-      useUiStore.getState().showToast('error', t.training.save_session_error);
+      useUiStore.getState().showToast('error', t.training.save_error);
     }
   }, [userId, finishSession, navigation, t]);
+
+  const onFinish = useCallback(() => {
+    if (!activeSession) return;
+    const { workoutId, workoutTitle, isCustomWorkout, baseline } = activeSession;
+    if (!workoutId && !activeSession.exercises.some((exercise) => exercise.sets.some((set) => set.completed))) {
+      useUiStore.getState().showToast('error', t.routines.empty_finish);
+      return;
+    }
+    // Cambió los ejercicios o las series de su propia rutina: ¿queda así para la próxima?
+    if (!workoutId || !isCustomWorkout || !baseline || activeSession.exercises.length === 0 || routineSignature(activeSession.exercises) === baseline) {
+      void finish();
+      return;
+    }
+    const update = async () => {
+      // En la rutina quedan sus notas, no las de hoy.
+      const result = await saveRoutine(workoutId, workoutTitle, activeSession.exercises.map((exercise) => ({ ...exercise, notes: exercise.coachNotes ?? '' })));
+      if (result !== 'saved') useUiStore.getState().showToast('error', t.routines.save_error);
+      else if (userId) void loadRoutines(userId);
+      await finish();
+    };
+    Alert.alert(t.routines.update_q, i18n(t.routines.update_msg, { name: workoutTitle }), [
+      { text: t.ui.cancel, style: 'cancel' },
+      { text: t.routines.update_no, onPress: () => void finish() },
+      { text: t.routines.update_yes, onPress: () => void update() },
+    ]);
+  }, [activeSession, finish, userId, loadRoutines, t, i18n]);
 
   const onDiscard = useCallback(() => {
     Alert.alert(t.training.discard_session, t.training.discard_session_confirm, [
@@ -144,6 +182,18 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     ]);
   }, [t, i18n]);
 
+  const onRemove = useCallback((exercise: WorkoutSessionExercise) => {
+    const remove = () => {
+      const current = useTrainingStore.getState().activeSession?.exercises ?? [];
+      setExercises(cleanSupersets(current.filter((item) => item.workoutExerciseId !== exercise.workoutExerciseId)));
+    };
+    if (!exercise.sets.some((set) => set.completed)) { remove(); return; }
+    Alert.alert(t.routines.remove_exercise, i18n(t.routines.remove_msg, { name: exercise.exerciseName }), [
+      { text: t.ui.cancel, style: 'cancel' },
+      { text: t.training.remove, style: 'destructive', onPress: remove },
+    ]);
+  }, [setExercises, t, i18n]);
+
   const onAddWarmup = useCallback((exercise: WorkoutSessionExercise) => {
     const canAdd = (workingWeight(exercise) ?? 0) > 0;
     if (canAdd) addWarmupSets(exercise.workoutExerciseId);
@@ -189,16 +239,16 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     );
   }
 
-  const menuItems: { icon: keyof typeof Ionicons.glyphMap; label: string; run: (exercise: WorkoutSessionExercise) => void }[] = [
+  const menuItems: ExerciseMenuItem[] = [
     { icon: 'eye-outline', label: t.training.view_exercise, run: setPreviewExercise },
     { icon: 'timer-outline', label: t.training.rest_pick_title, run: setRestFor },
     { icon: 'flame-outline', label: t.training.add_warmup, run: onAddWarmup },
     { icon: 'calculator-outline', label: t.training.plate_calculator, run: setPlatesFor },
-    { icon: 'swap-horizontal-outline', label: t.training.replace_exercise, run: onReplace },
   ];
 
   return (
-    <View style={[styles.flex, { paddingTop: insets.top }]}>
+    // En Android la ventana no se achica con el teclado; en iOS ya se ajusta la lista.
+    <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top }]} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
       <View style={styles.topBar}>
         <IconButton icon="chevron-down" onPress={() => navigation.goBack()} accessibilityLabel={t.training.minimize} />
         <AppText variant="body16SemiBold" color={colors.text.primary} numberOfLines={1} style={styles.topTitle}>
@@ -207,7 +257,7 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
         <IconButton icon="alarm-outline" onPress={() => setTimerVisible(true)} accessibilityLabel={t.training.rest_timer} />
         <Button
           label={t.training.finish_short}
-          onPress={() => void onFinish()}
+          onPress={onFinish}
           variant="primary"
           size="md"
           loading={finishing}
@@ -233,22 +283,14 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
           <EmptyState
             pillar="training"
             hideIllustration
-            title={t.training.empty_workout_exercises}
-            message={t.training.live_exercises_empty}
+            title={activeSession.workoutId ? t.training.empty_workout_exercises : activeSession.workoutTitle}
+            message={activeSession.workoutId ? t.training.live_exercises_empty : t.routines.empty_live}
             compact
           />
         }
         ListFooterComponent={
           <View style={styles.footer}>
-            {activeSession.isCustomWorkout ? (
-              <Button
-                label={t.training.add_exercise}
-                icon="add"
-                variant="primary"
-                onPress={() => setExerciseSheetVisible(true)}
-                fullWidth
-              />
-            ) : null}
+            <Button label={t.training.add_exercise} icon="add" onPress={() => setExerciseSheetVisible(true)} fullWidth />
             <Pressable
               accessibilityRole="button"
               onPress={onDiscard}
@@ -279,24 +321,15 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
         onClose={() => setRestFor(null)}
       />
 
-      <BottomSheet visible={menuFor !== null} onClose={() => setMenuFor(null)} title={menuFor?.exerciseName}>
-        {menuItems.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            onPress={() => {
-              const exercise = menuFor;
-              setMenuFor(null);
-              // iOS no presenta un modal mientras otro se está cerrando.
-              if (exercise) setTimeout(() => item.run(exercise), 350);
-            }}
-            style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
-          >
-            <Ionicons name={item.icon} size={20} color={colors.text.primary} />
-            <AppText variant="body16" color={colors.text.primary}>{item.label}</AppText>
-          </Pressable>
-        ))}
-      </BottomSheet>
+      <ExerciseMenu
+        exercise={menuFor}
+        exercises={activeSession.exercises}
+        items={menuItems}
+        onChange={setExercises}
+        onReplace={onReplace}
+        onRemove={onRemove}
+        onClose={() => setMenuFor(null)}
+      />
 
       <SetOptionsSheet
         exercise={activeSession.exercises.find((item) => item.workoutExerciseId === optionsFor?.exerciseId) ?? null}
@@ -312,33 +345,23 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
         onClose={() => setPlatesFor(null)}
       />
 
-      <ExerciseSearchSheet
-        visible={replacing !== null}
-        title={t.training.replace_exercise}
-        subtitle={t.training.replace_hint}
-        onClose={() => setReplacing(null)}
-        onPick={(exercise) => {
-          if (!userId || !replacing) return;
-          setReplacing(null);
-          if (activeSession.exercises.some((item) => item.exerciseId === exercise.id)) {
-            useUiStore.getState().showToast('error', t.training.replace_repeated);
-            return;
-          }
-          void replaceExercise(userId, replacing.workoutExerciseId, exercise);
-        }}
-      />
-
-      <ExerciseSearchSheet
-        visible={exerciseSheetVisible}
-        onClose={() => setExerciseSheetVisible(false)}
-        onPick={(exercise) => {
-          if (!userId) return;
-          void addExerciseToSession(userId, exercise);
+      <ExercisePicker
+        visible={exerciseSheetVisible || replacing !== null}
+        multiple={exerciseSheetVisible}
+        title={replacing ? t.training.replace_exercise : undefined}
+        taken={activeSession.exercises.map((item) => item.exerciseId)}
+        onClose={() => { setExerciseSheetVisible(false); setReplacing(null); }}
+        onPick={(picked) => {
+          const target = replacing;
           setExerciseSheetVisible(false);
+          setReplacing(null);
+          if (!userId) return;
+          if (target) void replaceExercise(userId, target.workoutExerciseId, picked[0]!);
+          else void addExercises(userId, picked);
         }}
       />
 
-      <ExercisePreviewSheet
+      <ExerciseDetail
         visible={previewExercise !== null}
         onClose={() => setPreviewExercise(null)}
         exerciseId={previewExercise?.exerciseId ?? null}
@@ -348,7 +371,7 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
             : undefined
         }
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -367,6 +390,5 @@ const createStyles = (colors: Colors) =>
     topTitle: { flex: 1 },
     footer: { marginTop: spacing.md, gap: spacing.sm, paddingHorizontal: layout.screenPadding },
     discard: { height: layout.minHitTarget, alignItems: 'center', justifyContent: 'center' },
-    menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 },
-    pressed: { opacity: 0.7 },
+      pressed: { opacity: 0.7 },
   });

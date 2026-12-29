@@ -7,54 +7,44 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../theme';
+import { needsPro } from '../lib/freeLimits';
 import { hapticTap } from '../lib/haptics';
 import { AppText, IconButton } from '../components/common';
+import { useTranslation } from '../stores/i18nStore';
 import { useUiStore } from '../stores/uiStore';
-import type { MainTabsParamList } from '../types/navigation';
+import type { RootStackParamList } from '../types/navigation';
 
 interface AddAction {
-  key: string;
-  label: string;
-  description: string;
+  key: 'meal' | 'water' | 'measure' | 'photo' | 'workout';
   icon: keyof typeof Ionicons.glyphMap;
-  navigate: (navigation: NavigationProp<MainTabsParamList>) => void;
+  navigate: (navigation: NavigationProp<RootStackParamList>) => void;
 }
 
 const ACTIONS: AddAction[] = [
   {
     key: 'meal',
-    label: 'Registrar comida',
-    description: 'Catálogo, escáner o voz',
     icon: 'restaurant-outline',
-    navigate: (n) => n.navigate('NutritionTab', { screen: 'MealsDay' }),
+    navigate: (n) => n.navigate('Nutrition', { screen: 'MealsDay', params: { add: true } }),
   },
   {
     key: 'water',
-    label: 'Agregar agua',
-    description: 'Sumá vasos o ml a tu día',
     icon: 'water-outline',
-    navigate: (n) => n.navigate('HomeTab', { screen: 'Hydration' }),
+    navigate: (n) => n.navigate('Tabs', { screen: 'HomeTab', params: { screen: 'Hydration', initial: false } }),
   },
   {
-    key: 'weight',
-    label: 'Peso y medidas',
-    description: 'Registrá tu peso de hoy',
+    key: 'measure',
     icon: 'scale-outline',
-    navigate: (n) => n.navigate('ProgressTab', { screen: 'Measurements' }),
+    navigate: (n) => n.navigate('Tabs', { screen: 'ProfileTab', params: { screen: 'AddMeasurements', initial: false } }),
   },
   {
     key: 'photo',
-    label: 'Foto de progreso',
-    description: 'Frente, perfil o espalda',
     icon: 'camera-outline',
-    navigate: (n) => n.navigate('ProgressTab', { screen: 'ProgressPhotos' }),
+    navigate: (n) => { if (!needsPro('photos')) n.navigate('Tabs', { screen: 'ProfileTab', params: { screen: 'AddProgressPhotos', initial: false } }); },
   },
   {
     key: 'workout',
-    label: 'Entrenamiento',
-    description: 'Sesión de fuerza o cardio',
     icon: 'barbell-outline',
-    navigate: (n) => n.navigate('TrainingTab', { screen: 'Program' }),
+    navigate: (n) => n.navigate('Tabs', { screen: 'TrainingTab', params: { screen: 'Program' } }),
   },
 ];
 
@@ -63,9 +53,10 @@ export function AddMenuOverlay(): React.JSX.Element {
   const visible = useUiStore((s) => s.addMenuVisible);
   const close = useUiStore((s) => s.closeAddMenu);
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation<NavigationProp<MainTabsParamList>>();
+  const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
 
   const handleAction = (action: AddAction) => {
     hapticTap();
@@ -76,32 +67,32 @@ export function AddMenuOverlay(): React.JSX.Element {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.container}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Cerrar menú">
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t.ui.close}>
           <BlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
           <View style={styles.dim} />
         </Pressable>
 
         <View style={[styles.menu, { paddingBottom: insets.bottom + spacing.xxl }]} pointerEvents="box-none">
           <AppText variant="caps13" color={colors.text.tertiary} align="center" style={styles.menuTitle}>
-            ¿Qué querés registrar?
+            {t.nav.add_title}
           </AppText>
           {ACTIONS.map((action, index) => (
             <Animated.View key={action.key} entering={FadeInDown.delay(index * 45).duration(250)}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={action.label}
+                accessibilityLabel={t.nav[`add_${action.key}`]}
                 onPress={() => handleAction(action)}
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
               >
                 <View style={styles.itemIcon}>
-                  <Ionicons name={action.icon} size={22} color={colors.primary.dark} />
+                  <Ionicons name={action.icon} size={22} color={colors.primary.text} />
                 </View>
                 <View style={styles.itemText}>
                   <AppText variant="body16SemiBold" color={colors.text.primary}>
-                    {action.label}
+                    {t.nav[`add_${action.key}`]}
                   </AppText>
                   <AppText variant="body13" color={colors.text.tertiary}>
-                    {action.description}
+                    {t.nav[`add_${action.key}_sub`]}
                   </AppText>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.text.disabled} />
@@ -112,7 +103,7 @@ export function AddMenuOverlay(): React.JSX.Element {
             <IconButton
               icon="close"
               onPress={close}
-              accessibilityLabel="Cerrar"
+              accessibilityLabel={t.ui.close}
               backgroundColor={colors.primary.default}
               color={colors.primary.onText}
               size={24}

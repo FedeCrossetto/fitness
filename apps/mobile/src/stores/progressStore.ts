@@ -4,19 +4,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { staleWhileRevalidate, invalidateCache } from '../lib/cache';
 import { deletePrivateImage } from '../services/storage';
-import { backfillWeightFromConsultation, mergeMeasurementFields } from '../services/measurements';
+import { backfillWeightFromConsultation, isEmptyMeasurement, mergeMeasurementFields } from '../services/measurements';
 import { validateBodyMeasurements } from '@reset-fitness/shared';
 import { addDays, todayISO } from '../lib/dates';
-import { clientConfig } from '../config/clientConfig';
 import type { BodyMeasurementRow, HydrationLogRow, PhotoPosition, ProgressPhotoRow } from '../types/database';
 
 interface ProgressState {
   measurements: BodyMeasurementRow[];
   measurementsLoading: boolean;
-  measurementsError: string | null;
+  measurementsFailed: boolean;
 
   photos: ProgressPhotoRow[];
   photosLoading: boolean;
+  photosFailed: boolean;
 
   hydrationToday: HydrationLogRow | null;
   hydrationLoading: boolean;
@@ -27,19 +27,17 @@ interface ProgressState {
   setSteps: (steps: number) => void;
   healthConnected: boolean;
   setHealthConnected: (v: boolean) => void;
-  /** Oculta las fotos de progreso en el home (preferencia local). */
-  homePhotosHidden: boolean;
-  toggleHomePhotosHidden: () => void;
 
   loadMeasurements: (userId: string) => Promise<void>;
+  /** Guarda en el día (hoy si no se indica) solo lo que se pasa; null borra esa medida. */
   saveMeasurement: (userId: string, data: Partial<BodyMeasurementRow>) => Promise<boolean>;
   loadPhotos: (userId: string) => Promise<void>;
   addPhoto: (userId: string, position: PhotoPosition, photoUrl: string, weekNumber: number) => Promise<boolean>;
   deletePhoto: (photoId: string, photoUrl: string) => Promise<boolean>;
   loadHydration: (userId: string) => Promise<void>;
   loadHydrationWeek: (userId: string) => Promise<void>;
-  addWater: (userId: string, ml: number) => Promise<number | null>;
-  setHydrationGoal: (userId: string, goalMl: number) => Promise<void>;
+  /** `goalMl` es la meta del día: queda guardada con el registro, que también ve el entrenador. */
+  addWater: (userId: string, ml: number, goalMl: number) => Promise<number | null>;
   reset: () => void;
 }
 
@@ -48,22 +46,21 @@ export const useProgressStore = create<ProgressState>()(
     (set, get) => ({
   measurements: [],
   measurementsLoading: false,
-  measurementsError: null,
+  measurementsFailed: false,
   photos: [],
   photosLoading: false,
+  photosFailed: false,
   hydrationToday: null,
   hydrationLoading: false,
   hydrationWeek: [],
   steps: 0,
   healthConnected: false,
-  homePhotosHidden: false,
 
   setSteps: (steps) => set({ steps }),
   setHealthConnected: (v) => set({ healthConnected: v }),
-  toggleHomePhotosHidden: () => set({ homePhotosHidden: !get().homePhotosHidden }),
 
   loadMeasurements: async (userId) => {
-    set({ measurementsLoading: true, measurementsError: null });
+    set({ measurementsLoading: true, measurementsFailed: false });
     try {
       await staleWhileRevalidate<BodyMeasurementRow[]>(
         `progress:measurements:${userId}`,
@@ -73,7 +70,7 @@ export const useProgressStore = create<ProgressState>()(
             .select('*')
             .eq('user_id', userId)
             .order('date', { ascending: false })
-            .limit(90);
+            .limit(1000);
           if (error) throw error;
           let rows = data ?? [];
           rows = await backfillWeightFromConsultation(userId, rows, async (payload) => {
@@ -90,49 +87,30 @@ export const useProgressStore = create<ProgressState>()(
         (data) => set({ measurements: data, measurementsLoading: false })
       );
     } catch {
-      set({ measurementsLoading: false, measurementsError: 'No pudimos cargar tus medidas.' });
+      set({ measurementsLoading: false, measurementsFailed: true });
     }
   },
 
   saveMeasurement: async (userId, data) => {
     try {
       const date = data.date ?? todayISO();
-      const existing = get().measurements.find((m) => m.date === date);
-      const payload = mergeMeasurementFields(existing, data, userId, date);
+      const rows = get().measurements;
+      const existing = rows.find((row) => row.date === date);
+      const gender = data.gender ?? existing?.gender ?? rows.find((row) => row.gender)?.gender ?? null;
+      const payload = mergeMeasurementFields(existing, { ...data, gender }, userId, date);
+      if (!validateBodyMeasurements(payload).ok) return false;
 
-      const validation = validateBodyMeasurements({
-        weight_kg: payload.weight_kg,
-        body_fat_pct: payload.body_fat_pct,
-        lean_body_mass_kg: payload.lean_body_mass_kg,
-        chest_cm: payload.chest_cm,
-        waist_cm: payload.waist_cm,
-        hips_cm: payload.hips_cm,
-        abdomen_cm: payload.abdomen_cm,
-        neck_cm: payload.neck_cm,
-        shoulder_cm: payload.shoulder_cm,
-        left_bicep_cm: payload.left_bicep_cm,
-        right_bicep_cm: payload.right_bicep_cm,
-        left_forearm_cm: payload.left_forearm_cm,
-        right_forearm_cm: payload.right_forearm_cm,
-        left_thigh_cm: payload.left_thigh_cm,
-        right_thigh_cm: payload.right_thigh_cm,
-        left_calf_cm: payload.left_calf_cm,
-        right_calf_cm: payload.right_calf_cm,
-        arms_cm: payload.arms_cm,
-        legs_cm: payload.legs_cm,
-      });
-      if (!validation.ok) {
-        return false;
+      const rest = rows.filter((row) => row.date !== date);
+      if (isEmptyMeasurement(payload)) {
+        // Se borró la última medida del día: no queda nada que guardar.
+        const { error } = await supabase.from('body_measurements').delete().eq('user_id', userId).eq('date', date);
+        if (error) throw error;
+        set({ measurements: rest });
+      } else {
+        const { data: saved, error } = await supabase.from('body_measurements').upsert(payload, { onConflict: 'user_id,date' }).select().single();
+        if (error) throw error;
+        set({ measurements: [saved, ...rest].sort((a, b) => (a.date < b.date ? 1 : -1)) });
       }
-
-      const { data: saved, error } = await supabase
-        .from('body_measurements')
-        .upsert(payload, { onConflict: 'user_id,date' })
-        .select()
-        .single();
-      if (error) throw error;
-      const rest = get().measurements.filter((m) => m.id !== saved.id);
-      set({ measurements: [saved, ...rest].sort((a, b) => (a.date < b.date ? 1 : -1)) });
       await invalidateCache(`progress:measurements:${userId}`);
       return true;
     } catch (error) {
@@ -142,7 +120,7 @@ export const useProgressStore = create<ProgressState>()(
   },
 
   loadPhotos: async (userId) => {
-    set({ photosLoading: true });
+    set({ photosLoading: true, photosFailed: false });
     try {
       const { data, error } = await supabase
         .from('progress_photos')
@@ -152,7 +130,7 @@ export const useProgressStore = create<ProgressState>()(
       if (error) throw error;
       set({ photos: data, photosLoading: false });
     } catch {
-      set({ photosLoading: false });
+      set({ photosLoading: false, photosFailed: true });
     }
   },
 
@@ -232,13 +210,12 @@ export const useProgressStore = create<ProgressState>()(
     }
   },
 
-  addWater: async (userId, ml) => {
+  addWater: async (userId, ml, goalMl) => {
     const prev = get().hydrationToday;
     const totalMl = Math.max(0, (prev?.total_ml ?? 0) + ml);
-    const goalMl = prev?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
     // Optimistic: update UI immediately before the server round-trip
     const optimistic = prev
-      ? { ...prev, total_ml: totalMl }
+      ? { ...prev, total_ml: totalMl, goal_ml: goalMl }
       : ({ id: 'optimistic', user_id: userId, date: todayISO(), total_ml: totalMl, goal_ml: goalMl } as HydrationLogRow);
     const prevWeek = get().hydrationWeek;
     const patchWeek = (row: HydrationLogRow) => [
@@ -264,31 +241,13 @@ export const useProgressStore = create<ProgressState>()(
     }
   },
 
-  setHydrationGoal: async (userId, goalMl) => {
-    const current = get().hydrationToday;
-    const { data } = await supabase
-      .from('hydration_logs')
-      .upsert(
-        { user_id: userId, date: todayISO(), total_ml: current?.total_ml ?? 0, goal_ml: goalMl },
-        { onConflict: 'user_id,date' }
-      )
-      .select()
-      .single();
-    if (data) {
-      set((s) => ({
-        hydrationToday: data,
-        hydrationWeek: [...s.hydrationWeek.filter((r) => r.date !== data.date), data]
-          .sort((a, b) => (a.date < b.date ? -1 : 1)),
-      }));
-    }
-  },
-
   reset: () => set({
     measurements: [],
     measurementsLoading: false,
-    measurementsError: null,
+    measurementsFailed: false,
     photos: [],
     photosLoading: false,
+    photosFailed: false,
     hydrationToday: null,
     hydrationLoading: false,
     hydrationWeek: [],
@@ -300,7 +259,6 @@ export const useProgressStore = create<ProgressState>()(
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         healthConnected: state.healthConnected,
-        homePhotosHidden: state.homePhotosHidden,
       }),
     },
   ),

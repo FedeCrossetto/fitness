@@ -27,7 +27,7 @@ const MUTED = 'rgba(255,255,255,0.50)';
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_H = H * 0.44;
 
-interface Props { onDone: () => void }
+interface Props { onDone: (next: 'signup' | 'login') => void }
 
 // ── Slide data ─────────────────────────────────────────────────────────────────
 
@@ -36,6 +36,8 @@ interface SlideData {
   imageUri: string;
   gradientColors: readonly [string, string, string];
   content: () => React.JSX.Element;
+  /** Alto de la foto; menor cuando el texto necesita más lugar. */
+  imageHeight?: number;
 }
 
 // Slide 1 ─────────────────────────────────────────────────────────────────────
@@ -230,6 +232,7 @@ const SLIDES: SlideData[] = [
     imageUri: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800&q=60&auto=format&fit=crop',
     gradientColors: ['#2a1208', '#1a0d05', BG],
     content: ContentSlide2,
+    imageHeight: H * 0.32,
   },
   {
     key: '3',
@@ -254,7 +257,7 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
 
   const goNext = () => {
     if (isLast) {
-      onDone();
+      onDone('signup');
     } else {
       flatRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true });
     }
@@ -267,10 +270,11 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
         ref={flatRef}
         data={SLIDES}
         keyExtractor={(s) => s.key}
+        getItemLayout={(_, index) => ({ length: W, offset: W * index, index })}
         renderItem={({ item: slide }) => (
           <View style={styles.slide}>
             {/* Image area */}
-            <View style={styles.imageArea}>
+            <View style={[styles.imageArea, slide.imageHeight ? { height: slide.imageHeight } : null]}>
               <Image
                 source={{ uri: slide.imageUri }}
                 style={StyleSheet.absoluteFill}
@@ -312,7 +316,7 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
       <SafeAreaView style={styles.headerOverlay} pointerEvents="box-none">
         <View style={styles.headerRow}>
           <Text style={styles.brandLabel}>MÉTODO R3SET</Text>
-          <Pressable onPress={onDone} hitSlop={16} style={styles.closeBtn}>
+          <Pressable onPress={() => onDone('login')} hitSlop={16} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Cerrar">
             <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>
@@ -321,21 +325,27 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
       {/* Bottom overlay — dots + CTA */}
       <SafeAreaView style={styles.bottomOverlay} pointerEvents="box-none">
         <View style={styles.bottomBar} pointerEvents="box-none">
-          <View style={styles.dots}>
-            {SLIDES.map((_, i) => (
-              <View
-                key={i}
-                style={[styles.dot, i === activeIndex ? styles.dotActive : styles.dotInactive]}
-              />
-            ))}
-          </View>
+          {isLast ? (
+            <Pressable onPress={() => onDone('login')} hitSlop={12} accessibilityRole="button">
+              <Text style={styles.haveAccount}>Ya tengo cuenta</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.dots}>
+              {SLIDES.map((_, i) => (
+                <View
+                  key={i}
+                  style={[styles.dot, i === activeIndex ? styles.dotActive : styles.dotInactive]}
+                />
+              ))}
+            </View>
+          )}
 
           <Pressable
             style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.85 }]}
             onPress={goNext}
           >
             <Text style={styles.ctaText}>
-              {isLast ? 'COMENZAR  →' : 'SIGUIENTE  →'}
+              {isLast ? 'CREAR CUENTA  →' : 'SIGUIENTE  →'}
             </Text>
           </Pressable>
         </View>
@@ -546,6 +556,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 26,
     paddingBottom: 28,
     paddingTop: 16,
+  },
+  haveAccount: {
+    fontFamily: fontFamily.semiBold,
+    fontSize: 14,
+    color: WHITE,
   },
   dots: {
     flexDirection: 'row',

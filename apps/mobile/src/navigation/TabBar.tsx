@@ -17,24 +17,24 @@ import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { Colors, spacing, radius, layout, useTheme, useThemedStyles } from '../theme';
 import { hapticSelect, hapticTap } from '../lib/haptics';
 import { AppText } from '../components/common';
+import { useTranslation } from '../stores/i18nStore';
 import { useUiStore } from '../stores/uiStore';
 import { tabBarBottomOffset } from '../hooks/useTabBarScrollPadding';
 
-const TAB_META: Record<string, { label: string; icon: keyof typeof Ionicons.glyphMap; iconActive: keyof typeof Ionicons.glyphMap }> = {
-  HomeTab:      { label: 'Inicio',    icon: 'home-outline',        iconActive: 'home'        },
-  TrainingTab:  { label: 'Entreno',   icon: 'barbell-outline',     iconActive: 'barbell'     },
-  NutritionTab: { label: 'Nutrición', icon: 'nutrition-outline',   iconActive: 'nutrition'   },
-  ProgressTab:  { label: 'Progreso',  icon: 'stats-chart-outline', iconActive: 'stats-chart' },
+const TAB_META: Record<string, { label: 'home' | 'training' | 'nutrition' | 'profile'; icon: keyof typeof Ionicons.glyphMap; iconActive: keyof typeof Ionicons.glyphMap }> = {
+  HomeTab:      { label: 'home',      icon: 'home-outline',        iconActive: 'home'        },
+  TrainingTab:  { label: 'training',  icon: 'barbell-outline',     iconActive: 'barbell'     },
+  NutritionTab: { label: 'nutrition', icon: 'nutrition-outline',   iconActive: 'nutrition'   },
+  ProfileTab:   { label: 'profile',   icon: 'person-outline',      iconActive: 'person'      },
 };
 
 const TAB_ROOT_SCREEN: Partial<Record<string, string>> = {
   HomeTab:      'HomeMain',
   TrainingTab:  'Program',
-  NutritionTab: 'MealsDay',
-  ProgressTab:  'Dashboard',
+  ProfileTab:   'ProfileMain',
 };
 
-const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession', 'CardioSession'];
+const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession', 'CardioSession', 'YearReview', 'SharedWorkout', 'ProgramOffer'];
 
 /** Padding horizontal interno de la fila (debe coincidir con styles.row). */
 const ROW_PAD = spacing.sm;
@@ -84,6 +84,8 @@ const SPRING = { damping: 12, stiffness: 300, mass: 0.6 };
 
 function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, onPress }: TabItemProps): React.JSX.Element {
   const meta = TAB_META[routeName];
+  const { t } = useTranslation();
+  const label = meta ? t.nav[meta.label] : routeName;
   const styles = useThemedStyles(createStyles);
   const scale = useSharedValue(1);
 
@@ -106,7 +108,7 @@ function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, o
       key={routeKey}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
-      accessibilityLabel={meta?.label ?? routeName}
+      accessibilityLabel={label}
       onPress={onPress}
       style={styles.tab}
     >
@@ -118,7 +120,7 @@ function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, o
         />
       </Animated.View>
       <AppText variant="body12Medium" color={isFocused ? activeColor : inactiveColor}>
-        {meta?.label ?? routeName}
+        {label}
       </AppText>
     </Pressable>
   );
@@ -126,13 +128,14 @@ function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, o
 
 export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Element | null {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const openAddMenu = useUiStore((s) => s.openAddMenu);
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   const glass = React.useMemo(loadLiquidGlass, []);
   const glassScheme: 'dark' | 'light' = isDark ? 'dark' : 'light';
-  const activeColor = isDark ? colors.primary.default : colors.primary.dark;
+  const activeColor = colors.primary.text;
   const highlightColor = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(12,12,12,0.06)';
 
   const routeCount = state.routes.length;
@@ -159,12 +162,17 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     const route = state.routes[index];
     if (!route || route.name === 'AddTab') return;
     hapticSelect();
+    if (route.name === 'NutritionTab') {
+      pos.value = withSpring(state.index, HL_SPRING);
+      navigation.navigate('Nutrition');
+      return;
+    }
     const isFocused = state.index === index;
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     if (event.defaultPrevented) return;
     const rootScreen = TAB_ROOT_SCREEN[route.name];
     if (rootScreen) {
-      navigation.navigate(route.name, { screen: rootScreen });
+      navigation.navigate(route.name, { screen: rootScreen, pop: true });
       return;
     }
     if (!isFocused) navigation.navigate(route.name);
@@ -285,7 +293,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
                   <Pressable
                     onPress={onFabPress}
                     accessibilityRole="button"
-                    accessibilityLabel="Agregar registro"
+                    accessibilityLabel={t.nav.add}
                     style={[
                       styles.fab,
                       {

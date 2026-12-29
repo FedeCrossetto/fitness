@@ -107,6 +107,13 @@ export async function deletePrivateImage(bucket: PrivateBucket, path: string): P
   await supabase.storage.from(bucket).remove([path]);
 }
 
+/** Lo mismo que signedUrl, para varias rutas en un solo pedido. Las que no existen vuelven vacías. */
+export async function signedUrls(bucket: PrivateBucket, paths: string[], expiresInSeconds = 3600): Promise<Record<string, string>> {
+  const { data } = await supabase.storage.from(bucket).createSignedUrls(paths, expiresInSeconds);
+  if (!data) return {};
+  return Object.fromEntries(data.flatMap((row) => (row.path ? [[row.path, row.signedUrl ?? '']] : [])));
+}
+
 /** Genera una URL firmada temporal para un asset de bucket privado. */
 export async function signedUrl(bucket: PrivateBucket, path: string, expiresInSeconds = 3600): Promise<string | null> {
   const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, expiresInSeconds);

@@ -11,11 +11,14 @@ import { FoodIconThumb } from './FoodIconThumb';
 import { NUTRITION_MACRO_COLORS } from './nutritionTheme';
 import { hapticMedium, hapticWarning } from '../../lib/haptics';
 import type { MealLogRow } from '../../types/database';
+import { useTranslation } from '../../stores/i18nStore';
 
 const CHECK_ON_GREEN = '#111111';
 
 interface MealFoodRowProps {
   meal: MealLogRow;
+  /** Dirección temporal de la foto de la comida, si tiene. */
+  photoUrl?: string;
   brand?: string | null;
   iconKey?: string | null;
   readOnly?: boolean;
@@ -26,6 +29,7 @@ interface MealFoodRowProps {
 
 export const MealFoodRow = React.memo(function MealFoodRow({
   meal,
+  photoUrl,
   brand,
   iconKey,
   readOnly = false,
@@ -35,10 +39,11 @@ export const MealFoodRow = React.memo(function MealFoodRow({
 }: MealFoodRowProps): React.JSX.Element {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
   const swipeRef = useRef<SwipeableMethods>(null);
 
-  const title = meal.title ?? meal.product_display_name ?? 'Comida';
-  const subtitle = brand?.trim() || (meal.macro_source === 'openfoodfacts' ? 'Open Food Facts' : 'Manual');
+  const title = meal.title ?? meal.product_display_name ?? t.nutrition.meal_label;
+  const subtitle = brand?.trim() || (meal.trainer_food_id ? t.nutrition.catalog_foods : meal.macro_source === 'openfoodfacts' ? 'Open Food Facts' : null);
   const kcal = Math.round(meal.energy_kcal ?? 0);
   const portion = formatPortionLabel(meal.portion_grams, meal.portion_unit);
   const rowBackground = isDark ? colors.surface.elevated : colors.surface.base;
@@ -56,7 +61,7 @@ export const MealFoodRow = React.memo(function MealFoodRow({
   const renderRightActions = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
     <SwipeDeleteAction
       translation={translation}
-      label={`Eliminar ${title}`}
+      label={`${t.ui.delete} ${title}`}
       onPress={handleDelete}
       style={styles.deletePressable}
       iconStyle={styles.deleteAction}
@@ -66,7 +71,7 @@ export const MealFoodRow = React.memo(function MealFoodRow({
   const rowContent = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={readOnly ? `Ver ${title}` : `Editar ${title}`}
+      accessibilityLabel={readOnly ? title : `${t.ui.edit} ${title}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -75,15 +80,17 @@ export const MealFoodRow = React.memo(function MealFoodRow({
         pressed && styles.pressed,
       ]}
     >
-      <FoodIconThumb iconKey={iconKey ?? meal.icon_key} remoteUrl={meal.photo_url} size={36} />
+      <FoodIconThumb iconKey={iconKey ?? meal.icon_key} remoteUrl={photoUrl} size={36} />
 
       <View style={styles.main}>
         <AppText variant="body13SemiBold" color={colors.text.primary} numberOfLines={1}>
           {title}
         </AppText>
-        <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1} style={styles.subtitle}>
-          {subtitle}
-        </AppText>
+        {subtitle ? (
+          <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1} style={styles.subtitle}>
+            {subtitle}
+          </AppText>
+        ) : null}
       </View>
 
       <View style={styles.meta}>
@@ -98,7 +105,7 @@ export const MealFoodRow = React.memo(function MealFoodRow({
       {!readOnly ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={meal.is_included ? 'Excluir de los totales' : 'Incluir en los totales'}
+          accessibilityLabel={meal.is_included ? t.nutrition.exclude : t.nutrition.include}
           onPressIn={() => hapticMedium()}
           onPress={(e) => {
             e.stopPropagation();

@@ -8,7 +8,7 @@ import { ImageConsentScreen } from '../waiver/ImageConsentScreen';
 import { anyClient, supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
-import { formatLongDate } from '../../lib/dates';
+import { formatDayMonth, toISODate } from '../../lib/dates';
 import { authColors } from '../auth/authScreenTheme';
 import type { HomeStackParamList } from '../../types/navigation';
 
@@ -133,7 +133,7 @@ export function ImageConsentSettingsScreen({ navigation }: Props): React.JSX.Ele
           trainerId={profile?.trainer_id ?? ''}
           initialStatus={state.status}
           initialFullName={state.fullName ?? undefined}
-          respondedAtLabel={state.respondedAt ? formatLongDate(state.respondedAt.slice(0, 10)) : null}
+          respondedAtLabel={state.respondedAt ? formatDayMonth(toISODate(new Date(state.respondedAt))) : null}
           onAccepted={() => navigation.goBack()}
           onSkip={() => navigation.goBack()}
           embedded

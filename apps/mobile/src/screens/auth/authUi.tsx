@@ -17,6 +17,7 @@ import { AppText } from '../../components/common';
 import { authColors } from './authScreenTheme';
 import { isAppleSignInEnabled } from '../../config/authConfig';
 import type { OAuthProvider } from '../../stores/authStore';
+import { useUiStore } from '../../stores/uiStore';
 
 // ── Brand icons (color original solo acá) ────────────────────────────────────
 
@@ -259,9 +260,9 @@ export function AuthSocialLoginCard({
         {showApple ? (
           <AuthSocialButton
             provider="apple"
-            onPress={appleReady ? onApple : () => undefined}
+            onPress={appleReady ? onApple : () => useUiStore.getState().showToast('info', 'El ingreso con Apple todavía no está activado. Usá Google o tu email.')}
             loading={loadingProvider === 'apple'}
-            disabled={!appleReady || disabled || (anyLoading && loadingProvider !== 'apple')}
+            disabled={disabled || (anyLoading && loadingProvider !== 'apple')}
             style={styles.socialBtnHalf}
           />
         ) : null}
@@ -270,13 +271,6 @@ export function AuthSocialLoginCard({
         CONTINUÁ CON GOOGLE{showApple ? ' O APPLE' : ''}
       </AppText>
     </View>
-  );
-}
-
-/** @deprecated Usar AuthSocialLoginCard */
-export function AuthGoogleButton({ onPress, style }: { onPress: () => void; style?: StyleProp<ViewStyle> }): React.JSX.Element {
-  return (
-    <AuthSocialButton provider="google" onPress={onPress} fullWidth style={style} />
   );
 }
 
@@ -308,6 +302,7 @@ const styles = StyleSheet.create({
   fieldError: { borderColor: authColors.errorText },
   input: {
     flex: 1,
+    minWidth: 0,
     ...typography.body16,
     color: authColors.textPrimary,
     paddingVertical: spacing.sm,

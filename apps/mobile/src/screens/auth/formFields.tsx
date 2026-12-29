@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { matchesSearch, searchText } from '@reset-fitness/shared';
 import { spacing } from '../../theme';
 import { AppText } from '../../components/common';
 import { hapticSelect } from '../../lib/haptics';
@@ -113,6 +114,23 @@ export function FieldError({ message }: { message?: string }): React.JSX.Element
   );
 }
 
+/**
+ * Al validar, lleva el scroll al primer campo con error: si queda arriba de lo que se ve,
+ * el botón parece no hacer nada. `mark('campo')` va justo antes de cada campo, como hijo
+ * directo del contenido del ScrollView.
+ */
+export function useScrollToError(scrollRef: React.RefObject<ScrollView | null>) {
+  const tops = useRef<Record<string, number>>({});
+  const mark = useCallback((...fields: string[]) => (
+    <View onLayout={(e) => { const { y } = e.nativeEvent.layout; fields.forEach((field) => { tops.current[field] = y; }); }} />
+  ), []);
+  const scrollToError = useCallback((fields: string[]) => {
+    const first = Math.min(...fields.map((field) => tops.current[field] ?? Infinity));
+    if (Number.isFinite(first)) scrollRef.current?.scrollTo({ y: Math.max(0, first - spacing.md), animated: true });
+  }, [scrollRef]);
+  return { mark, scrollToError };
+}
+
 // ── Phone field with country-code dropdown ───────────────────────────────────
 
 /**
@@ -173,9 +191,7 @@ export function PhoneField({
 
   const suggestions = useMemo(() => {
     if (!focused) return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return COUNTRY_CODES;
-    return COUNTRY_CODES.filter((c) => c.name.toLowerCase().includes(q) || c.code.includes(q));
+    return COUNTRY_CODES.filter((c) => matchesSearch(query, c.name, c.code));
   }, [query, focused]);
 
   const select = (item: CountryOption) => {
@@ -324,16 +340,15 @@ export function CountryField({ value, onChange, error, onDropdownOpenChange, scr
   const { focused, onFocus, onBlur, close, setScrolling } = useDismissableFocus();
   const selected = COUNTRY_CODES.find((c) => c.name === value);
 
-  // Si el valor cambia desde afuera (ej. nunca) mantenemos el texto mostrado sincronizado.
-  useEffect(() => { setQuery(value); }, [value]);
+  // Al salir del campo se muestra el país elegido: el texto a medio escribir no cuenta.
+  useEffect(() => { if (!focused) setQuery(value); }, [value, focused]);
 
   useEffect(() => { onDropdownOpenChange?.(focused); }, [focused, onDropdownOpenChange]);
 
   const suggestions = useMemo(() => {
     if (!focused) return [];
-    const q = query.trim().toLowerCase();
     // Sin tope: son ~245 países, el ScrollView de abajo ya maneja el scroll.
-    return q ? COUNTRY_CODES.filter((c) => c.name.toLowerCase().includes(q)) : COUNTRY_CODES;
+    return COUNTRY_CODES.filter((c) => matchesSearch(query, c.name));
   }, [query, focused]);
 
   const select = (country: CountryOption) => {
@@ -354,7 +369,13 @@ export function CountryField({ value, onChange, error, onDropdownOpenChange, scr
         placeholder="Ej: Argentina"
         autoCapitalize="words"
         value={query}
-        onChangeText={(text) => { setQuery(text); if (text.trim() === '') onChange(''); }}
+        onChangeText={(text) => {
+          setQuery(text);
+          // Escribir el nombre completo (o autocompletarlo) equivale a elegirlo de la lista.
+          const typed = COUNTRY_CODES.find((c) => searchText(c.name) === searchText(text.trim()));
+          if (typed) onChange(typed.name);
+          else if (text.trim() === '') onChange('');
+        }}
         onFocus={(e) => {
           onFocus();
           scrollFieldAboveKeyboard?.(e.nativeEvent.target, 220);
@@ -423,9 +444,11 @@ export function CityField({ country, value, onChange, error, onDropdownOpenChang
 
   const suggestions = useMemo(() => {
     if (!allCities || !focused) return [];
-    const q = value.trim().toLowerCase();
-    const list = q ? allCities.filter((c) => c.toLowerCase().includes(q)) : allCities;
-    return list.slice(0, 8);
+    const q = searchText(value.trim());
+    const matches = allCities.filter((c) => matchesSearch(q, c));
+    // Primero las que empiezan con lo escrito: "Rosar" → Rosario antes que "Departamento de Rosario".
+    const first = matches.filter((c) => searchText(c).startsWith(q));
+    return [...first, ...matches.filter((c) => !first.includes(c))].slice(0, 8);
   }, [allCities, value, focused]);
 
   return (

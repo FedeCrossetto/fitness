@@ -4,16 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { PersonalRecord } from '@reset-fitness/shared';
+import { matchesSearch, type PersonalRecord } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { formatShortDate, toISODate, todayISO } from '../../lib/dates';
 import { DateTimePicker } from '../../lib/datePicker';
 import { hapticSuccess } from '../../lib/haptics';
 import { AppText, BottomSheet, Button, CardSkeleton, EmptyState, ErrorState, IconButton, Input } from '../../components/common';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
-import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
+import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { formatKg } from '../../components/training/ExerciseProgress';
-import { ExerciseSearchSheet } from '../../components/training/ExerciseSearchSheet';
+import { ExercisePicker } from '../../components/training/ExercisePicker';
 import { addManualRecord, fetchPersonalRecords } from '../../services/records';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { useAuthStore } from '../../stores/authStore';
@@ -23,7 +23,6 @@ import type { ProgressStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<ProgressStackParamList, 'Records'>;
 
-const normalize = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function RecordsScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
@@ -53,9 +52,8 @@ export function RecordsScreen({ navigation }: Props): React.JSX.Element {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const rows = useMemo(() => {
-    const words = normalize(query).split(/\s+/).filter(Boolean);
     return (records ?? [])
-      .filter((r) => { const name = normalize(nameOf(r)); return words.every((word) => name.includes(word)); })
+      .filter((r) => matchesSearch(query, nameOf(r)))
       .sort((a, b) => b.weight_on.localeCompare(a.weight_on) || nameOf(a).localeCompare(nameOf(b)));
   }, [records, query, nameOf]);
 
@@ -103,22 +101,22 @@ export function RecordsScreen({ navigation }: Props): React.JSX.Element {
         )}
       />
 
-      <ExerciseSearchSheet
+      <ExercisePicker
         visible={picking}
         title={t.progress.records_pick}
         onClose={() => setPicking(false)}
-        onPick={(exercise) => {
+        onPick={([exercise]) => {
           setPicking(false);
+          if (!exercise) return;
           // iOS no presenta un modal mientras otro se está cerrando.
           setTimeout(() => setAdding({ id: exercise.id, name: exercise.name }), 350);
         }}
       />
       <AddRecordSheet exercise={adding} userId={userId} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); void load(); }} />
-      <ExercisePreviewSheet
+      <ExerciseDetail
         visible={selected !== null}
         onClose={() => setSelected(null)}
         exerciseId={selected?.exercise_id ?? null}
-        initialTab="records"
         onRecordsChanged={() => void load()}
         fallback={selected ? { name: nameOf(selected), image_url: selected.image_url } : undefined}
       />

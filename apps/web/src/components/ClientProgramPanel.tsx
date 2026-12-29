@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { describeCardioPlan, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import type {
   ExerciseRow,
+  ProgramPurchaseRow,
   ProgramRow,
   TrainingDayRow,
   WorkoutExerciseRow,
@@ -16,6 +17,7 @@ import { localizedExercise } from '@/lib/exerciseI18n';
 import { CardMenu } from '@/components/CardMenu';
 import { ProgramPickerModal } from '@/components/ProgramPickerModal';
 import { ConfirmDialog } from '@/components/ui';
+import { formatMoney } from '@/lib/planPricing';
 import { addDaysIso as addDays, fmtEsAr as fmt, isCurrentProgram, parseIsoDateLocal, resolveActiveProgramKey, todayIso } from '@/lib/activeProgram';
 
 type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'target_muscles' | 'metadata'>;
@@ -38,6 +40,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const [templates, setTemplates] = useState<ProgramRow[]>([]);
   const [clientName, setClientName] = useState('');
   const [programs, setPrograms] = useState<ProgramRow[]>([]);
+  const [purchases, setPurchases] = useState<ProgramPurchaseRow[]>([]);
   const [days, setDays] = useState<DayWithWorkout[]>([]);
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(false);
@@ -50,14 +53,16 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const load = async () => {
     if (!trainerProfile?.id) return;
     setLoading(true);
-    const [{ data: templateRows }, { data: clientRow }, { data: programRows }] = await Promise.all([
+    const [{ data: templateRows }, { data: clientRow }, { data: programRows }, { data: purchaseRows }] = await Promise.all([
       supabase.from('programs').select('*').eq('trainer_id', trainerProfile.id).is('client_id', null).order('name'),
       supabase.from('profiles').select('full_name').eq('id', clientId).maybeSingle(),
-      supabase.from('programs').select('*').eq('client_id', clientId).order('start_date', { ascending: true }),
+      supabase.from('programs').select('*').eq('client_id', clientId).eq('purchased', false).order('start_date', { ascending: true }),
+      supabase.from('program_purchases').select('*').eq('user_id', clientId).neq('status', 'pending').order('created_at', { ascending: false }),
     ]);
     setTemplates((templateRows as ProgramRow[] | null) ?? []);
     setClientName((clientRow as { full_name: string | null } | null)?.full_name ?? '');
     setPrograms((programRows as ProgramRow[] | null) ?? []);
+    setPurchases((purchaseRows as ProgramPurchaseRow[] | null) ?? []);
     setLoading(false);
   };
 
@@ -259,6 +264,22 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
               onCopy={() => void copyToLibrary(program)}
               onRemove={() => setRemoveTarget(program)}
             />
+          ))}
+        </div>
+      )}
+
+      {/* ── Card: Programas que consiguió en Explorar ── */}
+      {purchases.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="section-title" style={{ marginBottom: 4 }}>De Explorar</div>
+          <p className="muted" style={{ margin: '0 0 8px', fontSize: 11.5 }}>Los eligió en la app y los usa cuando quiere.</p>
+          {purchases.map((p) => (
+            <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border)' }}>
+              <span style={{ fontWeight: 650, fontSize: 13.5 }}>{p.title}</span>
+              <span className="muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
+                {p.status === 'refunded' ? 'Reembolsado' : p.price_ars > 0 ? formatMoney(p.price_ars, 'es') : 'Gratis'} · {fmt(new Date(p.approved_at ?? p.created_at))}
+              </span>
+            </div>
           ))}
         </div>
       )}

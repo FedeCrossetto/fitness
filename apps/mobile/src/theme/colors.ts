@@ -44,6 +44,7 @@ export const darkColors = {
 
   primary: {
     default: palette.scale600,
+    text: palette.scale600,
     light: palette.scale500,
     dark: palette.scale700,
     deep: palette.scale800,
@@ -98,6 +99,8 @@ export type Colors = {
   surface: { base: string; elevated: string; overlay: string };
   primary: {
     default: string;
+    /** La marca en textos e íconos sobre el fondo: siempre se lee, también en claro. */
+    text: string;
     light: string;
     dark: string;
     deep: string;
@@ -136,6 +139,7 @@ export const lightColors: Colors = {
 
   primary: {
     default: paletteLight.scale600,
+    text: '#4D7C0F',
     light: paletteLight.scale500,
     dark: paletteLight.scale700,
     deep: paletteLight.scale800,

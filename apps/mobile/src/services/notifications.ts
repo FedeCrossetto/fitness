@@ -3,55 +3,53 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Linking, Platform } from 'react-native';
+import { i } from '@reset-fitness/shared';
+import { todayISO } from '../lib/dates';
 import { supabase } from '../lib/supabase';
+import { currentTexts } from '../stores/i18nStore';
 
 export const PUSH_MESSAGES_PREF_KEY = 'reset-fitness:push-messages-enabled';
+const PUSH_TOKEN_KEY = 'reset-fitness:push-token';
 
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    // Con la app abierta, el player de cardio ya avisa el cambio de paso.
-    const show = notification.request.content.data?.type !== 'cardio_step';
+    // Con la app abierta, el cambio de paso y el fin del descanso ya los avisa la pantalla.
+    const show = !['cardio_step', 'rest_end'].includes(String(notification.request.content.data?.type));
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
   },
 });
 
-type NotifType = 'message' | 'plan' | 'payment' | 'achievement' | 'progress' | string;
-
-function getNotifType(resp: Notifications.NotificationResponse | null): NotifType | null {
-  return (resp?.notification.request.content.data?.type as NotifType) ?? null;
+/** Con quién es la charla: solo en los avisos que le llegan al entrenador. */
+export interface MessageNotice {
+  clientId?: string;
+  name?: string | null;
 }
 
 /** Escucha taps de notificación y despacha al destino correcto. */
 export function listenToNotificationTaps(handlers: {
-  onMessage: () => void;
+  onMessage: (notice: MessageNotice) => void;
   onPlan?: () => void;
   onPayment?: () => void;
   onAchievement?: () => void;
   onProgress?: () => void;
+  onSocial?: () => void;
 }): () => void {
-  function dispatch(type: NotifType | null): void {
-    switch (type) {
-      case 'message': handlers.onMessage(); break;
+  function dispatch(resp: Notifications.NotificationResponse | null): void {
+    const data = resp?.notification.request.content.data;
+    switch (data?.type) {
+      case 'message': handlers.onMessage(data as MessageNotice); break;
       case 'plan': handlers.onPlan?.(); break;
       case 'payment': handlers.onPayment?.(); break;
       case 'achievement': handlers.onAchievement?.(); break;
       case 'progress': handlers.onProgress?.(); break;
+      case 'social': handlers.onSocial?.(); break;
     }
   }
 
-  void Notifications.getLastNotificationResponseAsync().then((resp) => {
-    dispatch(getNotifType(resp));
-  });
+  void Notifications.getLastNotificationResponseAsync().then(dispatch);
 
-  const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-    dispatch(getNotifType(resp));
-  });
+  const sub = Notifications.addNotificationResponseReceivedListener(dispatch);
   return () => sub.remove();
-}
-
-/** @deprecated Usar listenToNotificationTaps */
-export function listenToMessageTaps(onMessage: () => void): () => void {
-  return listenToNotificationTaps({ onMessage });
 }
 
 export async function isPushMessagesEnabled(): Promise<boolean> {
@@ -148,7 +146,15 @@ export async function registerPushToken(userId: string): Promise<EnablePushResul
     return 'error';
   }
 
+  await AsyncStorage.setItem(PUSH_TOKEN_KEY, expoToken);
   return 'enabled';
+}
+
+/** Al cerrar sesión: este teléfono deja de recibir los avisos de la cuenta. */
+export async function unregisterPushToken(userId: string): Promise<void> {
+  const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+  if (!token) return;
+  await supabase.from('push_tokens').update({ is_active: false }).eq('user_id', userId).eq('expo_token', token);
 }
 
 export async function deactivatePushTokens(userId: string): Promise<void> {
@@ -208,20 +214,17 @@ const RENEWAL_NOTIF_PREFIX = 'reset-fitness:renewal-notified:';
  * aviso en cada apertura de la app dentro de la ventana de 7 días.
  */
 export async function notifyPlanExpiringSoon(subscriptionId: string, daysLeft: number): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const key = `${RENEWAL_NOTIF_PREFIX}${subscriptionId}:${today}`;
   if (await AsyncStorage.getItem(key)) return;
 
-  const body =
-    daysLeft === 1
-      ? 'Tu plan vence mañana. Renovalo para no perder tu acceso a R3set.'
-      : `Tu plan vence en ${daysLeft} días. Renovalo para no perder tu acceso a R3set.`;
+  const t = currentTexts().ui;
 
   await ensureAndroidChannels();
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: 'Renová tu plan',
-      body,
+      title: t.renew_title,
+      body: daysLeft === 1 ? t.renew_tomorrow : i(t.renew_days, { n: daysLeft }),
       data: { type: 'plan' },
       sound: 'default',
     },

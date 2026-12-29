@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Colors, layout, radius, shadows, spacing, useTheme, useThemedStyles } from '../../../theme';
 import { hapticSelect, hapticSuccess } from '../../../lib/haptics';
 import { formatRestCountdown, getRestRemainingSeconds, type ActiveSession } from '../../../lib/trainingSession';
-import { useTranslation } from '../../../stores/i18nStore';
+import { playStepSound } from '../../../lib/sounds';
+import { currentTexts, useTranslation } from '../../../stores/i18nStore';
 import { useTrainingStore } from '../../../stores/trainingStore';
 import { useUiStore } from '../../../stores/uiStore';
+import { useWorkoutPrefs } from '../../../stores/workoutPrefsStore';
 import { AppText } from '../../common';
 import { useNow } from './useNow';
 
@@ -33,7 +35,8 @@ export function RestTimerBar({ session, bottom }: { session: ActiveSession; bott
     } else if (running.current) {
       running.current = false;
       hapticSuccess();
-      useUiStore.getState().showToast('success', '¡Listo! Siguiente serie');
+      if (useWorkoutPrefs.getState().restSound) void playStepSound('change');
+      useUiStore.getState().showToast('success', currentTexts().training.rest_over);
       skipRest();
     } else {
       skipRest();

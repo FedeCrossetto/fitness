@@ -1,37 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { AppText, CardSkeleton, ErrorState, HeaderAvatar, WeekStrip } from '../../components/common';
+import { AppText, CardSkeleton, ErrorState, IconButton, WeekStrip } from '../../components/common';
 import { FoodSearchBar } from '../../components/nutrition/FoodSearchBar';
 import { FoodSearchSheet } from '../../components/nutrition/FoodSearchSheet';
 import { MacroDaySummary } from '../../components/nutrition/MacroDaySummary';
 import { MealSectionActionsSheet } from '../../components/nutrition/MealSectionActionsSheet';
 import { MealSectionCard } from '../../components/nutrition/MealSectionCard';
 import { hapticSuccess, hapticTap } from '../../lib/haptics';
-import { isTodayDate } from '../../lib/dates';
-import { defaultMealTypeForNow, mealLabelKey } from '../../lib/meals';
+import { isTodayDate, todayISO } from '../../lib/dates';
+import { useSignedUrls } from '../../hooks/useSignedUrls';
+import { defaultMealTypeForNow, mealLabelKey, MEAL_TYPES } from '../../lib/meals';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { computeMacroTotals, useNutritionStore } from '../../stores/nutritionStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { MealLogRow, MealType } from '../../types/database';
 import type { NutritionStackParamList } from '../../types/navigation';
+import { useAppActive } from '../../hooks/useAppActive';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 
 type Props = NativeStackScreenProps<NutritionStackParamList, 'MealsDay'>;
 
-const MEAL_SECTIONS: { type: MealType; labelKey: 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' }[] = [
-  { type: 'DES', labelKey: 'breakfast' },
-  { type: 'ALM', labelKey: 'lunch' },
-  { type: 'MER', labelKey: 'snack' },
-  { type: 'CEN', labelKey: 'dinner' },
-  { type: 'COL', labelKey: 'intermediate' },
-];
-
-export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
+export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const styles = useThemedStyles(createStyles);
@@ -54,12 +48,22 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
   const duplicateMeals = useNutritionStore((s) => s.duplicateMeals);
 
   const activeDate = useUiStore((s) => s.activeDate);
+  const resetActiveDate = useUiStore((s) => s.resetActiveDate);
+  // Siempre se abre en hoy, también si la app quedó abierta desde ayer.
+  const today = useRef(todayISO());
+  useEffect(resetActiveDate, [resetActiveDate]);
+  useAppActive(() => {
+    if (today.current === todayISO()) return;
+    today.current = todayISO();
+    resetActiveDate();
+  });
   const canEditDay = isTodayDate(activeDate);
   const dayMeals = useMemo(
     () => meals.filter((m) => m.date === activeDate),
     [meals, activeDate],
   );
   const totals = useMemo(() => computeMacroTotals(dayMeals), [dayMeals]);
+  const photoUrls = useSignedUrls('meal-photos', dayMeals.flatMap((meal) => meal.photo_url ?? []));
 
   const [refreshing, setRefreshing] = useState(false);
   const [searchSheetVisible, setSearchSheetVisible] = useState(false);
@@ -106,9 +110,13 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
     setSearchSheetVisible(true);
   }, []);
 
-  const quickAddFood = useCallback(() => {
-    openSearch(defaultMealTypeForNow());
-  }, [openSearch]);
+  // Desde el botón + se viene a cargar. Espera a que termine de cerrarse ese menú: iOS no abre dos hojas a la vez.
+  const add = route.params?.add;
+  useEffect(() => {
+    if (!add) return;
+    const timer = setTimeout(() => openSearch(defaultMealTypeForNow()), 450);
+    return () => clearTimeout(timer);
+  }, [add, openSearch]);
 
   const editMeal = (meal: MealLogRow) => {
     navigation.navigate('FoodDetail', { mealType: meal.meal_type, mealLogId: meal.id });
@@ -125,7 +133,6 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
     })();
   };
 
-  const actionsSection = MEAL_SECTIONS.find((s) => s.type === actionsMealType);
   const actionsMeals = actionsMealType ? dayMeals.filter((m) => m.meal_type === actionsMealType) : [];
 
   const duplicateSectionMeals = (targetMealType: MealType) => {
@@ -159,24 +166,13 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <HeaderAvatar />
+          <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.back} />
           <AppText variant="h1" color={colors.text.primary} style={styles.headerTitle}>
             {t.nutrition.title}
           </AppText>
         </View>
 
-        <WeekStrip
-          headerAction={
-            canEditDay
-              ? {
-                  icon: 'restaurant-outline',
-                  accessibilityLabel: t.nutrition.search_foods,
-                  onPress: quickAddFood,
-                  active: searchSheetVisible,
-                }
-              : undefined
-          }
-        />
+        <WeekStrip />
 
         {!canEditDay ? (
           <AppText variant="body13" color={colors.text.tertiary} style={styles.readonlyHint}>
@@ -194,31 +190,6 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
           <ErrorState message={error ?? t.nutrition.load_meals_error} onRetry={load} />
         ) : (
           <>
-            <View style={styles.summaryBlock}>
-              <MacroDaySummary totals={totals} kcalGoal={kcalGoal} macroGoals={macroGoals} />
-            </View>
-
-            <View style={styles.mealsList}>
-              {MEAL_SECTIONS.map((section) => {
-                const sectionMeals = dayMeals.filter((m) => m.meal_type === section.type);
-                return (
-                  <MealSectionCard
-                    key={section.type}
-                    title={t.nutrition[section.labelKey]}
-                    mealType={section.type}
-                    meals={sectionMeals}
-                    myFoods={myFoods}
-                    readOnly={!canEditDay}
-                    onAdd={() => openSearch(section.type)}
-                    onMenuPress={() => setActionsMealType(section.type)}
-                    onEditMeal={editMeal}
-                    onToggleIncluded={(id) => void toggleIncluded(id)}
-                    onDeleteMeal={removeMeal}
-                  />
-                );
-              })}
-            </View>
-
             {canEditDay ? (
               <View style={styles.searchBlock}>
                 <FoodSearchBar
@@ -228,9 +199,37 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
               </View>
             ) : null}
 
+            <View style={styles.summaryBlock}>
+              <MacroDaySummary date={activeDate} totals={totals} kcalGoal={kcalGoal} macroGoals={macroGoals} />
+            </View>
+
+            <View style={styles.mealsList}>
+              {MEAL_TYPES.map((type) => {
+                const sectionMeals = dayMeals.filter((m) => m.meal_type === type);
+                // El pre entreno no es de todos los días: aparece cuando hay algo cargado.
+                if (type === 'PRE' && sectionMeals.length === 0) return null;
+                return (
+                  <MealSectionCard
+                    key={type}
+                    title={t.nutrition[mealLabelKey(type)]}
+                    mealType={type}
+                    meals={sectionMeals}
+                    myFoods={myFoods}
+                    photoUrls={photoUrls}
+                    readOnly={!canEditDay}
+                    onAdd={() => openSearch(type)}
+                    onMenuPress={() => setActionsMealType(type)}
+                    onEditMeal={editMeal}
+                    onToggleIncluded={(id) => void toggleIncluded(id)}
+                    onDeleteMeal={removeMeal}
+                  />
+                );
+              })}
+            </View>
+
             {hasOffData ? (
               <AppText variant="body12" color={colors.text.tertiary} align="center" style={styles.attribution}>
-                Datos de producto: © Open Food Facts (ODbL)
+                {t.nutrition.scan_attribution}
               </AppText>
             ) : null}
           </>
@@ -246,11 +245,11 @@ export function MealsDayScreen({ navigation }: Props): React.JSX.Element {
         />
       ) : null}
 
-      {canEditDay && actionsSection ? (
+      {canEditDay && actionsMealType ? (
         <MealSectionActionsSheet
-          visible={actionsMealType !== null}
-          sourceMealType={actionsSection.type}
-          sourceTitle={t.nutrition[actionsSection.labelKey]}
+          visible
+          sourceMealType={actionsMealType}
+          sourceTitle={t.nutrition[mealLabelKey(actionsMealType)]}
           itemCount={actionsMeals.length}
           onClose={() => setActionsMealType(null)}
           onDuplicate={duplicateSectionMeals}
@@ -281,7 +280,7 @@ const createStyles = (colors: Colors) =>
       gap: spacing.sm,
     },
     searchBlock: {
-      marginTop: spacing.md,
+      marginBottom: spacing.md,
     },
     attribution: { marginTop: spacing.xl },
   });

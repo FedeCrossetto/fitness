@@ -1,140 +1,85 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { cardioSportLabel, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
+import { cardioSportLabel, parseCardioPlan, summarizeCardioPlan, weekdayName } from '@reset-fitness/shared';
 import type { StravaActivityRow } from '@reset-fitness/shared/types/database';
 import type { TrainingStackParamList } from '../../types/navigation';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import {
-  AppText,
-  Button,
-  CardSkeleton,
-  EmptyState,
-  ErrorState,
-  HeaderAvatar,
-  ProgressBar,
-} from '../../components/common';
+import { AppText, BottomSheet, Button, CardSkeleton, ErrorState, HeaderAvatar, ListRow } from '../../components/common';
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
-import { ActiveCardioSessionBanner } from '../../components/training/ActiveCardioSessionBanner';
-import { ActiveIntervalSessionBanner } from '../../components/training/ActiveIntervalSessionBanner';
-import { RecentWorkoutFeed } from '../../components/training/RecentWorkoutFeed';
+import { MyRoutines } from '../../components/training/MyRoutines';
 import { StravaRecent, stravaSport } from '../../components/health/Strava';
 import { useStravaStore } from '../../stores/stravaStore';
 import { useClientConfig } from '../../config/useClientConfig';
 import {
-  dayLabel,
-  getCompletedThisWeek,
-  getNextWorkoutDay,
-  getPhaseProgress,
-  isCardioDay,
-  isDayCompleted,
-  isRestDay,
-  isTrainableDay,
-  todayWeekdayIndex,
-  weekdayIndex,
+  getCompletedThisWeek, getCurrentPhase, isCardioDay, isDayCompleted, isRestDay, isTrainableDay, todayWeekdayIndex, weekdayIndex,
 } from '../../lib/trainingProgram';
+import { hapticSelect } from '../../lib/haptics';
+import { fetchMyPrograms, followProgram } from '../../services/explore';
+import { useStartGuard } from '../../hooks/useStartGuard';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore, type PhaseWithDays } from '../../stores/trainingStore';
-import { DAY_TYPE_META } from './trainingMeta';
+import { useUiStore } from '../../stores/uiStore';
+import type { MyProgram } from '../../types/database';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'Program'>;
+type Day = PhaseWithDays['days'][number];
 
 export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t, i18n, language } = useTranslation();
+  const { t, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
   const { programKey } = useClientConfig();
-
   const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding();
-
-  const session = useAuthStore((s) => s.session);
-  const userId = session?.user.id;
+  const guard = useStartGuard();
+  const userId = useAuthStore((s) => s.session?.user.id);
 
   const phases = useTrainingStore((s) => s.phases);
   const phasesLoading = useTrainingStore((s) => s.phasesLoading);
   const phasesError = useTrainingStore((s) => s.phasesError);
-  const loadProgram = useTrainingStore((s) => s.loadProgram);
   const recentLogs = useTrainingStore((s) => s.recentLogs);
-  const logsLoading = useTrainingStore((s) => s.logsLoading);
+  const loadProgram = useTrainingStore((s) => s.loadProgram);
   const loadRecentLogs = useTrainingStore((s) => s.loadRecentLogs);
+  const loadRoutines = useTrainingStore((s) => s.loadRoutines);
   const restoreActiveSession = useTrainingStore((s) => s.restoreActiveSession);
-
+  const startEmptySession = useTrainingStore((s) => s.startEmptySession);
   const loadStrava = useStravaStore((s) => s.load);
 
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [programs, setPrograms] = useState<MyProgram[]>([]);
+  const [switching, setSwitching] = useState(false);
+  const program = programs.find((item) => item.active);
 
-  const scrollRef = useRef<ScrollView>(null);
-  const todayYRef = useRef<number | null>(null);
-  const autoScrolledRef = useRef(false);
+  const refresh = useCallback(() => Promise.all([
+    loadProgram(),
+    fetchMyPrograms().then(setPrograms),
+    restoreActiveSession(),
+    ...(userId ? [loadRecentLogs(userId), loadRoutines(userId)] : []),
+  ]), [loadProgram, restoreActiveSession, loadRecentLogs, loadRoutines, userId]);
 
-  const refresh = useCallback(() => {
-    void loadProgram();
-    void restoreActiveSession();
-    if (userId) void loadRecentLogs(userId);
-  }, [loadProgram, restoreActiveSession, loadRecentLogs, userId]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([
-        loadProgram(),
-        restoreActiveSession(),
-        ...(userId ? [loadRecentLogs(userId)] : []),
-      ]);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadProgram, restoreActiveSession, loadRecentLogs, userId]);
-
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
-
-  useEffect(() => {
-    void loadProgram();
-  }, [programKey, loadProgram]);
-
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  useEffect(() => { void loadProgram(); }, [programKey, loadProgram]);
   useEffect(() => { void loadStrava(); }, [loadStrava]);
 
-  const completedWorkoutNames = useMemo(() => getCompletedThisWeek(recentLogs), [recentLogs]);
-  const nextWorkoutDay = useMemo(
-    () => getNextWorkoutDay(phases, completedWorkoutNames),
-    [phases, completedWorkoutNames],
+  const completed = useMemo(() => getCompletedThisWeek(recentLogs), [recentLogs]);
+  const phase = phases.find((p) => p.id === selectedPhaseId) ?? getCurrentPhase(phases, recentLogs);
+  // De lunes a domingo; si el plan no usa días fijos, en el orden en que se cargaron.
+  const days = useMemo(
+    () => [...(phase?.days ?? [])].sort((a, b) => (a.day_of_week ?? 7) - (b.day_of_week ?? 7) || a.day_number - b.day_number),
+    [phase],
   );
+  // Lo que toca hoy; si el plan no usa días de la semana, el primero que falta hacer.
+  const today = days.find((d) => d.day_of_week === todayWeekdayIndex())
+    ?? (days.some((d) => d.day_of_week != null) ? null : days.find((d) => isTrainableDay(d) && !isDayCompleted(d, completed)) ?? null);
 
-  // Fase activa por defecto: la que contiene el próximo entrenamiento pendiente.
-  const currentPhase = useMemo(() => {
-    const byId = selectedPhaseId ? phases.find((p) => p.id === selectedPhaseId) : null;
-    return byId ?? (nextWorkoutDay ? phases.find((p) => p.id === nextWorkoutDay.phase.id) : null) ?? phases[0] ?? null;
-  }, [phases, selectedPhaseId, nextWorkoutDay]);
-
-  const todayIdx = todayWeekdayIndex();
-
-  // El "día que toca hoy": por day_of_week asignado; si la fase no usa días de
-  // semana fijos, es el primer día entrenable pendiente (ej: no hizo el día 1 → toca el 1).
-  const todayDayId = useMemo(() => {
-    if (!currentPhase) return null;
-    const byWeekday = currentPhase.days.find((d) => d.day_of_week === todayIdx);
-    if (byWeekday) return byWeekday.id;
-    const pending = currentPhase.days.find(
-      (d) => isTrainableDay(d) && !isDayCompleted(d, completedWorkoutNames),
-    );
-    return pending?.id ?? null;
-  }, [currentPhase, todayIdx, completedWorkoutNames]);
-
-  // Auto-scroll al día de hoy una sola vez, cuando el layout ya lo midió.
-  const maybeAutoScroll = useCallback(() => {
-    if (autoScrolledRef.current || todayYRef.current === null) return;
-    autoScrolledRef.current = true;
-    scrollRef.current?.scrollTo({ y: Math.max(0, todayYRef.current - 96), animated: true });
-  }, []);
-
-  const openDay = useCallback((day: PhaseWithDays['days'][number]) => {
+  const openDay = useCallback((day: Day) => {
     if (isRestDay(day) || !day.workout) return;
     // Cardio cargado sin pasos (rutinas anteriores): solo se puede registrar.
     if (isCardioDay(day) && day.workout.format !== 'cardio') {
@@ -150,8 +95,8 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   // Una actividad de Strava se registra contra la sesión de cardio de ese día.
   const registerStrava = (activity: StravaActivityRow) => {
     const weekday = weekdayIndex(activity.local_date);
-    const planned = phases.flatMap((p) => p.days).find(
-      (d) => isCardioDay(d) && d.day_of_week === weekday && !isDayCompleted(d, completedWorkoutNames),
+    const planned = days.find(
+      (d) => isCardioDay(d) && d.day_of_week === weekday && !isDayCompleted(d, completed),
     )?.workout;
     navigation.navigate('CardioLog', {
       activity: cardioSportLabel(stravaSport(activity.sport_type)),
@@ -160,386 +105,164 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
     });
   };
 
-  const renderDayCard = (day: PhaseWithDays['days'][number], index: number) => {
-    const completed = isDayCompleted(day, completedWorkoutNames);
-    const rest = isRestDay(day);
-    const isToday = day.id === todayDayId;
-    const meta = DAY_TYPE_META[day.day_type];
-    // La posición en la semana, no `day_number`: ese es el orden en que el coach las creó.
-    const num = String(index + 1).padStart(2, '0');
-    const weekday = dayLabel(day, i18n(t.training.day_label, { n: index + 1 }));
-    const cardioPlan = day.workout?.format === 'cardio' ? parseCardioPlan(day.workout.cardio_plan) : null;
-    const length = cardioPlan?.steps.length
-      ? summarizeCardioPlan(cardioPlan, language)
-      : day.workout?.duration_min != null ? `${day.workout.duration_min} min` : null;
-    const logOnly = isCardioDay(day) && day.workout?.format !== 'cardio';
-
-    const body = (
-      <View style={styles.dayCardRow}>
-        {/* Bloque izquierdo: número grande + día */}
-        <View
-          style={[
-            styles.dayNumBlock,
-            completed && !isToday && { backgroundColor: colors.primary.muted },
-            isToday && { backgroundColor: colors.primary.default },
-          ]}
-        >
-          <AppText
-            variant="metricMedium"
-            color={
-              isToday
-                ? colors.primary.onText
-                : completed
-                  ? colors.primary.default
-                  : rest
-                    ? colors.text.disabled
-                    : colors.text.tertiary
-            }
-          >
-            {num}
-          </AppText>
-          <AppText
-            variant="caps11"
-            color={
-              isToday
-                ? colors.primary.onText
-                : completed
-                  ? colors.primary.default
-                  : rest
-                    ? colors.text.disabled
-                    : colors.text.tertiary
-            }
-          >
-            {weekday}
-          </AppText>
-        </View>
-
-        {/* Contenido del día */}
-        <View style={styles.dayBody}>
-          <AppText
-            variant="body16SemiBold"
-            color={rest ? colors.text.tertiary : colors.text.primary}
-            numberOfLines={2}
-          >
-            {day.workout ? day.workout.title : day.title}
-          </AppText>
-          <View style={styles.dayMetaRow}>
-            <Ionicons
-              name={meta.icon}
-              size={13}
-              color={rest ? colors.text.disabled : colors.text.tertiary}
-            />
-            <AppText variant="caps11" color={rest ? colors.text.disabled : colors.text.tertiary}>
-              {meta.label}
-            </AppText>
-            {length ? (
-              <>
-                <Ionicons name="time-outline" size={13} color={colors.text.tertiary} />
-                <AppText variant="caps11" color={colors.text.tertiary}>
-                  {length}
-                </AppText>
-              </>
-            ) : null}
-          </View>
-
-          {/* CTA solo en el día de hoy: entrar directo sin buscar */}
-          {isToday && !rest && !completed && day.workout ? (
-            <Button
-              label={logOnly ? t.training.register_cardio : t.training.start}
-              icon={logOnly ? 'pulse-outline' : 'play'}
-              onPress={() => openDay(day)}
-              style={styles.todayCta}
-            />
-          ) : null}
-        </View>
-
-        {completed ? (
-          <Ionicons name="checkmark-circle" size={20} color={colors.primary.default} style={styles.dayChevron} accessibilityLabel={t.training.completed_tag} />
-        ) : !rest && !isToday ? (
-          <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} style={styles.dayChevron} />
-        ) : null}
-        {rest ? (
-          <Ionicons name="moon-outline" size={16} color={colors.text.disabled} style={styles.dayChevron} />
-        ) : null}
-      </View>
-    );
-
-    const cardStyle = [
-      styles.dayCard,
-      completed && styles.dayCardDone,
-      isToday && styles.dayCardToday,
-      rest && styles.dayCardRest,
-    ];
-
-    const onLayout = isToday
-      ? (e: { nativeEvent: { layout: { y: number } } }) => {
-          todayYRef.current = e.nativeEvent.layout.y;
-          maybeAutoScroll();
-        }
-      : undefined;
-
-    if (rest) {
-      return (
-        <View key={day.id} style={cardStyle} onLayout={onLayout}>
-          {body}
-        </View>
-      );
+  const follow = async (item: MyProgram) => {
+    setSwitching(false);
+    if (item.active) return;
+    if (!(await followProgram(item.id))) {
+      useUiStore.getState().showToast('error', t.explore.switch_error);
+      return;
     }
+    setSelectedPhaseId(null);
+    void refresh();
+  };
+
+  const startEmpty = () => {
+    hapticSelect();
+    guard(() => { startEmptySession(t.routines.empty_title); navigation.navigate('LiveSession'); });
+  };
+
+  const dayMeta = (day: Day): string => {
+    const plan = day.workout?.format === 'cardio' ? parseCardioPlan(day.workout.cardio_plan) : null;
+    const length = plan?.steps.length ? summarizeCardioPlan(plan, language) : day.workout?.duration_min != null ? `${day.workout.duration_min} min` : null;
+    return [t.training[`type_${day.day_type}`], length].filter(Boolean).join(' · ');
+  };
+
+  const renderDay = (day: Day, index: number) => {
+    const done = isDayCompleted(day, completed);
+    const rest = isRestDay(day);
+    const isToday = day.id === today?.id;
+    const weekday = day.day_of_week != null ? weekdayName((day.day_of_week + 1) % 7, language).slice(0, 3) : String(index + 1);
     return (
       <Pressable
         key={day.id}
         accessibilityRole="button"
-        accessibilityLabel={`${weekday} — ${day.workout?.title ?? day.title}`}
-        onPress={() => openDay(day)}
-        onLayout={onLayout}
-        style={({ pressed }) => [...cardStyle, pressed && styles.pressed]}
+        accessibilityLabel={`${weekday}: ${day.workout?.title ?? day.title}${done ? `, ${t.training.completed_tag}` : ''}`}
+        disabled={rest}
+        onPress={() => { hapticSelect(); openDay(day); }}
+        style={({ pressed }) => [styles.day, pressed && styles.pressed]}
       >
-        {body}
+        <AppText variant="body13SemiBold" color={isToday ? colors.primary.text : colors.text.tertiary} style={styles.weekday}>{weekday}</AppText>
+        <AppText variant="body16" color={rest ? colors.text.tertiary : colors.text.primary} numberOfLines={1} style={styles.grow}>
+          {rest ? t.training.rest_day : day.workout?.title ?? day.title}
+        </AppText>
+        {done ? <Ionicons name="checkmark-circle" size={20} color={colors.primary.text} />
+          : rest ? null : <Ionicons name="chevron-forward" size={18} color={colors.text.tertiary} />}
       </Pressable>
     );
   };
 
-  const renderProgram = () => {
-    if (phasesLoading && phases.length === 0) {
-      return (
-        <View style={styles.body}>
-          <CardSkeleton />
-          <CardSkeleton />
-        </View>
-      );
-    }
-
-    if (phasesError && phases.length === 0) {
-      return <ErrorState message={phasesError} onRetry={() => void loadProgram()} />;
-    }
-
-    if (phases.length === 0) {
-      return (
-        <EmptyState
-          pillar="training"
-          hideIllustration
-          title={t.training.no_program}
-          message={t.training.empty_program_message}
-          actionLabel={t.training.register_cardio}
-          onAction={() => navigation.navigate('CardioLog')}
-        />
-      );
-    }
-
-    if (!currentPhase) return null;
-    // Con días de la semana asignados, se listan de lunes a domingo.
-    const orderedDays = [...currentPhase.days].sort(
-      (a, b) => (a.day_of_week ?? 7) - (b.day_of_week ?? 7) || a.day_number - b.day_number,
-    );
-    const phaseProgress = getPhaseProgress(currentPhase, completedWorkoutNames);
-
+  const renderPlan = () => {
+    if (phasesLoading && phases.length === 0) return <CardSkeleton />;
+    if (phasesError && phases.length === 0) return <ErrorState message={phasesError} onRetry={() => void loadProgram()} />;
+    if (!phase) return null;
+    const todayWorkout = today && !isRestDay(today) && !isDayCompleted(today, completed) ? today : null;
+    const logOnly = todayWorkout && isCardioDay(todayWorkout) && todayWorkout.workout?.format !== 'cardio';
     return (
-      <View style={styles.body}>
-        {/* Hero de la fase actual */}
-        <View style={styles.phaseHero}>
-          <View style={styles.phaseBadgeRow}>
-            <View style={styles.phaseBadge}>
-              <AppText variant="caps11" color={colors.primary.onText}>
-                {t.training.program} {String(currentPhase.phase_number).padStart(2, '0')}
-              </AppText>
-            </View>
-            <AppText variant="caps11" color={colors.text.tertiary}>
-              {Math.round(phaseProgress * 100)}%
-            </AppText>
+      <View style={styles.section}>
+        <Pressable
+          accessibilityRole={programs.length > 1 ? 'button' : 'text'}
+          accessibilityHint={programs.length > 1 ? t.explore.switch : undefined}
+          disabled={programs.length < 2}
+          onPress={() => { hapticSelect(); setSwitching(true); }}
+          style={({ pressed }) => [styles.program, pressed && styles.pressed]}
+        >
+          <View style={styles.grow}>
+            <AppText variant="body17SemiBold" color={colors.text.primary}>{program?.purchased ? program.title : t.routines.plan}</AppText>
+            {phases.length === 1 ? <AppText variant="body13" color={colors.text.tertiary}>{phase.name}</AppText> : null}
           </View>
-          <AppText variant="h1" color={colors.text.primary} style={styles.phaseName}>
-            {currentPhase.name.toUpperCase()}
-          </AppText>
-          {currentPhase.description ? (
-            <AppText variant="body14" color={colors.text.secondary} style={styles.phaseDesc}>
-              {currentPhase.description}
-            </AppText>
-          ) : null}
-          <ProgressBar progress={phaseProgress} height={4} style={styles.phaseProgress} />
-        </View>
-
-        {/* Selector de fase (solo si hay más de una) */}
+          {programs.length > 1 ? <AppText variant="body14SemiBold" color={colors.primary.text}>{t.explore.change}</AppText> : null}
+        </Pressable>
         {phases.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.phaseTabs}>
-            {phases.map((phase) => {
-              const active = phase.id === currentPhase.id;
-              return (
-                <Pressable
-                  key={phase.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setSelectedPhaseId(phase.id)}
-                  style={[styles.phaseTab, active && { backgroundColor: colors.surface.elevated, borderColor: colors.border.strong }]}
-                >
-                  <AppText variant="caps11" color={active ? colors.text.primary : colors.text.tertiary}>
-                    {t.training.program} {phase.phase_number}
-                  </AppText>
-                </Pressable>
-              );
-            })}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.phases}>
+            {phases.map((item) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: item.id === phase.id }}
+                onPress={() => { hapticSelect(); setSelectedPhaseId(item.id); }}
+                style={[styles.phase, item.id === phase.id && styles.phaseOn]}
+              >
+                <AppText variant="body13SemiBold" color={item.id === phase.id ? colors.primary.onText : colors.text.primary}>{item.name}</AppText>
+              </Pressable>
+            ))}
           </ScrollView>
         ) : null}
 
-        {/* Cronograma semanal */}
-        <AppText variant="caps12" color={colors.text.tertiary} style={styles.scheduleTitle}>
-          {t.training.weekly_schedule}
-        </AppText>
-        {currentPhase.days.length === 0 ? (
-          <AppText variant="body13" color={colors.text.tertiary}>
-            {t.training.empty_phase_days}
-          </AppText>
-        ) : (
-          orderedDays.map(renderDayCard)
-        )}
+        {todayWorkout ? (
+          <View style={styles.today}>
+            <AppText variant="body13" color={colors.text.tertiary}>{t.routines.today} · {dayMeta(todayWorkout)}</AppText>
+            <AppText variant="h3" color={colors.text.primary} numberOfLines={2}>{todayWorkout.workout?.title ?? todayWorkout.title}</AppText>
+            <Button label={logOnly ? t.training.register_cardio : t.training.start} size="md" fullWidth onPress={() => openDay(todayWorkout)} style={styles.todayCta} />
+          </View>
+        ) : null}
 
-        {/* Cardio libre fuera del plan */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.training.register_cardio}
-          onPress={() => navigation.navigate('CardioLog')}
-          style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
-        >
-          <Ionicons name="pulse-outline" size={18} color={colors.text.secondary} />
-          <AppText variant="body14SemiBold" color={colors.text.primary} style={styles.secondaryActionLabel}>
-            {t.training.register_cardio}
-          </AppText>
-          <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} />
-        </Pressable>
-
-        <StravaRecent onRegister={registerStrava} />
-
-        <RecentWorkoutFeed logs={recentLogs} loading={logsLoading} limit={5} compact />
+        {days.length === 0
+          ? <AppText variant="body14" color={colors.text.tertiary}>{t.training.empty_phase_days}</AppText>
+          : <View>{days.map(renderDay)}</View>}
       </View>
     );
   };
 
   return (
     <ScrollView
-      ref={scrollRef}
       style={styles.flex}
-      contentContainerStyle={{
-        paddingTop: insets.top + spacing.md,
-        paddingBottom: scrollBottom,
-        paddingHorizontal: layout.screenPadding,
-      }}
+      contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: scrollBottom, paddingHorizontal: layout.screenPadding, gap: spacing.lg }}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary.default} />
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.primary.text}
+          onRefresh={() => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); }}
+        />
       }
     >
       <View style={styles.header}>
         <HeaderAvatar />
-        <AppText variant="h1" color={colors.text.primary} style={styles.headerTitle}>
-          {t.training.title}
-        </AppText>
+        <AppText variant="h1" color={colors.text.primary} style={styles.grow}>{t.training.title}</AppText>
+      </View>
+      <View>
+        <ActiveSessionBanner />
+        <Pressable accessibilityRole="button" onPress={startEmpty} style={({ pressed }) => [styles.empty, pressed && styles.pressed]}>
+          <Ionicons name="add" size={22} color={colors.text.primary} />
+          <AppText variant="body16SemiBold" color={colors.text.primary}>{t.routines.start_empty}</AppText>
+        </Pressable>
       </View>
 
-      <ActiveSessionBanner />
-      <ActiveIntervalSessionBanner />
-      <ActiveCardioSessionBanner />
+      {renderPlan()}
+      <MyRoutines />
+      <View>
+        <ListRow icon="pulse-outline" label={t.training.register_cardio} onPress={() => navigation.navigate('CardioLog')} />
+        <StravaRecent onRegister={registerStrava} />
+      </View>
 
-      {renderProgram()}
+      <BottomSheet visible={switching} onClose={() => setSwitching(false)} title={t.explore.switch}>
+        {programs.map((item) => (
+          <ListRow key={item.id} label={item.purchased ? item.title : t.explore.coach_plan} checked={item.active} onPress={() => void follow(item)} />
+        ))}
+      </BottomSheet>
     </ScrollView>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
+  grow: { flex: 1, minWidth: 0 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  empty: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.md,
+    borderRadius: radius.md, backgroundColor: colors.surface.elevated,
   },
-  headerTitle: { flex: 1 },
-  body: { gap: spacing.sm },
-
-  phaseHero: { marginBottom: spacing.xs },
-  phaseBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
+  section: { gap: spacing.sm },
+  program: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  phases: { gap: spacing.xs },
+  phase: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface.elevated },
+  phaseOn: { backgroundColor: colors.primary.default },
+  today: { gap: spacing.xxs, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface.base, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border.default },
+  todayCta: { marginTop: spacing.sm },
+  day: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border.default,
   },
-  phaseBadge: {
-    backgroundColor: colors.primary.default,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.sm,
-  },
-  phaseName: { letterSpacing: -0.5 },
-  phaseDesc: { marginTop: spacing.xs },
-  phaseProgress: { marginTop: spacing.md },
-
-  phaseTabs: { gap: spacing.xs, paddingVertical: spacing.xxs },
-  phaseTab: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
-
-  scheduleTitle: { marginTop: spacing.sm },
-
-  dayCard: {
-    backgroundColor: colors.surface.base,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    overflow: 'hidden',
-  },
-  dayCardToday: {
-    borderColor: colors.primary.default,
-  },
-  // Completado: la card se "ilumina" con un glow lima en vez de un tilde (sin borde).
-  dayCardDone: {
-    borderColor: 'transparent',
-    backgroundColor: colors.primary.muted,
-    shadowColor: colors.primary.default,
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 4,
-  },
-  dayCardRest: { opacity: 0.65 },
-  dayCardRow: { flexDirection: 'row', alignItems: 'stretch' },
-  dayNumBlock: {
-    width: 92,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    backgroundColor: colors.surface.elevated,
-    gap: spacing.xs,
-  },
-  dayBody: {
-    flex: 1,
-    padding: spacing.md,
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  dayMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  todayCta: { marginTop: spacing.sm, alignSelf: 'flex-start' },
-  dayChevron: { alignSelf: 'center', marginRight: spacing.sm },
-
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface.base,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    marginTop: spacing.xs,
-  },
-  secondaryActionLabel: { flex: 1 },
-  pressed: { opacity: 0.8 },
+  weekday: { width: 40 },
+  pressed: { opacity: 0.6 },
 });

@@ -4,6 +4,7 @@ import { staleWhileRevalidate } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import { clientConfig } from '../config/clientConfig';
 import type { FoodRow, FoodSubmissionRow, MealLogRow, MealType, MacroSource, ServingUnit, TrainerFoodRow } from '../types/database';
+import { currentTexts } from './i18nStore';
 import { useGoalsStore } from './goalsStore';
 import { useUiStore } from './uiStore';
 
@@ -40,6 +41,8 @@ export function computeMacroTotals(meals: MealLogRow[]): MacroTotals {
 }
 
 export interface NewMealEntry {
+  /** Sin fecha, el día que se está mirando en Nutrición. */
+  date?: string;
   mealType: MealType;
   title: string;
   foodId?: string | null;
@@ -125,18 +128,19 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
       );
     } catch {
       if (get().date !== date) return;
-      set({ loading: false, error: 'No pudimos cargar tus comidas.' });
-      toastError('No pudimos cargar tus comidas.');
+      set({ loading: false, error: currentTexts().nutrition.load_error });
+      toastError(currentTexts().nutrition.load_error);
     }
   },
 
   addMeal: async (userId, entry) => {
+    const date = entry.date ?? get().date;
     try {
       const { data, error } = await supabase
         .from('meal_logs')
         .insert({
           user_id: userId,
-          date: get().date,
+          date,
           meal_type: entry.mealType,
           title: entry.title,
           product_display_name: entry.title,
@@ -157,12 +161,12 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
         .select()
         .single();
       if (error) throw error;
-      set({ meals: [...get().meals, data] });
-      syncMealsGoalIfToday(userId, get().date);
+      if (date === get().date) set({ meals: [...get().meals, data] });
+      syncMealsGoalIfToday(userId, date);
       return true;
     } catch {
-      set({ error: 'No pudimos registrar la comida.' });
-      toastError('No pudimos registrar la comida.');
+      set({ error: currentTexts().nutrition.add_error });
+      toastError(currentTexts().nutrition.add_error);
       return false;
     }
   },
@@ -176,7 +180,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
 
     let copied = 0;
     for (const meal of sourceMeals) {
-      const title = meal.title ?? meal.product_display_name ?? 'Comida';
+      const title = meal.title ?? meal.product_display_name ?? currentTexts().nutrition.meal_label;
       const ok = await get().addMeal(userId, {
         mealType: toMealType,
         title,
@@ -211,7 +215,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
       set({ meals: get().meals.map((m) => (m.id === mealLogId ? updated : m)) });
       return true;
     } catch {
-      toastError('No pudimos actualizar la comida.');
+      toastError(currentTexts().nutrition.update_error);
       return false;
     }
   },
@@ -223,7 +227,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
     const { error } = await supabase.from('meal_logs').delete().eq('id', mealLogId);
     if (error) {
       set({ meals: previous });
-      toastError('No pudimos eliminar la comida.');
+      toastError(currentTexts().nutrition.delete_error);
       return false;
     }
     if (meal) syncMealsGoalIfToday(meal.user_id, meal.date);
@@ -286,7 +290,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
       set({ myFoods: [data, ...existing] });
       return data;
     } catch {
-      toastError('No pudimos guardar el alimento.');
+      toastError(currentTexts().nutrition.food_save_error);
       return null;
     }
   },
@@ -303,7 +307,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
       set({ myFoods: get().myFoods.map((f) => (f.id === foodId ? updated : f)) });
       return updated;
     } catch {
-      toastError('No pudimos actualizar el alimento.');
+      toastError(currentTexts().nutrition.food_update_error);
       return null;
     }
   },
@@ -314,7 +318,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
     const { error } = await supabase.from('foods').delete().eq('id', foodId);
     if (error) {
       set({ myFoods: previous });
-      toastError('No pudimos eliminar el alimento.');
+      toastError(currentTexts().nutrition.food_delete_error);
       return false;
     }
     return true;

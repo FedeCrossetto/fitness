@@ -110,7 +110,7 @@ export function CardioResultCard({ result }: { result: CardioSessionResult }): R
       ))}
       {result.steps.length > COLLAPSED ? (
         <Pressable accessibilityRole="button" onPress={() => setExpanded((v) => !v)} style={styles.more} hitSlop={8}>
-          <AppText variant="body13SemiBold" color={colors.primary.default}>
+          <AppText variant="body13SemiBold" color={colors.primary.text}>
             {expanded ? t.cardio.see_less : i18n(t.cardio.see_all, { n: result.steps.length })}
           </AppText>
         </Pressable>

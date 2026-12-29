@@ -1,4 +1,4 @@
-import { isServingUnit, type ServingUnit } from './servingUnits';
+import type { ServingUnit } from './servingUnits';
 
 export type StoredMacros = {
   kcal: number | null;
@@ -139,18 +139,7 @@ export function formatMacroAmount(value: number | null | undefined): string {
 
 export function formatMacroDisplay(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  return formatMacroAmount(value) || '0';
-}
-
-/** Unidad con la que interpretar kcal_100g / protein_g_100g / etc. en DB. */
-export function resolveMacroBasisUnit(options: {
-  offProduct?: boolean;
-  foodServingUnit?: ServingUnit | string | null;
-  portionUnit: ServingUnit;
-}): ServingUnit {
-  if (options.offProduct) return 'g';
-  if (isServingUnit(options.foodServingUnit)) return options.foodServingUnit;
-  return options.portionUnit;
+  return (formatMacroAmount(value) || '0').replace('.', ',');
 }
 
 /** Normaliza texto mientras el usuario escribe la porción. */

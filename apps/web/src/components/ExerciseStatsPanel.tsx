@@ -180,7 +180,7 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
             ) : history.map((h, i) => (
               <div key={i} className="exs-history-block">
                 <div style={{ fontWeight: 650, fontSize: 13.5 }}>{h.workoutName}</div>
-                <div className="muted" style={{ fontSize: 11.5, marginBottom: 6, textTransform: 'capitalize' }}>{fmtLong(h.date)}</div>
+                <div className="muted date-label" style={{ fontSize: 11.5, marginBottom: 6 }}>{fmtLong(h.date)}</div>
                 {h.sets.map((s, n) => (
                   <div key={s.id} className="exs-set-row">
                     <span className="exs-set-num" style={s.type && s.type !== 'normal' ? { color: SET_TYPE_COLORS[s.type] } : undefined}>{setBadges(h.sets)[n]}</span>

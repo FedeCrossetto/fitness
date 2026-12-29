@@ -30,6 +30,7 @@ export function parseInviteCodeFromUrl(url: string): string | null {
 }
 
 /** Preview del entrenador para validar código antes del registro (sin auth). */
+/** `null` = el código no existe. Si no se pudo consultar, falla. */
 export async function fetchInvitePreview(code: string): Promise<InvitePreview | null> {
   const clean = normalizeInviteCode(code);
   if (!clean) return null;
@@ -38,8 +39,8 @@ export async function fetchInvitePreview(code: string): Promise<InvitePreview | 
     p_invite_code: clean,
   });
 
-  if (error || !data) return null;
-  return data as unknown as InvitePreview;
+  if (error) throw error;
+  return (data as unknown as InvitePreview | null) ?? null;
 }
 
 export async function linkClientByInviteCode(

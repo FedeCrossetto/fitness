@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { addDays, todayISO } from '../lib/dates';
+import { currentTexts } from '../stores/i18nStore';
 import { getTrophyStats } from './trophies';
 
 export interface StreakInfo {
@@ -60,25 +61,26 @@ export async function computeAchievements(userId: string): Promise<Achievement[]
   const hydrationDays = hydrationRes.count ?? 0;
   const wonToday = trophyStats.dates.includes(todayISO());
 
-  return [
-    {
-      key: 'trophy-today',
-      title: 'Trofeo del día',
-      description: wonToday ? '¡Ya lo ganaste hoy!' : 'Cumplí tus 4 metas de hoy para ganarlo',
-      achieved: wonToday,
-      icon: 'trophy',
-    },
-    { key: 'first-trophy', title: 'Primer trofeo', description: 'Completaste todas tus metas en un día', achieved: trophyStats.total >= 1, icon: 'trophy' },
-    { key: 'trophy-7', title: 'Coleccionista', description: '7 días con todas las metas cumplidas', achieved: trophyStats.total >= 7, icon: 'trophy' },
-    { key: 'trophy-30', title: 'Campeón', description: '30 trofeos acumulados', achieved: trophyStats.total >= 30, icon: 'medal' },
-    { key: 'trophy-streak-3', title: 'Racha perfecta x3', description: '3 días seguidos con trofeo', achieved: trophyStats.currentStreak >= 3, icon: 'flame' },
-    { key: 'trophy-streak-7', title: 'Semana impecable', description: '7 días seguidos con trofeo', achieved: trophyStats.currentStreak >= 7, icon: 'flame' },
-    { key: 'first-workout', title: 'Primer entreno', description: 'Completaste tu primera sesión', achieved: workouts >= 1, icon: 'barbell' },
-    { key: 'ten-workouts', title: 'Constancia de hierro', description: '10 entrenamientos completados', achieved: workouts >= 10, icon: 'barbell' },
-    { key: 'first-meal', title: 'Primera comida', description: 'Registraste tu primera comida', achieved: meals >= 1, icon: 'restaurant' },
-    { key: 'fifty-meals', title: 'Nutrición pro', description: '50 comidas registradas', achieved: meals >= 50, icon: 'nutrition' },
-    { key: 'hydration-week', title: 'Semana hidratada', description: '7 días registrando agua', achieved: hydrationDays >= 7, icon: 'water' },
-    { key: 'streak-3', title: 'Racha activa x3', description: '3 días seguidos registrando actividad', achieved: streak.current >= 3, icon: 'flash' },
-    { key: 'streak-7', title: 'Racha activa x7', description: 'Una semana registrando actividad', achieved: streak.current >= 7, icon: 'flash' },
-  ];
+  const t = currentTexts().achievements;
+  return ([
+    ['trophy_today', wonToday, 'trophy'],
+    ['first_trophy', trophyStats.total >= 1, 'trophy'],
+    ['trophy_7', trophyStats.total >= 7, 'trophy'],
+    ['trophy_30', trophyStats.total >= 30, 'medal'],
+    ['trophy_streak_3', trophyStats.currentStreak >= 3, 'flame'],
+    ['trophy_streak_7', trophyStats.currentStreak >= 7, 'flame'],
+    ['first_workout', workouts >= 1, 'barbell'],
+    ['ten_workouts', workouts >= 10, 'barbell'],
+    ['first_meal', meals >= 1, 'restaurant'],
+    ['fifty_meals', meals >= 50, 'nutrition'],
+    ['hydration_week', hydrationDays >= 7, 'water'],
+    ['streak_3', streak.current >= 3, 'flash'],
+    ['streak_7', streak.current >= 7, 'flash'],
+  ] as const).map(([key, achieved, icon]) => ({
+    key,
+    title: t[key],
+    description: key === 'trophy_today' && wonToday ? t.won_today : t[`${key}_sub` as const],
+    achieved,
+    icon,
+  }));
 }

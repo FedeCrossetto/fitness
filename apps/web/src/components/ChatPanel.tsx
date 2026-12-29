@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageRow } from '@reset-fitness/shared/types/database';
+import { addIncomingMessage, confirmSentMessage, pendingMessageId } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
-import { notifyPushNewMessage } from '@/lib/pushClient';
 import { refreshUnreadMessages } from '@/hooks/useUnreadMessages';
 
 import { resolveAvatarUrl, initials } from '@/lib/avatarUrl';
@@ -96,7 +96,7 @@ export function ChatPanel({ clientId, clientName, clientAvatar, placeholder = 'E
             return;
           }
           const msg = payload.new as MessageRow;
-          setMessages((prev) => prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]);
+          setMessages((prev) => addIncomingMessage(prev, msg, msg.sender_role === 'trainer'));
           if (msg.sender_role === 'client') {
             void supabase.from('messages').update({ read: true }).eq('id', msg.id).then(async ({ error }) => {
               if (!error) await refreshUnreadMessages();
@@ -116,7 +116,7 @@ export function ChatPanel({ clientId, clientName, clientAvatar, placeholder = 'E
     const content = draft.trim();
     if (!content || sending) return;
     setSending(true);
-    const temp: MessageRow = { id: `temp-${Date.now()}`, client_id: clientId, content, sender_role: 'trainer', read: false, created_at: new Date().toISOString() };
+    const temp: MessageRow = { id: pendingMessageId(), client_id: clientId, content, sender_role: 'trainer', read: false, created_at: new Date().toISOString() };
     setMessages((prev) => [...prev, temp]);
     setDraft('');
     const { data, error } = await supabase.from('messages').insert({ client_id: clientId, content, sender_role: 'trainer' }).select().single();
@@ -125,8 +125,7 @@ export function ChatPanel({ clientId, clientName, clientAvatar, placeholder = 'E
       setDraft(content);
       showToast('error', 'No se pudo enviar el mensaje. Probá de nuevo.');
     } else {
-      setMessages((prev) => prev.map((m) => m.id === temp.id ? (data as MessageRow) : m));
-      void notifyPushNewMessage(clientId, content);
+      setMessages((prev) => confirmSentMessage(prev, temp.id, data as MessageRow));
     }
     setSending(false);
   }, [draft, clientId, sending, showToast]);

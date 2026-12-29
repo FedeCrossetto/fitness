@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,7 +13,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { InvitePreview } from '@reset-fitness/shared';
 import { spacing } from '../../theme';
 import { AppText, IconButton } from '../../components/common';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, type OAuthProvider } from '../../stores/authStore';
 import { fetchInvitePreview, readPendingInviteCode } from '../../services/invite';
 import type { AuthStackParamList } from '../../types/navigation';
 import { authColors } from './authScreenTheme';
@@ -22,7 +21,7 @@ import { AuthButton, AuthErrorBox, AuthInput, AuthSocialLoginCard } from './auth
 import { openTermsAndConditions } from '../../lib/legalLinks';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
-type CodeStatus = 'idle' | 'loading' | 'valid' | 'invalid';
+type CodeStatus = 'idle' | 'loading' | 'valid' | 'invalid' | 'offline';
 
 const HARDCODED_CODE = 'RESETINV';
 
@@ -39,7 +38,10 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
   );
   const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle');
   const [preview, setPreview]       = useState<InvitePreview | null>(null);
+  const [editingCode, setEditingCode] = useState(false);
   const [fieldError, setFieldError] = useState<{ firstName?: string; lastName?: string; email?: string; password?: string }>({});
+  /** De dónde salió el error, para mostrarlo al lado de lo que se tocó. */
+  const [errorFrom, setErrorFrom] = useState<'social' | 'email'>('email');
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [codeSelection, setCodeSelection] = useState<{ start: number; end: number } | undefined>();
@@ -57,7 +59,13 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
     setCodeStatus('loading');
     setPreview(null);
 
-    const data = await fetchInvitePreview(code);
+    let data: InvitePreview | null;
+    try {
+      data = await fetchInvitePreview(code);
+    } catch {
+      setCodeStatus('offline');
+      return;
+    }
     if (!data) { setCodeStatus('invalid'); return; }
 
     setPreview(data);
@@ -89,8 +97,15 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
     }, 400);
   };
 
+  const onSocial = async (provider: OAuthProvider) => {
+    if (!preview) return;
+    setErrorFrom('social');
+    await signInWithOAuth(provider, preview.invite_code);
+  };
+
   const handleSignUp = async () => {
     if (codeStatus !== 'valid' || !preview) return;
+    setErrorFrom('email');
 
     const errors: typeof fieldError = {};
     if (firstName.trim().length < 2) errors.firstName = 'Ingresá tu nombre.';
@@ -109,9 +124,10 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
   };
 
   const codeValidated = codeStatus === 'valid' && preview != null;
+  const goToLogin = () => (navigation.canGoBack() ? navigation.goBack() : navigation.replace('Login'));
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -121,24 +137,32 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerRow}>
-          <IconButton
-            icon="chevron-back"
-            onPress={() => navigation.goBack()}
-            accessibilityLabel="Volver"
-            color={authColors.textPrimary}
-            backgroundColor={authColors.surface}
-            style={styles.backBtn}
-          />
+          {navigation.canGoBack() ? (
+            <IconButton
+              icon="chevron-back"
+              onPress={() => navigation.goBack()}
+              accessibilityLabel="Volver"
+              color={authColors.textPrimary}
+              backgroundColor={authColors.surface}
+              style={styles.backBtn}
+            />
+          ) : null}
           <AppText variant="h2" color={authColors.textPrimary} style={styles.title}>
             CREÁ TU CUENTA
           </AppText>
         </View>
-        <AppText variant="caps11" color={authColors.textTertiary} style={styles.subtitle}>
-          COMPLETÁ TUS DATOS PARA COMENZAR
-        </AppText>
+        {preview && !editingCode ? (
+          <Pressable style={styles.team} onPress={() => setEditingCode(true)} accessibilityRole="button" accessibilityLabel="Cambiar el código de invitación" hitSlop={8}>
+            <Ionicons name="checkmark-circle" size={16} color={authColors.lima} />
+            <AppText variant="body13" color={authColors.textSecondary} style={styles.teamText} numberOfLines={1}>
+              Te sumás al equipo de {preview.trainer_name ?? preview.app_name}
+            </AppText>
+            <AppText variant="body13" color={authColors.textTertiary}>Cambiar</AppText>
+          </Pressable>
+        ) : null}
 
-        {/* Code input — always visible, auto-filled */}
-        <View style={styles.codeBlock}>
+        {/* El código viene cargado: solo se muestra para cambiarlo o si algo falló */}
+        {editingCode || codeStatus === 'invalid' || codeStatus === 'offline' ? <View style={styles.codeBlock}>
           <AuthInput
             label="CÓDIGO DE INVITACIÓN"
             icon="key-outline"
@@ -165,7 +189,7 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
             <View style={styles.tooltipRow}>
               <Ionicons name="checkmark-circle" size={16} color="#C1ED00" />
               <AppText variant="caps11" color="#C1ED00">
-                TE ESTÁS SUMANDO AL TEAM DE ALE GEREZ
+                TE SUMÁS AL EQUIPO DE {(preview?.trainer_name ?? preview?.app_name ?? '').toUpperCase()}
               </AppText>
             </View>
           )}
@@ -177,11 +201,33 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
               </AppText>
             </View>
           )}
-        </View>
+          {codeStatus === 'offline' && (
+            <Pressable style={styles.tooltipRow} onPress={() => void validateCode(trainerCode)} accessibilityRole="button" hitSlop={8}>
+              <Ionicons name="cloud-offline-outline" size={16} color={authColors.errorText} />
+              <AppText variant="caps11" color={authColors.errorText}>
+                SIN CONEXIÓN · REINTENTAR
+              </AppText>
+            </Pressable>
+          )}
+        </View> : null}
 
         {/* Fields — only when code is valid */}
         {codeValidated ? (
           <>
+            <AuthSocialLoginCard
+              onGoogle={() => void onSocial('google')}
+              onApple={() => void onSocial('apple')}
+              loadingProvider={oauthProvider}
+              disabled={loading && !oauthProvider}
+            />
+            {error && errorFrom === 'social' ? <View style={styles.socialError}><AuthErrorBox message={error} /></View> : null}
+
+            <View style={styles.dividerRow}>
+              <View style={styles.divider} />
+              <AppText variant="caps11" color={authColors.textTertiary}>O CREÁ TU CUENTA CON TU EMAIL</AppText>
+              <View style={styles.divider} />
+            </View>
+
             <AuthInput
               label="NOMBRE"
               icon="person-outline"
@@ -226,7 +272,7 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
               containerStyle={styles.field}
             />
 
-            {error ? <AuthErrorBox message={error} /> : null}
+            {error && errorFrom === 'email' ? <AuthErrorBox message={error} /> : null}
 
             <AuthButton
               label="CREAR CUENTA"
@@ -238,7 +284,7 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
             />
 
             <AppText variant="body12" color={authColors.textTertiary} align="center" style={styles.terms}>
-              Al crear tu cuenta aceptás nuestros{' '}
+              Al crear tu cuenta, con tu email o con Google o Apple, aceptás nuestros{' '}
               <AppText
                 variant="body12"
                 color={authColors.textTertiary}
@@ -250,28 +296,15 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
               </AppText>
               .
             </AppText>
-
-            <View style={styles.dividerRow}>
-              <View style={styles.divider} />
-              <AppText variant="caps11" color={authColors.textDisabled}>O</AppText>
-              <View style={styles.divider} />
-            </View>
-
-            <AuthSocialLoginCard
-              onGoogle={() => void signInWithOAuth('google', preview.invite_code, 'signup')}
-              onApple={() => void signInWithOAuth('apple', preview.invite_code, 'signup')}
-              loadingProvider={oauthProvider}
-              disabled={loading && !oauthProvider}
-            />
           </>
-        ) : codeStatus === 'loading' ? (
+        ) : codeStatus === 'loading' || codeStatus === 'idle' ? (
           <View style={styles.loadingHint}>
             <ActivityIndicator color={authColors.textTertiary} />
           </View>
         ) : null}
 
         <Pressable
-          onPress={() => navigation.goBack()}
+          onPress={goToLogin}
           style={styles.footer}
           accessibilityRole="button"
         >
@@ -298,9 +331,10 @@ const styles = StyleSheet.create({
   },
   backBtn: { borderColor: authColors.border, flexShrink: 0 },
   title:   { flex: 1, letterSpacing: -0.5 },
-  subtitle:{ marginBottom: spacing.xl, letterSpacing: 1.2 },
+  team:    { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.xl },
+  teamText:{ flex: 1 },
 
-  codeBlock: { marginBottom: spacing.md },
+  codeBlock: { marginTop: spacing.md, marginBottom: spacing.md },
   codeField: { marginBottom: spacing.xs },
 
   tooltipRow: {
@@ -315,12 +349,13 @@ const styles = StyleSheet.create({
   cta:    { marginTop: spacing.xs },
   terms:  { marginTop: spacing.md, lineHeight: 16 },
   termsLink: { textDecorationLine: 'underline' },
+  socialError: { marginTop: spacing.sm },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
+    marginTop: spacing.lg,
+    marginBottom: spacing.lg,
   },
   divider:     { flex: 1, height: 1, backgroundColor: authColors.border },
   loadingHint: { alignItems: 'center', paddingVertical: spacing.xl },

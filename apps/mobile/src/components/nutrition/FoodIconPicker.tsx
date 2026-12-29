@@ -40,7 +40,7 @@ export function FoodIconPicker({ value, onChange }: FoodIconPickerProps): React.
             <Image source={getFoodIconSource(item.key)} style={styles.icon} contentFit="cover" />
             <AppText
               variant="body12"
-              color={active ? colors.primary.default : colors.text.tertiary}
+              color={active ? colors.primary.text : colors.text.tertiary}
               numberOfLines={1}
               align="center"
             >

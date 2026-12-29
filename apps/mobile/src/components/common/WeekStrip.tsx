@@ -9,8 +9,8 @@ import Animated, {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText } from './AppText';
-import { buildDateRange, getDayInfo, todayISO, formatDayMonth } from '../../lib/dates';
-import { hapticTap } from '../../lib/haptics';
+import { buildDateRange, formatDayMonth, formatLongDate, getDayInfo, todayISO } from '../../lib/dates';
+import { useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
 
 const DAYS_BEFORE = 30;
@@ -52,7 +52,7 @@ function DayCell({ iso, isActive, isCurrentDay, isPast, onSelect }: DayCellProps
   return (
     <Pressable
       onPress={() => onSelect(iso)}
-      accessibilityLabel={`Seleccionar ${iso}`}
+      accessibilityLabel={formatLongDate(iso)}
       accessibilityState={{ selected: isActive }}
     >
       <Animated.View
@@ -99,21 +99,14 @@ function DayCell({ iso, isActive, isCurrentDay, isPast, onSelect }: DayCellProps
   );
 }
 
-export type WeekStripHeaderAction = {
-  icon: keyof typeof Ionicons.glyphMap;
-  accessibilityLabel: string;
-  onPress: () => void;
-  active?: boolean;
-};
-
 interface WeekStripProps {
   onDateChange?: (date: string) => void;
-  headerAction?: WeekStripHeaderAction;
 }
 
-export function WeekStrip({ onDateChange, headerAction }: WeekStripProps): React.JSX.Element {
+export function WeekStrip({ onDateChange }: WeekStripProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
 
   const activeDate = useUiStore((s) => s.activeDate);
   const setActiveDate = useUiStore((s) => s.setActiveDate);
@@ -168,39 +161,19 @@ export function WeekStrip({ onDateChange, headerAction }: WeekStripProps): React
             <Pressable
               style={styles.todayBtn}
               onPress={handleToday}
-              accessibilityLabel="Ir a hoy"
+              accessibilityLabel={t.ui.go_today}
             >
-              <AppText variant="body13SemiBold" color={colors.primary.default}>
-                Hoy
+              <AppText variant="body13SemiBold" color={colors.primary.text}>
+                {t.ui.today}
               </AppText>
             </Pressable>
           )}
-          {headerAction ? (
-            <Pressable
-              style={[
-                styles.calBtn,
-                headerAction.active && styles.headerActionActive,
-              ]}
-              onPress={() => {
-                hapticTap();
-                headerAction.onPress();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={headerAction.accessibilityLabel}
-            >
-              <Ionicons
-                name={headerAction.icon}
-                size={18}
-                color={headerAction.active ? colors.primary.default : colors.text.tertiary}
-              />
-            </Pressable>
-          ) : null}
           <Pressable
             style={styles.calBtn}
             onPress={handleToday}
-            accessibilityLabel="Ir a hoy"
+            accessibilityLabel={t.ui.go_today}
           >
-            <Ionicons name="calendar-outline" size={18} color={isToday ? colors.primary.default : colors.text.tertiary} />
+            <Ionicons name="calendar-outline" size={18} color={isToday ? colors.primary.text : colors.text.tertiary} />
           </Pressable>
         </View>
       </View>
@@ -262,10 +235,6 @@ const createStyles = (colors: Colors) =>
       backgroundColor: colors.surface.base,
       borderWidth: 1,
       borderColor: colors.border.subtle,
-    },
-    headerActionActive: {
-      borderColor: colors.primary.default,
-      backgroundColor: colors.primary.muted,
     },
     strip: {
       gap: DAY_CELL_GAP,

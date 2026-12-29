@@ -1,10 +1,10 @@
+import { currentSubscription } from '@reset-fitness/shared';
 import { supabase } from '../lib/supabase';
-import type { PlanRow, PlanType, ProfileRow, SubscriptionRow } from '../types/database';
+import type { PlanRow, SubscriptionRow } from '../types/database';
 
 /**
- * Pagos con Mercado Pago.
- * La preferencia se crea en el backend (Edge Function `mp-create-preference`) para no exponer
- * el access token de MP en el cliente. El webhook `mp-webhook` activa la suscripción.
+ * Pagos con Mercado Pago. Todo cobro lo crea y lo confirma el servidor (Edge
+ * Functions `mp-*`); la app abre el link de pago y pregunta cómo salió.
  */
 
 /** Misma lógica que private.my_trainer_id(): el entrenador dueño de los precios. */
@@ -20,17 +20,21 @@ async function resolvePlanTrainerId(userId: string): Promise<string | null> {
   return profile.trainer_id;
 }
 
-export async function fetchPlans(userId?: string | null): Promise<PlanRow[]> {
-  const trainerId = userId ? await resolvePlanTrainerId(userId) : null;
+export interface PlanCatalog {
+  base: PlanRow[];
+  pro: PlanRow[];
+}
+
+/** Planes a la venta, del más corto al más largo. La Mentoría no se compra: la activa el entrenador después de la evaluación. */
+export async function fetchPlans(userId: string): Promise<PlanCatalog> {
+  const trainerId = await resolvePlanTrainerId(userId);
 
   // Sin filtro `active` acá: la RLS de `plans` ya devuelve solo los planes
   // built-in (trainer_id null) + los custom del propio entrenador — la
   // visibilidad real (mostrar/ocultar) se resuelve abajo por entrenador,
   // no es un flag global.
   const [{ data: plans, error: plansError }, overridesResult] = await Promise.all([
-    // plan_type='base': el checkout self-service nunca debe ofrecer Mentoría
-    // 1-1 (se procesa manualmente vía evaluación + activación del entrenador).
-    supabase.from('plans').select('*').eq('plan_type', 'base').order('duration_days'),
+    supabase.from('plans').select('*').in('plan_type', ['base', 'pro']).order('duration_days'),
     trainerId
       ? supabase
           .from('trainer_plan_prices')
@@ -48,7 +52,7 @@ export async function fetchPlans(userId?: string | null): Promise<PlanRow[]> {
     ]),
   );
 
-  return ((plans as PlanRow[] | null) ?? [])
+  const onSale = ((plans as PlanRow[] | null) ?? [])
     .map((plan) => {
       const override = overrides.get(plan.id);
       return {
@@ -60,166 +64,84 @@ export async function fetchPlans(userId?: string | null): Promise<PlanRow[]> {
       };
     })
     .filter((plan) => plan.active);
+  return { base: onSale.filter((plan) => plan.plan_type === 'base'), pro: onSale.filter((plan) => plan.plan_type === 'pro') };
 }
 
-export async function fetchActiveSubscription(userId: string): Promise<SubscriptionRow | null> {
-  const { data: activeRows, error: activeError } = await supabase
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .order('created_at', { ascending: false });
-  if (activeError) throw activeError;
+export type SubscriptionWithPlan = SubscriptionRow & { plan: { name: string; plan_type: string } | null };
 
-  const now = Date.now();
-  const validActive = (activeRows ?? []).find(
-    (row) => !row.expires_at || new Date(row.expires_at).getTime() > now,
-  );
-  if (validActive) return validActive;
+export { isAutoRenewing, isLiveSubscription as isLive, periodEnd } from '@reset-fitness/shared';
 
+export function isManualSubscription(subscription: SubscriptionRow): boolean {
+  return subscription.mp_status === 'manual';
+}
+
+/** La suscripción que cuenta: la vigente (primero una con entrenador) o, si no hay, la última que tuvo. */
+export async function fetchSubscription(userId: string): Promise<SubscriptionWithPlan | null> {
   const { data, error } = await supabase
     .from('subscriptions')
-    .select('*')
+    .select('*, plan:plans(name, plan_type)')
     .eq('user_id', userId)
     .neq('status', 'pending')
     .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .overrideTypes<SubscriptionWithPlan[], { merge: false }>();
   if (error) throw error;
-  if (!data) return null;
-  if (data.status === 'active' && data.expires_at && new Date(data.expires_at).getTime() <= now) {
-    return { ...data, status: 'expired' };
-  }
-  return data;
+  return currentSubscription(data) ?? data[0] ?? null;
 }
 
-/** Plan real del cliente (Base o Mentoría 1-1), vía su suscripción activa más
- * reciente. Sin suscripción (ej. recién activado) devuelve 'base', igual
- * default que la columna plans.plan_type. Usado para elegir qué formulario
- * de consulta (consultation_form_configs) le corresponde ver. */
-export async function resolveClientPlanType(clientId: string): Promise<PlanType> {
-  const sub = await fetchActiveSubscription(clientId);
-  if (!sub) return 'base';
-  const { data: plan } = await supabase
-    .from('plans')
-    .select('plan_type')
-    .eq('id', sub.plan_id)
-    .maybeSingle();
-  return (plan as { plan_type: PlanType } | null)?.plan_type ?? 'base';
+/** Tiene un plan con entrenador, que ya incluye Pro, pero Apple le sigue cobrando Pro: solo la persona puede cancelarlo. */
+export async function paysProTwice(userId: string): Promise<boolean> {
+  const { count } = await supabase
+    .from('subscriptions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('apple_renews', true)
+    .eq('status', 'cancelled');
+  return !!count;
 }
 
-type SubscriptionAccessCache = {
-  userId: string;
-  subscription: SubscriptionRow | null;
-  hasAccess: boolean;
-  at: number;
+/** Lo que se está pagando. */
+export type CheckoutItem =
+  | { kind: 'plan'; id: string; pro: boolean; /** Lo cobra Apple. */ apple?: boolean }
+  | { kind: 'program'; id: string; title: string };
+
+const START_ERROR = 'No pudimos iniciar el pago. Intentá de nuevo.';
+const START_ERRORS: Record<string, string> = {
+  trainer_payments_not_configured: 'Tu entrenador todavía no habilitó los cobros. Probá más tarde.',
+  not_available: 'Este programa ya no está disponible.',
 };
 
-let accessCache: SubscriptionAccessCache | null = null;
-const ACCESS_CACHE_MS = 90_000;
-
-export function clearSubscriptionAccessCache(): void {
-  accessCache = null;
-}
-
-export function getCachedSubscriptionAccess(userId: string): boolean | null {
-  if (!accessCache || accessCache.userId !== userId) return null;
-  if (Date.now() - accessCache.at > ACCESS_CACHE_MS) return null;
-  return accessCache.hasAccess;
-}
-
-export async function resolveSubscriptionAccess(
-  userId: string,
-): Promise<{ subscription: SubscriptionRow | null; hasAccess: boolean }> {
-  const subscription = await fetchActiveSubscription(userId);
-  const hasAccess = hasActiveAccess(subscription);
-  accessCache = { userId, subscription, hasAccess, at: Date.now() };
-  return { subscription, hasAccess };
-}
-
-/** Si hay suscripción activa pero el perfil sigue en pending, sincroniza client_status. */
-export async function syncClientActivationIfPaid(
-  userId: string,
-  profile: ProfileRow,
-): Promise<ProfileRow> {
-  if (profile.role !== 'client' || profile.client_status === 'active') return profile;
-
-  const { hasAccess } = await resolveSubscriptionAccess(userId);
-  if (!hasAccess) return profile;
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({ client_status: 'active' })
-    .eq('id', userId)
-    .select()
-    .single();
-  if (error || !data) return profile;
-  return data;
-}
-
-export type SubscriptionWithPlan = SubscriptionRow & { plan_name: string | null };
-
-export async function fetchActiveSubscriptionWithPlan(userId: string): Promise<SubscriptionWithPlan | null> {
-  const sub = await fetchActiveSubscription(userId);
-  if (!sub) return null;
-
-  const { data: plan, error: planError } = await supabase
-    .from('plans')
-    .select('name')
-    .eq('id', sub.plan_id)
-    .maybeSingle();
-  if (planError) throw planError;
-
-  return { ...sub, plan_name: plan?.name ?? null };
-}
-
-export function hasActiveAccess(subscription: SubscriptionRow | null): boolean {
-  if (!subscription) return false;
-  return (
-    subscription.status === 'active' &&
-    (!subscription.expires_at || new Date(subscription.expires_at) > new Date())
-  );
-}
-
-export function isManualSubscription(subscription: SubscriptionRow | null | undefined): boolean {
-  return subscription?.mp_status === 'manual';
-}
-
-/** Crea la suscripción recurrente (Preapproval) y devuelve la URL de
- * checkout de Mercado Pago donde el alumno autoriza el cobro mensual. */
-export async function createCheckout(
-  planId: string,
-  returnUrl?: string,
-): Promise<{ checkoutUrl: string; subscriptionId: string; alreadyActive?: boolean }> {
+/** Crea el pago y devuelve el link de Mercado Pago. `url: null` = ya lo tiene, no hay nada que pagar. */
+export async function startOrder(item: CheckoutItem, returnUrl: string): Promise<{ url: string | null; orderId: string | null }> {
   const { data, error } = await supabase.functions.invoke<{
     init_point?: string;
     subscription_id?: string;
+    purchase_id?: string;
     already_active?: boolean;
-  }>('mp-create-preapproval', { body: { plan_id: planId, return_url: returnUrl } });
+    already_owned?: boolean;
+  }>(
+    item.kind === 'plan' ? 'mp-create-preapproval' : 'mp-buy-program',
+    { body: item.kind === 'plan' ? { plan_id: item.id, return_url: returnUrl } : { program_id: item.id, return_url: returnUrl } },
+  );
   if (error || !data) {
-    // FunctionsHttpError trae la respuesta real en `context` — en dev la
-    // mostramos en el mensaje de error (toast) además de loguearla, para
-    // no depender de mirar la consola de Metro para diagnosticar un rechazo
-    // de Mercado Pago. En producción el alumno sigue viendo el genérico.
-    if (__DEV__) {
-      const context = (error as { context?: Response })?.context;
-      const body = await context?.clone().text().catch(() => null);
-      console.warn('[createCheckout] invoke error:', error, '| body:', body);
-      let detail = body;
-      if (body) {
-        try {
-          const parsed = JSON.parse(body) as { error?: string; detail?: string };
-          detail = parsed.detail ?? parsed.error ?? body;
-        } catch { /* body no era JSON, se muestra tal cual */ }
-      }
-      throw new Error(`[DEV] No pudimos iniciar el pago: ${detail ?? error?.message ?? 'sin detalle'}`);
-    }
-    throw new Error('No pudimos iniciar el pago. Intentá de nuevo.');
+    // FunctionsHttpError trae la respuesta real en `context`.
+    const body = (await (error as { context?: Response } | null)?.context?.clone().json().catch(() => null)) as { error?: string; detail?: string } | null;
+    if (__DEV__) console.warn('[startOrder]', error, body);
+    throw new Error(START_ERRORS[body?.error ?? ''] ?? (__DEV__ && body ? `[DEV] ${body.detail ?? body.error}` : START_ERROR));
   }
-  if (data.already_active) {
-    return { checkoutUrl: '', subscriptionId: data.subscription_id ?? '', alreadyActive: true };
+  const orderId = data.subscription_id ?? data.purchase_id ?? null;
+  if (data.already_active || data.already_owned) return { url: null, orderId };
+  if (!data.init_point) throw new Error(START_ERROR);
+  return { url: data.init_point, orderId };
+}
+
+/** Pregunta cómo salió un pago, sin depender del aviso de Mercado Pago. Ante un error de red devuelve false: se reintenta. */
+export async function isOrderPaid(item: CheckoutItem, orderId: string): Promise<boolean> {
+  if (item.kind === 'plan') {
+    const result = await syncSubscription(orderId);
+    return result?.status === 'active' || result?.mp_status === 'authorized';
   }
-  return { checkoutUrl: data.init_point ?? '', subscriptionId: data.subscription_id ?? '' };
+  const { data } = await supabase.functions.invoke<{ status: string }>('mp-buy-program', { body: { purchase_id: orderId } });
+  return data?.status === 'approved';
 }
 
 /** Activación PULL: consulta el estado real del preapproval contra MP y activa

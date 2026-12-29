@@ -5,12 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppText } from '../../components/common';
 import { Exercise3DView } from '../../components/training/Exercise3DView';
-import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
+import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { hapticMedium, hapticSuccess, hapticTap } from '../../lib/haptics';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
-import { buildIntervalTimeline, formatClock, type IntervalSegment } from '../../lib/trainingIntervals';
+import { buildIntervalTimeline, formatClock, intervalSessionDetail, type IntervalSegment } from '../../lib/trainingIntervals';
 import type { TrainingStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'IntervalSession'>;
@@ -47,7 +47,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   const updateIntervalSession = useTrainingStore((s) => s.updateIntervalSession);
   const discardIntervalSession = useTrainingStore((s) => s.discardIntervalSession);
   const userId = useAuthStore((s) => s.session?.user.id);
-  const { language } = useTranslation();
+  const { t, i18n, language } = useTranslation();
 
   useEffect(() => {
     if (workoutDetail?.id !== workoutId) void loadWorkoutDetail(workoutId);
@@ -111,16 +111,6 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   const segProgress = current ? Math.min(1, (elapsedMs - curSegStartMs) / (current.seconds * 1000 || 1)) : 0;
   const isRest = current?.kind === 'rest';
 
-  const completedNow = useMemo(() => {
-    const upTo = finished ? timeline.length : segIndex;
-    const ids = new Set<string>();
-    for (let i = 0; i < upTo; i++) {
-      const seg = timeline[i];
-      if (seg?.kind === 'exercise' && seg.exerciseId) ids.add(seg.exerciseId);
-    }
-    return Array.from(ids);
-  }, [timeline, segIndex, finished]);
-
   const jumpToMs = (targetMs: number) => {
     const clamped = Math.max(0, Math.min(totalMs, targetMs));
     if (paused) updateIntervalSession({ pausedElapsedMs: clamped });
@@ -143,62 +133,38 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   // corriendo en el store y se puede retomar desde el banner (Inicio/Entreno).
   const minimize = () => { hapticTap(); navigation.goBack(); };
 
-  // Al terminar (naturalmente), registra el entreno una sola vez y navega al
-  // resumen — el orden importa: hay que navegar ANTES de descartar la sesión.
-  // Si se descarta primero, activeInterval pasa a null y en el próximo render
-  // elapsedMs/finished se recalculan desde cero (porque se derivan de
-  // activeInterval) — la pantalla "revive" mostrando el entreno recién
-  // arrancado en vez de mostrar el resumen. Por eso: log → navigate → discard.
-  const loggedRef = useRef(false);
+  // Guarda lo hecho hasta acá y pasa al resumen. Si falla no se pierde nada: la
+  // sesión sigue y se puede reintentar. Primero se navega y después se descarta:
+  // al revés, la pantalla revive un instante con el entreno en cero.
+  const triedRef = useRef(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saveSession = async (seconds: number) => {
+    if (!userId || !detail) return;
+    setSaveFailed(false);
+    const log = await logIntervalWorkout(userId, {
+      workoutName: detail.title,
+      workoutType: detail.workout_type,
+      durationSeconds: seconds,
+      detail: intervalSessionDetail(detail.id, detail.exercises, timeline.slice(0, segIndex)),
+    });
+    if (!log) { setSaveFailed(true); return; }
+    navigation.replace('SessionSummary', { logId: log.id });
+    void discardIntervalSession();
+  };
   useEffect(() => {
-    if (finished && !loggedRef.current && userId && detail) {
-      loggedRef.current = true;
-      void (async () => {
-        const log = await logIntervalWorkout(userId, {
-          workoutId: detail.id,
-          workoutName: detail.title,
-          workoutType: detail.workout_type,
-          durationSeconds: totalSeconds,
-          completedExercises: completedNow,
-        });
-        if (log) navigation.replace('SessionSummary', { logId: log.id });
-        else navigation.goBack();
-        void discardIntervalSession();
-      })();
-    }
-  }, [finished, userId, detail, totalSeconds, completedNow, logIntervalWorkout, discardIntervalSession, navigation]);
+    if (!finished || triedRef.current || !userId) return;
+    triedRef.current = true;
+    void saveSession(totalSeconds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished, userId]);
 
+  const discard = () => { navigation.goBack(); void discardIntervalSession(); };
   const confirmStop = () => {
-    Alert.alert(
-      'Finalizar entreno',
-      'Se va a guardar tu progreso hasta acá.',
-      [
-        { text: 'Seguir', style: 'cancel' },
-        {
-          text: 'Finalizar',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              let logId: string | null = null;
-              if (userId && detail && !loggedRef.current) {
-                loggedRef.current = true;
-                const log = await logIntervalWorkout(userId, {
-                  workoutId: detail.id,
-                  workoutName: detail.title,
-                  workoutType: detail.workout_type,
-                  durationSeconds: elapsedSeconds,
-                  completedExercises: completedNow,
-                });
-                logId = log?.id ?? null;
-              }
-              if (logId) navigation.replace('SessionSummary', { logId });
-              else navigation.goBack();
-              void discardIntervalSession();
-            })();
-          },
-        },
-      ],
-    );
+    Alert.alert(t.training.interval_stop_title, t.training.interval_stop_q, [
+      { text: t.training.interval_keep, style: 'cancel' },
+      { text: t.training.interval_finish, onPress: () => void saveSession(elapsedSeconds) },
+      { text: t.training.discard_workout, style: 'destructive', onPress: discard },
+    ]);
   };
 
   if (!detail) {
@@ -212,9 +178,9 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   if (timeline.length === 0) {
     return (
       <View style={[styles.screen, styles.center, { padding: 24 }]}>
-        <AppText style={styles.emptyText}>Esta rutina no tiene ejercicios todavía.</AppText>
+        <AppText style={styles.emptyText}>{t.training.interval_empty}</AppText>
         <Pressable style={styles.emptyBtn} onPress={() => { void discardIntervalSession(); navigation.goBack(); }}>
-          <AppText style={styles.emptyBtnText}>Volver</AppText>
+          <AppText style={styles.emptyBtnText}>{t.ui.back}</AppText>
         </Pressable>
       </View>
     );
@@ -227,48 +193,37 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
         {finished ? (
           <View style={{ width: 26 }} />
         ) : (
-          <Pressable hitSlop={12} onPress={minimize}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t.training.minimize} hitSlop={12} onPress={minimize}>
             <Ionicons name="chevron-down" size={26} color={C.lime} />
           </Pressable>
         )}
         <AppText style={styles.brand} numberOfLines={1}>{workoutTitle?.toUpperCase() || 'METODO R3SET'}</AppText>
-        <Ionicons name="tv-outline" size={20} color={C.muted} />
+        <View style={{ width: 26 }} />
       </View>
 
       {finished ? (
-        // Estado transitorio: el effect de arriba guarda el log y navega al
-        // resumen. Si el guardado falla, el botón reintenta SIN volver a la
-        // rutina (volver atrás acá retomaba el timer).
         <View style={[styles.center, { flex: 1, padding: 24 }]}>
           <Ionicons name="checkmark-circle" size={64} color={C.lime} />
-          <AppText style={styles.doneTitle}>¡Completado!</AppText>
-          <AppText style={styles.doneSub}>{formatClock(totalSeconds)} de trabajo · guardando…</AppText>
-          <Pressable
-            style={styles.emptyBtn}
-            onPress={() => {
-              if (!userId || !detail) return;
-              loggedRef.current = true;
-              void (async () => {
-                const log = await logIntervalWorkout(userId, {
-                  workoutId: detail.id,
-                  workoutName: detail.title,
-                  workoutType: detail.workout_type,
-                  durationSeconds: totalSeconds,
-                  completedExercises: completedNow,
-                });
-                if (log) navigation.replace('SessionSummary', { logId: log.id });
-                void discardIntervalSession();
-              })();
-            }}
-          >
-            <AppText style={styles.emptyBtnText}>Finalizar</AppText>
-          </Pressable>
+          <AppText style={styles.doneTitle}>{t.training.interval_done}</AppText>
+          <AppText style={styles.doneSub}>
+            {saveFailed ? t.training.save_error : i18n(t.training.interval_saving, { time: formatClock(totalSeconds) })}
+          </AppText>
+          {saveFailed ? (
+            <>
+              <Pressable accessibilityRole="button" style={styles.emptyBtn} onPress={() => void saveSession(totalSeconds)}>
+                <AppText style={styles.emptyBtnText}>{t.ui.retry}</AppText>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.discard} onPress={discard}>
+                <AppText style={styles.doneSub}>{t.training.discard_workout}</AppText>
+              </Pressable>
+            </>
+          ) : null}
         </View>
       ) : (
         <View style={styles.content}>
           {/* Ejercicio actual */}
           <View style={styles.titleBlock}>
-            <AppText style={styles.eyebrow}>{isRest ? 'DESCANSO' : 'EJERCICIO ACTUAL'}</AppText>
+            <AppText style={styles.eyebrow}>{(isRest ? t.training.type_descanso : t.training.interval_now).toUpperCase()}</AppText>
             <AppText style={styles.exName} numberOfLines={2}>{current?.name.toUpperCase()}</AppText>
             {current?.roundLabel ? (
               <View style={styles.chip}><AppText style={styles.chipText}>{current.roundLabel}</AppText></View>
@@ -305,7 +260,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
           {/* Timer grande */}
           <View style={styles.timerCard}>
-            <AppText style={styles.timerLabel}>TIEMPO RESTANTE</AppText>
+            <AppText style={styles.timerLabel}>{t.training.interval_left.toUpperCase()}</AppText>
             <AppText style={styles.timerBig}>{formatClock(remaining)}</AppText>
             <View style={styles.segTrackRow}>
               <AppText style={styles.segTrackTime}>00:00</AppText>
@@ -319,15 +274,15 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
           {/* Métricas */}
           <View style={styles.metricsRow}>
             <View style={styles.metricCard}>
-              <AppText style={styles.metricLabel}>COMPLETADO</AppText>
+              <AppText style={styles.metricLabel}>{t.training.interval_elapsed.toUpperCase()}</AppText>
               <AppText style={styles.metricValue}>{formatClock(elapsedSeconds)}</AppText>
             </View>
             <View style={styles.metricCard}>
-              <AppText style={styles.metricLabel}>COMPLETION</AppText>
+              <AppText style={styles.metricLabel}>{t.training.interval_progress.toUpperCase()}</AppText>
               <AppText style={styles.metricValue}>{completionPct}%</AppText>
             </View>
             <View style={styles.metricCard}>
-              <AppText style={styles.metricLabel}>PASO</AppText>
+              <AppText style={styles.metricLabel}>{t.training.interval_step.toUpperCase()}</AppText>
               <AppText style={styles.metricValue}>{segIndex + 1}/{timeline.length}</AppText>
             </View>
           </View>
@@ -338,7 +293,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
               <View style={styles.nextCardText}>
                 <View style={styles.nextCardLabelRow}>
                   <Ionicons name={next.kind === 'rest' ? 'cafe-outline' : 'barbell-outline'} size={14} color={C.cyan} />
-                  <AppText style={styles.nextLabel}>SIGUIENTE</AppText>
+                  <AppText style={styles.nextLabel}>{t.training.interval_next.toUpperCase()}</AppText>
                 </View>
                 <AppText style={styles.nextCardName} numberOfLines={2}>{next.name.toUpperCase()}</AppText>
               </View>
@@ -362,16 +317,16 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
       {!finished && (
         <View style={[styles.controls, { paddingBottom: 10 }]}>
-          <Control icon="play-back" label="ATRÁS" onPress={handleBack} />
-          <Pressable style={styles.primaryBtn} onPress={togglePause}>
+          <Control icon="play-back" label={t.training.interval_prev.toUpperCase()} onPress={handleBack} />
+          <Pressable accessibilityRole="button" accessibilityLabel={paused ? t.training.interval_keep : t.cardio.pause} style={styles.primaryBtn} onPress={togglePause}>
             <Ionicons name={paused ? 'play' : 'pause'} size={32} color="#000" />
           </Pressable>
-          <Control icon="stop" label="DETENER" color={C.cyan} onPress={confirmStop} />
-          <Control icon="play-forward" label="SIGUIENTE" onPress={handleNext} />
+          <Control icon="stop" label={t.training.interval_stop.toUpperCase()} color={C.cyan} onPress={confirmStop} />
+          <Control icon="play-forward" label={t.training.interval_next.toUpperCase()} onPress={handleNext} />
         </View>
       )}
 
-      <ExercisePreviewSheet
+      <ExerciseDetail
         visible={previewSegment !== null}
         onClose={() => setPreviewSegment(null)}
         exerciseId={previewSegment?.exerciseId ?? null}
@@ -383,7 +338,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
 function Control({ icon, label, onPress, color }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string }): React.JSX.Element {
   return (
-    <Pressable style={styles.control} onPress={onPress} hitSlop={8}>
+    <Pressable accessibilityRole="button" style={styles.control} onPress={onPress} hitSlop={8}>
       <Ionicons name={icon} size={24} color={color ?? C.muted} />
       <AppText style={[styles.controlLabel, color ? { color } : null]}>{label}</AppText>
     </Pressable>
@@ -449,6 +404,7 @@ const styles = StyleSheet.create({
   emptyText: { color: C.text, fontSize: 16, textAlign: 'center', marginBottom: 20 },
   emptyBtn: { backgroundColor: C.lime, borderRadius: 12, paddingHorizontal: 28, paddingVertical: 12, marginTop: 20 },
   emptyBtnText: { color: '#000', fontWeight: '800', fontSize: 15 },
+  discard: { paddingHorizontal: 20, paddingVertical: 12, marginTop: 4 },
   doneTitle: { color: C.text, fontSize: 24, lineHeight: 29, fontWeight: '800', marginTop: 16 },
   doneSub: { color: C.muted, fontSize: 14, lineHeight: 18, marginTop: 4, textAlign: 'center' },
 });

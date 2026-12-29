@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { signedUrl, uploadPrivateImage } from '../../services/storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -18,24 +17,23 @@ import {
   Skeleton,
 } from '../../components/common';
 import { FoodIconPicker, DEFAULT_FOOD_ICON_KEY } from '../../components/nutrition/FoodIconPicker';
+import { MacroFields } from '../../components/nutrition/MacroFields';
+import { MealTypePicker } from '../../components/nutrition/MealTypePicker';
 import { FoodIconThumb } from '../../components/nutrition/FoodIconThumb';
 import { isFoodIconKey, type FoodIconKey } from '../../components/nutrition/foodIconCatalog';
 import {
   DEFAULT_SERVING_UNIT,
   defaultPortionAmount,
-  formatMacroAmount,
-  formatMacroDisplay,
   formatPortionAmount,
   isServingUnit,
   hasStoredMacros,
+  macroReferenceLabel,
   macrosForServing,
   macrosToStored,
-  parseMacroAmount,
   parsePortionAmount,
   QUICK_PORTIONS_BY_UNIT,
   quickPortionLabel,
-  resolveMacroBasisUnit,
-  sanitizeMacroInput,
+  roundMacro,
   sanitizePortionInput,
   SERVING_UNITS,
   type ServingUnit,
@@ -44,44 +42,22 @@ import {
 import { hapticSuccess, hapticWarning } from '../../lib/haptics';
 import { storedMacrosFromPer100, validateFoodForm } from '../../lib/foodFormValidation';
 import { isTodayDate } from '../../lib/dates';
+import { mealLabelKey } from '../../lib/meals';
+import { decimal, decimalText } from '../../lib/number';
 import { fetchProductByBarcode, type OffProduct } from '../../services/openFoodFacts';
 import { consumeScanProductCache } from '../../services/scanProductCache';
 import { useAuthStore } from '../../stores/authStore';
+import { pickPhoto } from '../../services/pickPhoto';
+import { useHasCoach } from '../../stores/accessStore';
 import { useNutritionStore } from '../../stores/nutritionStore';
-import { useTranslation } from '../../stores/i18nStore';
+import { currentTexts, useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { FoodRow, MacroSource, MealType, TrainerFoodRow } from '../../types/database';
 import type { NutritionStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<NutritionStackParamList, 'FoodDetail'>;
 
-const MEAL_TYPES: MealType[] = ['DES', 'ALM', 'MER', 'CEN'];
-
-interface Per100 {
-  kcal: number | null;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
-}
-
 type OffStatus = 'idle' | 'loading' | 'error' | 'notfound' | 'done';
-
-function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'intermediate' | 'pre_workout' {
-  switch (type) {
-    case 'DES':
-      return 'breakfast';
-    case 'ALM':
-      return 'lunch';
-    case 'MER':
-      return 'snack';
-    case 'CEN':
-      return 'dinner';
-    case 'PRE':
-      return 'pre_workout';
-    default:
-      return 'intermediate';
-  }
-}
 
 type FoodMacroFields = Pick<
   FoodRow,
@@ -91,7 +67,7 @@ type FoodMacroFields = Pick<
 function applyStoredFoodMacros(
   food: FoodMacroFields,
   setters: {
-    setPer100: (value: Per100 | null) => void;
+    setPer100: (value: StoredMacros | null) => void;
     setPortion: (value: string) => void;
     setPortionUnit: (value: ServingUnit) => void;
   },
@@ -118,7 +94,7 @@ function applyOffProduct(
   setters: {
     setOffProduct: (p: OffProduct) => void;
     setName: (n: string) => void;
-    setPer100: (p: Per100) => void;
+    setPer100: (p: StoredMacros) => void;
     setPortion: (v: string) => void;
     setOffStatus: (s: OffStatus) => void;
   },
@@ -137,74 +113,18 @@ function applyOffProduct(
   setters.setOffStatus('done');
 }
 
-// Segmented control auto-contenido para selector de comida
-function MealSegmented({
-  tabs,
-  activeIndex,
-  onChange,
-}: {
-  tabs: string[];
-  activeIndex: number;
-  onChange: (idx: number) => void;
-}): React.JSX.Element {
-  const { colors } = useTheme();
-  return (
-    <View style={mealSegStyles.container}>
-      {tabs.map((label, idx) => {
-        const active = idx === activeIndex;
-        return (
-          <Pressable
-            key={idx}
-            onPress={() => { onChange(idx); }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            style={[
-              mealSegStyles.item,
-              active && { backgroundColor: colors.primary.default },
-            ]}
-          >
-            <AppText
-              variant="body12SemiBold"
-              color={active ? colors.primary.onText : colors.text.secondary}
-              numberOfLines={1}
-            >
-              {label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-const mealSegStyles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  item: {
-    flex: 1,
-    paddingVertical: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
-
 export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t, i18n } = useTranslation();
 
   const insets = useSafeAreaInsets();
-  const { mealType, foodId, trainerFoodId, barcode, mealLogId, entryMode, initialName, voiceTranscript, scanPurpose } =
+  const { mealType, foodId, trainerFoodId, barcode, mealLogId, entryMode, initialName, initialKcal, voiceTranscript } =
     route.params;
 
   const session = useAuthStore((s) => s.session);
   const userId = session?.user.id;
+  const hasCoach = useHasCoach();
 
   const dayMeals = useNutritionStore((s) => s.meals);
   const loadMyFoods = useNutritionStore((s) => s.loadMyFoods);
@@ -242,33 +162,27 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
   const [name, setName] = useState(
     editMeal?.title ?? editMeal?.product_display_name ?? initialName ?? '',
   );
-  const [portion, setPortion] = useState(
-    editMeal?.portion_grams != null ? String(editMeal.portion_grams) : '100'
-  );
+  const [portion, setPortion] = useState(() => {
+    if (editMeal?.portion_grams != null) return String(editMeal.portion_grams);
+    return initialKcal ? '1' : '100';
+  });
   const [portionUnit, setPortionUnit] = useState<ServingUnit>(() => {
     if (editMeal?.portion_unit && isServingUnit(editMeal.portion_unit)) return editMeal.portion_unit;
-    return DEFAULT_SERVING_UNIT;
+    // Lo dictado ('milanesa con puré, 600 calorías') es por plato, no por 100 g.
+    return initialKcal ? 'unit' : DEFAULT_SERVING_UNIT;
   });
-  const [per100, setPer100] = useState<Per100 | null>(null);
-  const [kcalText, setKcalText] = useState(
-    editMeal?.energy_kcal != null ? formatMacroAmount(editMeal.energy_kcal) : '',
+  /** Macros del alimento por 100 g, por 100 ml o por unidad. */
+  const [per100, setPer100] = useState<StoredMacros | null>(
+    initialKcal ? { kcal: initialKcal, protein: null, carbs: null, fat: null } : null,
   );
-  const [proteinText, setProteinText] = useState(
-    editMeal?.protein_g != null ? formatMacroAmount(editMeal.protein_g) : '',
-  );
-  const [carbsText, setCarbsText] = useState(
-    editMeal?.carbs_g != null ? formatMacroAmount(editMeal.carbs_g) : '',
-  );
-  const [fatText, setFatText] = useState(
-    editMeal?.fat_g != null ? formatMacroAmount(editMeal.fat_g) : '',
-  );
-  const [mealTypeIdx, setMealTypeIdx] = useState(() => {
-    if (editMeal) {
-      const idx = MEAL_TYPES.indexOf(editMeal.meal_type);
-      if (idx >= 0) return idx;
-    }
-    return Math.max(MEAL_TYPES.indexOf(mealType), 0);
+  /** Totales a mano, cuando no hay un alimento del cual calcularlos. */
+  const [manual, setManual] = useState<StoredMacros>({
+    kcal: editMeal?.energy_kcal ?? null,
+    protein: editMeal?.protein_g ?? null,
+    carbs: editMeal?.carbs_g ?? null,
+    fat: editMeal?.fat_g ?? null,
   });
+  const [meal, setMeal] = useState<MealType>(editMeal?.meal_type ?? mealType);
   const [offProduct, setOffProduct] = useState<OffProduct | null>(null);
   const [offStatus, setOffStatus] = useState<OffStatus>(barcode !== undefined ? 'loading' : 'idle');
   const [selectedFood, setSelectedFood] = useState<FoodRow | null>(null);
@@ -305,46 +219,23 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
       const path = await uploadPrivateImage('meal-photos', userId, uri, `meal-${Date.now()}`);
       setMealPhotoPath(path);
     } catch {
-      useUiStore.getState().showToast('error', 'No pudimos subir la foto. Probá de nuevo.');
+      useUiStore.getState().showToast('error', currentTexts().nutrition.photo_error);
     } finally {
       setUploadingMealPhoto(false);
     }
   }, [userId]);
 
-  const pickMealPhoto = useCallback(() => {
-    Alert.alert('Foto de la comida', undefined, [
-      {
-        text: 'Tomar foto',
-        onPress: () => void (async () => {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') {
-            useUiStore.getState().showToast('error', 'Necesitamos permiso de cámara para sacar la foto.');
-            return;
-          }
-          const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true });
-          if (!result.canceled && result.assets[0]) await uploadMealPhoto(result.assets[0].uri);
-        })(),
-      },
-      {
-        text: 'Elegir de la galería',
-        onPress: () => void (async () => {
-          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true });
-          if (!result.canceled && result.assets[0]) await uploadMealPhoto(result.assets[0].uri);
-        })(),
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
-  }, [uploadMealPhoto]);
+  const pickMealPhoto = useCallback(async () => {
+    const uri = await pickPhoto(t.nutrition.meal_photo, { quality: 0.6 });
+    if (uri) await uploadMealPhoto(uri);
+  }, [uploadMealPhoto, t]);
 
   const remotePhoto = offProduct?.imageUrl ?? null;
   const showIconPicker = isCatalogCreate || isCatalogEdit;
 
   const scanAgain = useCallback(() => {
-    navigation.replace('BarcodeScanner', {
-      mealType: MEAL_TYPES[mealTypeIdx] ?? mealType,
-      purpose: scanPurpose ?? (isCatalogCreate ? 'create' : 'add'),
-    });
-  }, [navigation, mealTypeIdx, mealType, scanPurpose, isCatalogCreate]);
+    navigation.replace('BarcodeScanner', { mealType: meal });
+  }, [navigation, meal]);
 
   const applyOff = useCallback((product: OffProduct) => {
     applyOffProduct(product, { setOffProduct, setName, setPer100, setPortion, setOffStatus });
@@ -495,19 +386,31 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
   }, [trainerFoodId, userId, selectedTrainerFood, loadTrainerCatalog]);
 
   const portionNum = parsePortionAmount(portion, portionUnit);
-  const macroBasisUnit = resolveMacroBasisUnit({
-    offProduct: !!offProduct,
-    foodServingUnit: selectedTrainerFood?.serving_unit ?? selectedFood?.serving_unit,
-    portionUnit,
-  });
   const computed = per100
-    ? macrosForServing(per100, portionNum, macroBasisUnit)
-    : {
-        kcal: parseMacroAmount(kcalText) ?? 0,
-        protein: parseMacroAmount(proteinText) ?? 0,
-        carbs: parseMacroAmount(carbsText) ?? 0,
-        fat: parseMacroAmount(fatText) ?? 0,
-      };
+    ? macrosForServing(per100, portionNum, portionUnit)
+    : { kcal: manual.kcal ?? 0, protein: manual.protein ?? 0, carbs: manual.carbs ?? 0, fat: manual.fat ?? 0 };
+
+  /** Un alimento ya cargado se mide en su propia unidad: "100 g" de algo cargado por unidad no significa nada. */
+  const units = useMemo(() => {
+    if (isCatalogCreate || isCatalogEdit) return offProduct ? SERVING_UNITS.filter((unit) => unit.value !== 'unit') : SERVING_UNITS;
+    const linked = selectedFood ?? selectedTrainerFood ?? editMeal?.food_id ?? editMeal?.trainer_food_id ?? editMeal?.openfoodfacts_code;
+    return linked && (per100 || editMeal) ? SERVING_UNITS.filter((unit) => unit.value === portionUnit) : SERVING_UNITS;
+  }, [isCatalogCreate, isCatalogEdit, offProduct, selectedFood, selectedTrainerFood, editMeal, per100, portionUnit]);
+
+  const changePortion = (next: string) => {
+    setPortion(next);
+    // Al editar, los macros acompañan a la cantidad: 2 → 3 unidades son una vez y media.
+    const before = editMeal?.portion_grams ?? 0;
+    const amount = parsePortionAmount(next, portionUnit);
+    if (!editMeal || before <= 0 || amount <= 0 || portionUnit !== editMeal.portion_unit) return;
+    const scaled = (value: number | null, digits: number) => (value == null ? null : roundMacro((value * amount) / before, digits));
+    setManual({
+      kcal: scaled(editMeal.energy_kcal, 0),
+      protein: scaled(editMeal.protein_g, 1),
+      carbs: scaled(editMeal.carbs_g, 1),
+      fat: scaled(editMeal.fat_g, 1),
+    });
+  };
 
   const macroSource: MacroSource = offProduct
     ? 'openfoodfacts'
@@ -518,11 +421,6 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
         : voiceTranscript
           ? 'voice'
           : 'manual';
-
-  const mealTabs = useMemo(
-    () => MEAL_TYPES.map((type) => t.nutrition[mealLabelKey(type)]),
-    [t],
-  );
 
   const requiresMacroInput =
     isCatalogCreate ||
@@ -535,23 +433,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
     storedPer100 != null &&
     hasStoredMacros(storedPer100);
 
-  const showPer100MacrosEditor =
-    !readOnlyMeal &&
-    (isCatalogCreate || isCatalogEdit || barcode !== undefined || offProduct != null);
-
-  const updatePer100Field = (field: keyof Per100, text: string) => {
-    const parsed = parseMacroAmount(text);
-    setPer100((prev) => ({
-      kcal: prev?.kcal ?? null,
-      protein: prev?.protein ?? null,
-      carbs: prev?.carbs ?? null,
-      fat: prev?.fat ?? null,
-      [field]: parsed,
-    }));
-  };
-
-  const per100FieldValue = (value: number | null | undefined): string =>
-    value != null ? formatMacroAmount(value) : '';
+  const showPer100MacrosEditor = isCatalogCreate || isCatalogEdit;
 
   const showFormError = (messageKey: keyof typeof t.nutrition) => {
     hapticWarning();
@@ -608,7 +490,8 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
     }
   };
 
-  const onSaveCatalog = async () => {
+  /** El alimento nuevo queda en Creados; con `log`, además se suma a la comida. */
+  const onSaveCatalog = async (log: boolean) => {
     if (!userId) return;
     if (!validateBeforeSave()) return;
     const title = name.trim();
@@ -633,21 +516,39 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
       icon_key: iconKey,
     });
 
+    if (saved && hasCoach) await submitFoodForApproval(userId, saved);
+    const logged = saved !== null && log && (await addMeal(userId, {
+      mealType: meal,
+      title,
+      foodId: saved.id,
+      openfoodfactsCode: offProduct?.code ?? null,
+      macroSource,
+      portionGrams: servingAmount,
+      portionUnit,
+      kcal: computed.kcal,
+      protein: computed.protein,
+      carbs: computed.carbs,
+      fat: computed.fat,
+      iconKey,
+    }));
+
     setSaving(false);
-    if (saved) {
-      await submitFoodForApproval(userId, saved);
-      hapticSuccess();
-      useUiStore.getState().showToast('success', t.nutrition.food_saved_pending);
-      navigation.goBack();
-    } else {
+    if (!saved) {
       Alert.alert(t.nutrition.validation_title, t.nutrition.save_food_error, [{ text: t.ui.confirm }]);
+      return;
     }
+    // Si solo falló sumarlo a la comida, addMeal ya avisó y el alimento quedó guardado.
+    if (!log || logged) {
+      hapticSuccess();
+      useUiStore.getState().showToast('success', logged ? t.nutrition.meal_added : hasCoach ? t.nutrition.food_saved_pending : t.nutrition.food_saved);
+    }
+    navigation.goBack();
   };
 
   const onSave = async () => {
     if (readOnlyMeal) return;
     if (isCatalogCreate) {
-      await onSaveCatalog();
+      await onSaveCatalog(true);
       return;
     }
     if (isCatalogEdit) {
@@ -665,9 +566,9 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
       ? await updateMeal(mealLogId, {
           title,
           product_display_name: title,
-          meal_type: MEAL_TYPES[mealTypeIdx],
+          meal_type: meal,
           portion_grams: portionNum > 0 ? portionNum : null,
-          portion_unit: macroBasisUnit,
+          portion_unit: portionUnit,
           energy_kcal: computed.kcal,
           protein_g: computed.protein,
           carbs_g: computed.carbs,
@@ -676,14 +577,14 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
           photo_url: mealPhotoPath,
         })
       : await addMeal(userId, {
-          mealType: MEAL_TYPES[mealTypeIdx],
+          mealType: meal,
           title,
           foodId: selectedFood?.id ?? null,
           trainerFoodId: selectedTrainerFood?.id ?? null,
           openfoodfactsCode: offProduct?.code ?? null,
           macroSource,
           portionGrams: portionNum > 0 ? portionNum : null,
-          portionUnit: macroBasisUnit,
+          portionUnit,
           kcal: computed.kcal,
           protein: computed.protein,
           carbs: computed.carbs,
@@ -727,7 +628,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
 
   const onDeleteCatalogFood = () => {
     if (foodId === undefined) return;
-    Alert.alert(t.nutrition.delete_food_title, i18n(t.nutrition.delete_food_confirm, { name: name.trim() || 'este alimento' }), [
+    Alert.alert(t.nutrition.delete_food_title, i18n(t.nutrition.delete_food_confirm, { name: name.trim() || t.nutrition.this_food }), [
       { text: t.ui.cancel, style: 'cancel' },
       {
         text: t.ui.delete,
@@ -751,7 +652,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
   const offFailed = offStatus === 'error' || offStatus === 'notfound';
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
     <View style={styles.flex}>
       <ScrollView
         contentContainerStyle={{
@@ -767,14 +668,14 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
             {readOnlyMeal && isEdit
               ? t.nutrition.view_meal_title
               : isEdit
-                ? 'Editar comida'
+                ? t.nutrition.edit_meal
                 : isCatalogEdit
                   ? t.nutrition.edit_food_title
                   : isCatalogCreate
                     ? t.nutrition.create_food_title
-                    : 'Agregar comida'}
+                    : t.nutrition.add_meal}
           </AppText>
-          <IconButton icon="close" onPress={() => navigation.goBack()} accessibilityLabel="Cerrar" />
+          <IconButton icon="close" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.close} />
         </View>
 
         {readOnlyMeal ? (
@@ -783,13 +684,13 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
           </AppText>
         ) : null}
 
-        {isCatalogCreate || isCatalogEdit ? (
+        {isCatalogCreate ? (
           <AppText variant="body13" color={colors.text.tertiary} style={styles.catalogHint}>
-            {t.nutrition.create_food_hint}
+            {hasCoach ? t.nutrition.create_food_hint : t.nutrition.create_food_hint_own}
           </AppText>
         ) : null}
 
-        {isAddToMeal && name.trim() ? (
+        {isAddToMeal && (!isEdit || readOnlyMeal) && name.trim() ? (
           <View style={styles.heroRow}>
             <FoodIconThumb iconKey={iconKey} size={52} />
             <View style={styles.heroText}>
@@ -826,7 +727,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
                 </AppText>
                 <View style={styles.offErrorActions}>
                   <Pressable onPress={scanAgain} hitSlop={8} accessibilityRole="button">
-                    <AppText variant="body13SemiBold" color={colors.primary.default}>
+                    <AppText variant="body13SemiBold" color={colors.primary.text}>
                       {t.nutrition.scan_again}
                     </AppText>
                   </Pressable>
@@ -836,7 +737,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
                       hitSlop={8}
                       accessibilityRole="button"
                     >
-                      <AppText variant="body13SemiBold" color={colors.primary.default}>
+                      <AppText variant="body13SemiBold" color={colors.primary.text}>
                         {t.ui.retry}
                       </AppText>
                     </Pressable>
@@ -850,7 +751,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
                 <Image source={{ uri: remotePhoto }} style={styles.offImageSmall} contentFit="cover" />
                 <View style={styles.offInfo}>
                   <AppText variant="body12" color={colors.text.tertiary}>
-                    Referencia del producto
+                    {t.nutrition.product_ref}
                   </AppText>
                   <AppText variant="body13" color={colors.text.secondary} numberOfLines={1}>
                     {offProduct.brands ?? offProduct.productName}
@@ -861,10 +762,10 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
 
             {isCatalogCreate || isCatalogEdit || (isEdit && !readOnlyMeal) || (!readOnlyMeal && !name.trim()) ? (
               <Input
-                label="Nombre"
+                label={t.nutrition.food_name}
                 value={name}
                 onChangeText={setName}
-                placeholder="Ej: Milanesa con puré"
+                placeholder={t.nutrition.food_name_ph}
                 containerStyle={styles.field}
                 editable={!readOnlyMeal}
               />
@@ -879,33 +780,29 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
               </Card>
             ) : null}
 
-            {isAddToMeal && !readOnlyMeal ? (
+            {!isCatalogEdit && !readOnlyMeal ? (
               <Card style={styles.sectionCard}>
                 <AppText variant="caps12" color={colors.text.tertiary} style={styles.sectionTitle}>
-                  Comida
+                  {t.nutrition.meal_label}
                 </AppText>
-                <MealSegmented
-                  tabs={mealTabs}
-                  activeIndex={mealTypeIdx}
-                  onChange={setMealTypeIdx}
-                />
+                <MealTypePicker value={meal} onChange={setMeal} />
               </Card>
             ) : null}
 
             {isAddToMeal && !readOnlyMeal ? (
               <Card style={styles.sectionCard}>
                 <AppText variant="caps12" color={colors.text.tertiary} style={styles.sectionTitle}>
-                  Foto (opcional)
+                  {t.nutrition.photo_optional}
                 </AppText>
                 {mealPhotoPreviewUrl ? (
                   <View style={styles.mealPhotoRow}>
                     <Image source={{ uri: mealPhotoPreviewUrl }} style={styles.mealPhotoThumb} contentFit="cover" />
                     <View style={styles.mealPhotoActions}>
                       <Pressable onPress={pickMealPhoto} disabled={uploadingMealPhoto} accessibilityRole="button">
-                        <AppText variant="body13SemiBold" color={colors.primary.default}>Cambiar</AppText>
+                        <AppText variant="body13SemiBold" color={colors.primary.text}>{t.ui.change}</AppText>
                       </Pressable>
                       <Pressable onPress={() => setMealPhotoPath(null)} disabled={uploadingMealPhoto} accessibilityRole="button">
-                        <AppText variant="body13SemiBold" color={colors.states.error}>Quitar</AppText>
+                        <AppText variant="body13SemiBold" color={colors.states.error}>{t.ui.remove}</AppText>
                       </Pressable>
                     </View>
                   </View>
@@ -916,7 +813,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
                     ) : (
                       <>
                         <Ionicons name="camera-outline" size={22} color={colors.text.tertiary} />
-                        <AppText variant="body13SemiBold" color={colors.text.secondary}>Agregar foto</AppText>
+                        <AppText variant="body13SemiBold" color={colors.text.secondary}>{t.training.add_photo}</AppText>
                       </>
                     )}
                   </Pressable>
@@ -929,24 +826,26 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
               <AppText variant="caps12" color={colors.text.tertiary} style={styles.sectionTitle}>
                 {isCatalogCreate || isCatalogEdit ? t.nutrition.default_serving_label : t.nutrition.portion_label}
               </AppText>
-              <View style={styles.chipsRow}>
-                {SERVING_UNITS.map((unit) => (
-                  <Chip
-                    key={unit.value}
-                    label={unit.short}
-                    active={portionUnit === unit.value}
-                    onPress={() => {
-                      const nextUnit = unit.value;
-                      setPortionUnit(nextUnit);
-                      const parsed = parsePortionAmount(portion, nextUnit);
-                      setPortion(formatPortionAmount(parsed || defaultPortionAmount(nextUnit), nextUnit));
-                    }}
-                  />
-                ))}
-              </View>
+              {units.length > 1 ? (
+                <View style={styles.chipsRow}>
+                  {units.map((unit) => (
+                    <Chip
+                      key={unit.value}
+                      label={unit.short}
+                      active={portionUnit === unit.value}
+                      onPress={() => {
+                        const nextUnit = unit.value;
+                        setPortionUnit(nextUnit);
+                        // 100 g no son 100 unidades: al cambiar de tipo se arranca de lo habitual.
+                        if ((nextUnit === 'unit') !== (portionUnit === 'unit')) setPortion(String(defaultPortionAmount(nextUnit)));
+                      }}
+                    />
+                  ))}
+                </View>
+              ) : null}
               <Input
-                value={portion}
-                onChangeText={(text) => setPortion(sanitizePortionInput(text, portionUnit))}
+                value={decimalText(portion)}
+                onChangeText={(text) => changePortion(sanitizePortionInput(text, portionUnit))}
                 keyboardType={portionUnit === 'unit' ? 'number-pad' : 'decimal-pad'}
                 placeholder={portionUnit === 'unit' ? '1' : '100'}
                 containerStyle={styles.fieldCompact}
@@ -957,7 +856,7 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
                     key={amount}
                     label={quickPortionLabel(amount, portionUnit)}
                     active={portionNum === amount}
-                    onPress={() => setPortion(formatPortionAmount(amount, portionUnit))}
+                    onPress={() => changePortion(formatPortionAmount(amount, portionUnit))}
                   />
                 ))}
               </View>
@@ -967,58 +866,25 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
             {showPer100MacrosEditor ? (
               <Card style={styles.sectionCard}>
                 <AppText variant="caps12" color={colors.text.tertiary} style={styles.sectionTitle}>
-                  {t.nutrition.macros_per_100g}
+                  {macroReferenceLabel(portionUnit)}
                 </AppText>
-                <AppText variant="body12" color={colors.text.tertiary} style={styles.macrosHint}>
-                  {t.nutrition.macros_per_100g_hint}
-                </AppText>
-                <View style={styles.manualRow}>
-                  <Input
-                    label="Kcal"
-                    value={per100FieldValue(per100?.kcal)}
-                    onChangeText={(text) => updatePer100Field('kcal', sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                  <Input
-                    label={t.nutrition.proteins_label}
-                    value={per100FieldValue(per100?.protein)}
-                    onChangeText={(text) => updatePer100Field('protein', sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                </View>
-                <View style={styles.manualRow}>
-                  <Input
-                    label={t.nutrition.carbs_label}
-                    value={per100FieldValue(per100?.carbs)}
-                    onChangeText={(text) => updatePer100Field('carbs', sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                  <Input
-                    label={t.nutrition.fats_label}
-                    value={per100FieldValue(per100?.fat)}
-                    onChangeText={(text) => updatePer100Field('fat', sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                </View>
+                {offProduct ? (
+                  <AppText variant="body12" color={colors.text.tertiary} style={styles.macrosHint}>
+                    {t.nutrition.macros_per_100g_hint}
+                  </AppText>
+                ) : null}
+                <MacroFields value={per100} onChange={setPer100} />
               </Card>
             ) : null}
 
-            {(per100 || isEdit || Number(kcalText) > 0) ? (
+            {per100 || readOnlyMeal ? (
               <View style={styles.macroCardsRow}>
                 {(
                   [
-                    { label: 'kcal', value: String(computed.kcal) },
-                    { label: t.nutrition.proteins_label, value: `${formatMacroDisplay(computed.protein)} g` },
-                    { label: t.nutrition.carbs_label, value: `${formatMacroDisplay(computed.carbs)} g` },
-                    { label: t.nutrition.fats_label, value: `${formatMacroDisplay(computed.fat)} g` },
+                    { label: 'kcal', value: decimal(computed.kcal, 0) },
+                    { label: t.nutrition.proteins_label, value: `${decimal(computed.protein, 2)} g` },
+                    { label: t.nutrition.carbs_label, value: `${decimal(computed.carbs, 2)} g` },
+                    { label: t.nutrition.fats_label, value: `${decimal(computed.fat, 2)} g` },
                   ] as const
                 ).map((stat) => (
                   <View key={stat.label} style={styles.macroCard}>
@@ -1034,54 +900,19 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
             ) : null}
 
             {!showPer100MacrosEditor && !per100 && !readOnlyMeal ? (
-              <>
-                <View style={styles.manualRow}>
-                  <Input
-                    label="Kcal"
-                    value={kcalText}
-                    onChangeText={(text) => setKcalText(sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                  <Input
-                    label="Proteínas (g)"
-                    value={proteinText}
-                    onChangeText={(text) => setProteinText(sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                </View>
-                <View style={styles.manualRow}>
-                  <Input
-                    label="Carbos (g)"
-                    value={carbsText}
-                    onChangeText={(text) => setCarbsText(sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                  <Input
-                    label="Grasas (g)"
-                    value={fatText}
-                    onChangeText={(text) => setFatText(sanitizeMacroInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    containerStyle={styles.manualField}
-                  />
-                </View>
-              </>
+              <Card style={styles.sectionCard}>
+                <MacroFields value={manual} onChange={setManual} />
+              </Card>
             ) : null}
 
             {!readOnlyMeal ? (
             <Button
               label={
-                isCatalogCreate || isCatalogEdit
+                isCatalogEdit
                   ? t.nutrition.save_food
                   : isEdit
-                    ? 'Guardar cambios'
-                    : i18n(t.nutrition.add_to_meal, { meal: t.nutrition[mealLabelKey(MEAL_TYPES[Math.min(mealTypeIdx, MEAL_TYPES.length - 1)] ?? MEAL_TYPES[0]!)] })
+                    ? t.nutrition.save_changes
+                    : i18n(t.nutrition.add_to_meal, { meal: t.nutrition[mealLabelKey(meal)] })
               }
               onPress={() => void onSave()}
               loading={saving}
@@ -1090,11 +921,23 @@ export function FoodDetailScreen({ navigation, route }: Props): React.JSX.Elemen
             />
             ) : null}
 
+            {isCatalogCreate ? (
+              <Button
+                label={t.nutrition.save_food_only}
+                variant="ghost"
+                size="md"
+                disabled={saving}
+                onPress={() => void onSaveCatalog(false)}
+                fullWidth
+                style={styles.secondaryCta}
+              />
+            ) : null}
+
             {isEdit && !readOnlyMeal ? (
               <Pressable onPress={onDeleteMeal} accessibilityRole="button" style={styles.deleteButton}>
                 <Ionicons name="trash-outline" size={18} color={colors.states.error} />
                 <AppText variant="body16SemiBold" color={colors.states.error}>
-                  Eliminar
+                  {t.ui.delete}
                 </AppText>
               </Pressable>
             ) : null}
@@ -1190,26 +1033,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   catalogHint: {
     marginBottom: spacing.md,
   },
-  offCard: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: colors.surface.base,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  offImage: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface.elevated,
-  },
   offInfo: { flex: 1, justifyContent: 'center' },
-  offAttribution: { marginTop: spacing.xxs },
   field: { marginTop: spacing.md },
-  fieldLabel: { marginTop: spacing.md, marginBottom: spacing.xs },
   chipsRow: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm },
   macroCardsRow: {
     flexDirection: 'row',
@@ -1227,109 +1052,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     alignItems: 'center',
     gap: 2,
   },
-  statsRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface.base,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.md,
-    marginTop: spacing.md,
-  },
-  statCell: { flex: 1, alignItems: 'center', gap: spacing.xxs },
-  manualRow: { flexDirection: 'row', gap: spacing.sm },
-  manualField: { flex: 1, marginTop: spacing.md },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.md,
-    minHeight: layout.minHitTarget,
-  },
-  foodsEmpty: { paddingVertical: spacing.sm },
-  pickEmpty: {
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.xl,
-  },
-  pickEmptyBtn: { alignSelf: 'stretch' },
-  pickFooterBtn: { marginTop: spacing.lg },
-  pickTop: {
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border.subtle,
-  },
-  pickSearchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  pickSearchInput: { flex: 1, marginTop: 0 },
-  pickMealHint: { marginTop: -spacing.xxs },
-  pickSectionLabel: {
-    letterSpacing: 0.6,
-    marginTop: spacing.md,
-    marginBottom: spacing.xxs,
-  },
-  pickSectionLabelSpaced: {
-    letterSpacing: 0.6,
-    marginTop: spacing.lg,
-    marginBottom: spacing.xxs,
-  },
-  pickSectionEmpty: {
-    paddingVertical: spacing.sm,
-  },
-  recentMealRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  recentMealMain: { flex: 1, gap: 2 },
-  pickBottomBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface.base,
-    borderTopWidth: 1,
-    borderTopColor: colors.border.subtle,
-  },
-  pickBottomAction: {
-    alignItems: 'center',
-    gap: 4,
-    minWidth: 72,
-    paddingVertical: spacing.xxs,
-  },
-  switchModeLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-    marginBottom: spacing.sm,
-    minHeight: layout.minHitTarget,
-  },
-  foodRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface.base,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: radius.md,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  foodRowActive: { borderColor: colors.primary.default },
-  foodInfo: { flex: 1 },
-  starButton: { borderWidth: 0, width: 36, height: 36 },
-  pressed: { opacity: 0.7 },
+  secondaryCta: { marginTop: spacing.xs },
   cta: { marginTop: spacing.xl },
   deleteButton: {
     flexDirection: 'row',

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -130,7 +132,22 @@ export function ConsultationFormScreen({
     setAnswer(idx, (answers[idx] as string) === option ? '' : option);
   };
 
-  const handleSubmit = async () => {
+  const missing = answers.filter((answer) => (typeof answer === 'string' ? !answer.trim() : answer.length === 0)).length;
+
+  /** Se envía una sola vez: si quedaron preguntas sin responder, se avisa antes. */
+  const onSubmit = () => {
+    if (missing === 0) { void send(); return; }
+    Alert.alert(
+      missing === 1 ? 'Te falta una respuesta' : `Te faltan ${missing} respuestas`,
+      'Cuanto más completo esté, mejor se ajusta el plan a vos.',
+      [
+        { text: 'Seguir completando', style: 'cancel' },
+        { text: 'Enviar igual', onPress: () => void send() },
+      ],
+    );
+  };
+
+  const send = async () => {
     if (!profile?.id) return;
     setSaving(true);
 
@@ -163,7 +180,15 @@ export function ConsultationFormScreen({
 
   return (
     <SafeAreaView style={[s.safe, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      {/* En Android la ventana no se achica con el teclado; en iOS ya se ajusta la lista. */}
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+      <ScrollView
+        contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
 
         {/* Header */}
         <View style={s.header}>
@@ -267,9 +292,9 @@ export function ConsultationFormScreen({
         {/* Actions */}
         <View style={s.actions}>
           <TouchableOpacity
-            style={[s.btnPrimary, { backgroundColor: colors.primary.default }]}
-            onPress={() => void handleSubmit()}
-            disabled={saving}
+            style={[s.btnPrimary, { backgroundColor: colors.primary.default, opacity: missing === answers.length ? 0.5 : 1 }]}
+            onPress={onSubmit}
+            disabled={saving || missing === answers.length}
             activeOpacity={0.8}
           >
             {saving
@@ -286,6 +311,7 @@ export function ConsultationFormScreen({
         </View>
 
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -294,6 +320,7 @@ export function ConsultationFormScreen({
 
 function makeStyles(colors: Colors) {
   return StyleSheet.create({
+    flex: { flex: 1 },
     safe: { flex: 1 },
     scroll: { padding: spacing.lg, paddingBottom: 48 },
     header: { marginBottom: spacing.xl },

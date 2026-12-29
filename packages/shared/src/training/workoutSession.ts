@@ -81,28 +81,32 @@ export function parseRepsNumber(reps: string | null | undefined): number | null 
   return match ? Number.parseInt(match[0], 10) : null;
 }
 
-/** "3 × 10 · 20 kg · RPE 8", o cada valor separado con "/" si cambia entre series. */
-export function describeSetTargets(all: SetTarget[]): string {
+/**
+ * "3 × 10 · 20 kg · RPE 8", o cada valor separado con "/" si cambia entre series.
+ * Las repeticiones y los kilos que faltan en una serie son los de la anterior.
+ */
+export function describeSetTargets(all: SetTarget[], lang: 'es' | 'en' = 'es'): string {
   const working = all.filter((s) => s.type !== 'warmup');
   const targets = working.length > 0 ? working : all;
   const warmups = all.length - targets.length;
   const list = (values: string[]): string => (new Set(values).size === 1 ? values[0]! : values.join(' / '));
   const present = (values: (string | number | null | undefined)[]): string[] | null =>
-    values.some((v) => v != null && v !== '') ? values.map((v) => (v == null || v === '' ? '–' : String(v).replace('.', ','))) : null;
-  const reps = present(targets.map((s) => s.reps?.trim()));
-  const kg = present(targets.map((s) => s.kg));
+    values.some((v) => v != null && v !== '') ? values.map((v) => (v == null || v === '' ? '–' : lang === 'es' ? String(v).replace('.', ',') : String(v))) : null;
+  const carry = <T>(values: T[]): T[] => values.reduce<T[]>((done, v) => [...done, v == null || v === '' ? (done.at(-1) ?? v) : v], []);
+  const reps = present(carry(targets.map((s) => s.reps?.trim())));
+  const kg = present(carry(targets.map((s) => s.kg)));
   const rpe = present(targets.map((s) => s.rpe));
-  const parts = [reps ? (new Set(reps).size === 1 ? `${targets.length} × ${reps[0]}` : `${reps.join(' / ')} reps`) : `${targets.length} series`];
+  const parts = [reps ? (new Set(reps).size === 1 ? `${targets.length} × ${reps[0]}` : `${reps.join(' / ')} reps`) : `${targets.length} ${lang === 'es' ? 'series' : 'sets'}`];
   if (kg) parts.push(`${list(kg)} kg`);
   if (rpe) parts.push(`RPE ${list(rpe)}`);
-  return `${warmups > 0 ? `${warmups} de calentamiento + ` : ''}${parts.join(' · ')}`;
+  return `${warmups > 0 ? `${warmups} ${lang === 'es' ? 'de calentamiento' : 'warm-up'} + ` : ''}${parts.join(' · ')}`;
 }
 
-/** Lo que se ve en la columna "Serie": C, D, F o el número (el calentamiento no se numera). */
-export function setBadges(sets: { type?: SetType }[]): string[] {
+/** Lo que se ve en la columna "Serie": C (W en inglés), D, F o el número (el calentamiento no se numera). */
+export function setBadges(sets: { type?: SetType }[], lang: 'es' | 'en' = 'es'): string[] {
   let n = 0;
   return sets.map(({ type }) => {
-    if (type === 'warmup') return 'C';
+    if (type === 'warmup') return lang === 'es' ? 'C' : 'W';
     n += 1;
     return type === 'drop' ? 'D' : type === 'failure' ? 'F' : String(n);
   });
@@ -184,10 +188,6 @@ export function findPreviousSetsForExercise(
   return [];
 }
 
-export function formatPreviousSetLine(set: WorkoutSessionPreviousSet): string {
-  return `${set.weightKg} kg × ${set.reps}`;
-}
-
 export function findPreviousExerciseLabel(
   logs: { session_detail: WorkoutSessionDetail | null }[],
   exerciseId: string,
@@ -225,12 +225,13 @@ export function formatWorkoutVolume(volumeKg: number | null | undefined): string
   return `${volumeKg.toLocaleString('es-AR')} kg`;
 }
 
-export function formatWorkoutDuration(minutes: number | null | undefined, seconds: number | null | undefined): string {
-  const totalSeconds = seconds ?? (minutes != null ? minutes * 60 : 0);
-  if (totalSeconds <= 0) return '0 min';
-  const mins = Math.floor(totalSeconds / 60);
-  const hrs = Math.floor(mins / 60);
-  const rem = mins % 60;
-  if (hrs > 0) return `${hrs}h ${rem}min`;
-  return `${mins} min`;
+/** Cuánto duró un entrenamiento guardado. El cardio cargado a mano no usa `elapsed_seconds`. */
+export function workoutSeconds(log: { elapsed_seconds?: number | null; duration_seconds?: number | null; duration_min?: number | null }): number {
+  return log.elapsed_seconds || log.duration_seconds || (log.duration_min ?? 0) * 60;
+}
+
+export function formatWorkoutDuration(seconds: number): string {
+  const total = Math.floor(seconds / 60);
+  const hours = Math.floor(total / 60);
+  return hours > 0 ? `${hours}h ${total % 60}min` : `${total} min`;
 }

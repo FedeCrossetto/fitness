@@ -14,6 +14,8 @@ interface MealSectionCardProps {
   mealType: MealType;
   meals: MealLogRow[];
   myFoods: FoodRow[];
+  /** Direcciones temporales de las fotos, por ruta. */
+  photoUrls: Record<string, string>;
   readOnly?: boolean;
   onAdd: () => void;
   onMenuPress: () => void;
@@ -32,6 +34,7 @@ export function MealSectionCard({
   onDeleteMeal,
   meals,
   myFoods,
+  photoUrls,
 }: MealSectionCardProps): React.JSX.Element {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -74,6 +77,7 @@ export function MealSectionCard({
               {index > 0 ? <View style={styles.divider} /> : null}
               <MealFoodRow
                 meal={meal}
+                photoUrl={meal.photo_url ? photoUrls[meal.photo_url] : undefined}
                 brand={meal.food_id ? brandByFoodId.get(meal.food_id) : null}
                 iconKey={meal.icon_key ?? (meal.food_id ? iconKeyByFoodId.get(meal.food_id) : null)}
                 readOnly={readOnly}
@@ -89,7 +93,7 @@ export function MealSectionCard({
       {!readOnly ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Agregar a ${title}`}
+          accessibilityLabel={`${t.nutrition.add_meal}: ${title}`}
           onPress={onAdd}
           style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
         >

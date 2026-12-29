@@ -51,6 +51,7 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.health.READ_STEPS"
       ],
+      "blockedPermissions": ["android.permission.WRITE_CONTACTS"],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -100,6 +101,13 @@
         }
       ],
       "expo-web-browser",
+      "expo-sharing",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Reset Fit usa tus contactos para mostrarte quiénes ya tienen la app. No se guardan."
+        }
+      ],
       "@bacons/apple-targets",
       "expo-health-connect",
       [

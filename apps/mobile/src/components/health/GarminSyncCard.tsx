@@ -20,7 +20,7 @@ export function GarminSyncCard(): React.JSX.Element {
       <Card style={styles.card}>
         <View style={styles.row}>
           <View style={styles.iconWrap}>
-            <Ionicons name="watch-outline" size={18} color={colors.primary.default} />
+            <Ionicons name="watch-outline" size={18} color={colors.primary.text} />
           </View>
           <View style={styles.body}>
             <AppText variant="body16Medium" color={colors.text.primary}>

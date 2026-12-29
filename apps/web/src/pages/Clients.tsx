@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import type { PlanRow, PlanType, ProfileRow } from '@reset-fitness/shared/types/database';
-import type { Translations } from '@reset-fitness/shared';
+import type { PlanRow, PlanType, ProfileRow, SubscriptionStatus } from '@reset-fitness/shared/types/database';
+import { currentSubscription, matchesSearch, periodEnd, type Translations } from '@reset-fitness/shared';
+import { EvaluationRequestModal, type EvaluationRequest } from '@/components/EvaluationRequestModal';
 import { ManualPaymentModal } from '@/components/ManualPaymentModal';
 import { supabase, anyClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,10 +13,11 @@ import { useSupabaseQuery } from '@/hooks/useSupabaseQuery';
 import { buildInviteLink, getJoinBaseUrl } from '@/lib/inviteClient';
 import { deleteClientAccount } from '@/lib/clientAccounts';
 import { resolveAvatarUrl, initials } from '@/lib/avatarUrl';
+import { isoDay } from '@/lib/timestamps';
 import { ErrorState, LoadingRows } from '@/components/ui';
 import { DumbbellIcon, MoreVerticalIcon, PlusIcon, SearchIcon, TrashIcon, UsersIcon } from '@/components/icons';
 
-type Client = Pick<ProfileRow, 'id' | 'full_name' | 'goal' | 'created_at' | 'avatar_url'> & {
+type Client = Pick<ProfileRow, 'id' | 'full_name' | 'goal' | 'created_at' | 'avatar_url' | 'free_since'> & {
   client_status: 'pending' | 'active';
 };
 
@@ -26,15 +28,16 @@ const MENTORIA_STATUS_LABEL: Record<string, string> = {
   completed: 'Reunión hecha',
 };
 
-type ClientPlan =
-  | { kind: 'base'; label: string }
-  | { kind: 'mentoria'; label: string }
-  | { kind: 'none' };
+/** `pro` y `free` usan la app por su cuenta, sin un plan con entrenador. */
+type ClientPlan = { kind: 'base' | 'mentoria' | 'pro' | 'free'; label: string } | { kind: 'none' };
+
+const planBadgeClass = (kind: ClientPlan['kind']): string =>
+  `plan-badge${kind === 'mentoria' || kind === 'free' ? ` ${kind}` : ''}`;
 
 function PlanBadge({ plan }: { plan: ClientPlan }): React.JSX.Element {
   if (plan.kind === 'none') return <span className="muted">—</span>;
   return (
-    <span className={`plan-badge${plan.kind === 'mentoria' ? ' mentoria' : ''}`}>
+    <span className={planBadgeClass(plan.kind)}>
       {plan.label}
     </span>
   );
@@ -93,7 +96,7 @@ function Last7Days({ activeDays }: { activeDays: Set<string> | undefined }): Rea
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
+      const key = isoDay(d);
       out.push({ key, letter: WEEKDAY_LETTERS[d.getDay()]!, num: d.getDate(), active: !!activeDays?.has(key) });
     }
     return out;
@@ -177,9 +180,9 @@ export function ClientsPage(): React.JSX.Element {
   const userId = session?.user.id;
   const [clients, setClients] = useState<Client[]>([]);
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
-  const [tab, setTab] = useState<'active' | 'pending' | 'mentoria'>(() => {
+  const [tab, setTab] = useState<'active' | 'app' | 'pending' | 'mentoria'>(() => {
     const t = searchParams.get('tab');
-    return t === 'pending' || t === 'mentoria' ? t : 'active';
+    return t === 'app' || t === 'pending' || t === 'mentoria' ? t : 'active';
   });
   const [manualPayOpen, setManualPayOpen] = useState(false);
   const [manualPayClientId, setManualPayClientId] = useState<string | null>(null);
@@ -207,7 +210,8 @@ export function ClientsPage(): React.JSX.Element {
   // Todos los plan_id que un cliente alguna vez tuvo (cualquier status) — para
   // no confundir una Mentoría vencida con un lead nuevo en evaluation_requests.
   const [subPlanIdsByClient, setSubPlanIdsByClient] = useState<Map<string, Set<string>>>(new Map());
-  const [evaluationByClient, setEvaluationByClient] = useState<Map<string, { id: string; status: string }>>(new Map());
+  const [evaluationByClient, setEvaluationByClient] = useState<Map<string, EvaluationRequest>>(new Map());
+  const [openRequestId, setOpenRequestId] = useState<string | null>(null);
   // Días (YYYY-MM-DD) de los últimos 7 con al menos un entreno registrado, por cliente.
   const [last7ByClient, setLast7ByClient] = useState<Map<string, Set<string>>>(new Map());
 
@@ -216,14 +220,14 @@ export function ClientsPage(): React.JSX.Element {
   useEffect(() => { setQuery(searchParams.get('q') ?? ''); }, [searchParams]);
   useEffect(() => {
     const t = searchParams.get('tab');
-    if (t === 'pending' || t === 'mentoria') setTab(t);
+    if (t === 'app' || t === 'pending' || t === 'mentoria') setTab(t);
   }, [searchParams]);
 
   const { data: clientsData, loading, error, refetch } = useSupabaseQuery<Client[]>(
     async () => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, full_name, goal, created_at, client_status, avatar_url')
+        .select('id, full_name, goal, created_at, client_status, avatar_url, free_since')
         .eq('trainer_id', userId!)
         .order('created_at', { ascending: false });
       if (error) throw error;
@@ -275,12 +279,14 @@ export function ClientsPage(): React.JSX.Element {
       const [{ data: subRows }, { data: evalRows }] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('user_id, plan_id, status, expires_at, created_at, amount_ars, mp_preapproval_id')
+          .select('user_id, plan_id, status, started_at, expires_at, created_at, amount_ars, mp_preapproval_id, mp_status, apple_original_id, apple_renews, plan:plans(plan_type)')
           .in('user_id', clientIds)
+          // Un checkout que se abrió y no se pagó no es un plan.
+          .neq('status', 'pending')
           .order('created_at', { ascending: false }),
         supabase
           .from('evaluation_requests')
-          .select('id, client_id, status, created_at')
+          .select('*')
           .eq('trainer_id', userId)
           .order('created_at', { ascending: false }),
       ]);
@@ -288,13 +294,18 @@ export function ClientsPage(): React.JSX.Element {
       type SubRow = {
         user_id: string;
         plan_id: string;
-        status: string;
+        status: SubscriptionStatus | null;
+        started_at: string | null;
         expires_at: string | null;
         amount_ars: number | null;
         mp_preapproval_id: string | null;
+        mp_status: string | null;
+        apple_original_id: string | null;
+        apple_renews: boolean;
+        plan: { plan_type: PlanType } | null;
       };
-      const rows = (subRows as SubRow[] | null) ?? [];
-      const now = new Date();
+      const rows = (subRows as unknown as SubRow[] | null) ?? [];
+      const rowsByClient = new Map<string, SubRow[]>();
 
       const subMap = new Map<string, string>();
       const subExtraMap = new Map<string, { amount_ars: number | null; mp_preapproval_id: string | null; expires_at: string | null }>();
@@ -308,21 +319,22 @@ export function ClientsPage(): React.JSX.Element {
         const planIds = planIdsByClient.get(row.user_id) ?? new Set<string>();
         planIds.add(row.plan_id);
         planIdsByClient.set(row.user_id, planIds);
-
-        if (subMap.has(row.user_id)) continue;
-        if (row.status !== 'active') continue;
-        if (row.expires_at && new Date(row.expires_at) < now) continue;
-        subMap.set(row.user_id, row.plan_id);
-        subExtraMap.set(row.user_id, { amount_ars: row.amount_ars, mp_preapproval_id: row.mp_preapproval_id, expires_at: row.expires_at });
+        rowsByClient.set(row.user_id, [...(rowsByClient.get(row.user_id) ?? []), row]);
+      }
+      for (const [clientId, own] of rowsByClient) {
+        const row = currentSubscription(own);
+        if (!row) continue;
+        subMap.set(clientId, row.plan_id);
+        subExtraMap.set(clientId, { amount_ars: row.amount_ars, mp_preapproval_id: row.mp_preapproval_id, expires_at: periodEnd(row) });
       }
       setActiveSubByClient(subMap);
       setActiveSubExtraByClient(subExtraMap);
       setLatestSubByClient(latestSubMap);
       setSubPlanIdsByClient(planIdsByClient);
 
-      const evalMap = new Map<string, { id: string; status: string }>();
-      for (const row of (evalRows as { id: string; client_id: string; status: string }[] | null) ?? []) {
-        if (!evalMap.has(row.client_id)) evalMap.set(row.client_id, { id: row.id, status: row.status });
+      const evalMap = new Map<string, EvaluationRequest>();
+      for (const row of (evalRows as unknown as EvaluationRequest[] | null) ?? []) {
+        if (!evalMap.has(row.client_id)) evalMap.set(row.client_id, row);
       }
       setEvaluationByClient(evalMap);
     })();
@@ -335,7 +347,7 @@ export function ClientsPage(): React.JSX.Element {
     const clientIds = clientsData.map((s) => s.id);
     const since = new Date();
     since.setDate(since.getDate() - 6);
-    const sinceStr = since.toISOString().slice(0, 10);
+    const sinceStr = isoDay(since);
     void (async () => {
       const { data } = await supabase
         .from('workout_logs')
@@ -374,13 +386,19 @@ export function ClientsPage(): React.JSX.Element {
     for (const s of clients) {
       const planId = activeSubByClient.get(s.id);
       const planRow = planId ? plans.find((p) => p.id === planId) : undefined;
-      if (planRow) {
+      if (planRow?.plan_type === 'pro') {
+        map.set(s.id, { kind: 'pro', label: 'R3SET Pro' });
+      } else if (planRow) {
         map.set(s.id, {
           kind: planRow.plan_type === 'mentoria' ? 'mentoria' : 'base',
           label: planRow.plan_type === 'mentoria' ? 'Mentoría 1 a 1' : 'Base',
         });
+      } else if (s.free_since) {
+        map.set(s.id, { kind: 'free', label: 'Gratis' });
       } else if (
+        s.client_status === 'pending' &&
         !latestSubByClient.has(s.id) &&
+        evaluationByClient.has(s.id) &&
         evaluationByClient.get(s.id)?.status !== 'dismissed'
       ) {
         // Lead pre-pago: pidió evaluación de Mentoría pero nunca tuvo ninguna
@@ -434,7 +452,7 @@ export function ClientsPage(): React.JSX.Element {
     return map;
   }, [clients, activeSubByClient, activeSubExtraByClient, plans, priceOverrides]);
 
-  const markEvaluationCompleted = async (clientId: string) => {
+  const markEvaluationCompleted = async (clientId: string, quiet = false) => {
     const row = evaluationByClient.get(clientId);
     if (!row) return;
     const { error } = await anyClient.from('evaluation_requests').update({ status: 'completed' }).eq('id', row.id);
@@ -447,7 +465,7 @@ export function ClientsPage(): React.JSX.Element {
       next.set(clientId, { ...row, status: 'completed' });
       return next;
     });
-    showToast('success', 'Reunión marcada como hecha');
+    if (!quiet) showToast('success', 'Reunión marcada como hecha');
   };
 
   // Saca al cliente de "Solicitudes de Mentoría" sin tocar su cuenta (mismo
@@ -502,6 +520,10 @@ export function ClientsPage(): React.JSX.Element {
     setClients((prev) => prev.map((s) => (
       s.id === manualPayClientId ? { ...s, client_status: 'active' } : s
     )));
+    // Activarla responde la solicitud, aunque no se haya marcado la reunión.
+    if (manualPayPlanType === 'mentoria' && evaluationByClient.get(manualPayClientId)?.status === 'pending') {
+      void markEvaluationCompleted(manualPayClientId, true);
+    }
     void refetch();
   };
 
@@ -525,13 +547,15 @@ export function ClientsPage(): React.JSX.Element {
   // (no solo client_status='active'). Un cliente aprobado sin suscripción
   // real cae en "Sin plan activo" junto con los pending — evita que aparezca
   // en Activos con "—" en la columna Plan sin explicación.
-  const hasRealPlan = (id: string) => (planByClient.get(id)?.kind ?? 'none') !== 'none';
+  const usesAppAlone = (id: string) => ['pro', 'free'].includes(planByClient.get(id)?.kind ?? '');
+  const hasRealPlan = (id: string) => (planByClient.get(id)?.kind ?? 'none') !== 'none' && !usesAppAlone(id);
   const active  = useMemo(
     () => clients.filter((s) => s.client_status === 'active' && hasRealPlan(s.id)),
     [clients, planByClient],
   );
+  const appOnly = useMemo(() => clients.filter((s) => usesAppAlone(s.id)), [clients, planByClient]);
   const pending = useMemo(
-    () => clients.filter((s) => s.client_status === 'pending' || (s.client_status === 'active' && !hasRealPlan(s.id))),
+    () => clients.filter((s) => !usesAppAlone(s.id) && (s.client_status === 'pending' || !hasRealPlan(s.id))),
     [clients, planByClient],
   );
   // Cualquier cliente (activo o pendiente) con una solicitud de Mentoría 1 a 1
@@ -553,15 +577,10 @@ export function ClientsPage(): React.JSX.Element {
     }),
     [clients, evaluationByClient, activeSubByClient, everHadMentoriaByClient, plans],
   );
-  const current = tab === 'active' ? active : tab === 'pending' ? pending : mentoriaRequests;
+  const current = { active, app: appOnly, pending, mentoria: mentoriaRequests }[tab];
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return current;
-    return current.filter(
-      (s) => (s.full_name ?? '').toLowerCase().includes(q) || (s.goal ?? '').toLowerCase().includes(q)
-    );
-  }, [current, query]);
+  const filtered = useMemo(() => current.filter((s) => matchesSearch(query, s.full_name, s.goal)), [current, query]);
+  const openRequest = openRequestId ? evaluationByClient.get(openRequestId) : undefined;
 
   return (
     <div>
@@ -650,6 +669,13 @@ export function ClientsPage(): React.JSX.Element {
           <span className="clients-tab-count">{active.length}</span>
         </button>
         <button
+          className={`clients-tab${tab === 'app' ? ' active' : ''}`}
+          onClick={() => setTab('app')}
+        >
+          Gratis y Pro
+          <span className="clients-tab-count">{appOnly.length}</span>
+        </button>
+        <button
           className={`clients-tab${tab === 'pending' ? ' active' : ''}`}
           onClick={() => setTab('pending')}
         >
@@ -695,6 +721,8 @@ export function ClientsPage(): React.JSX.Element {
             <div className="t">
               {tab === 'active'
                 ? (clients.length === 0 ? 'Todavía no hay alumnos' : 'Sin resultados')
+                : tab === 'app'
+                  ? 'Nadie usa la app por su cuenta'
                 : tab === 'pending'
                   ? 'Sin clientes pendientes'
                   : 'Sin solicitudes de Mentoría 1 a 1'}
@@ -702,6 +730,8 @@ export function ClientsPage(): React.JSX.Element {
             <p className="muted" style={{ margin: 0 }}>
               {tab === 'active' && clients.length === 0
                 ? 'Compartí tu código de invitación para que se sumen al registrarse.'
+                : tab === 'app'
+                  ? 'Acá aparecen quienes siguen gratis o pagan R3SET Pro, sin un plan tuyo.'
                 : tab === 'pending'
                   ? 'Cuando un alumno se registre aparecerá aquí para que lo apruebes.'
                   : tab === 'mentoria'
@@ -709,15 +739,15 @@ export function ClientsPage(): React.JSX.Element {
                     : 'Probá con otro término de búsqueda.'}
             </p>
           </div>
-        ) : tab === 'active' ? (
+        ) : tab === 'active' || tab === 'app' ? (
           /* ── Active table (look & feel: app.hevycoach.com/clients) ── */
-          <table>
+          <table className="clients-table">
             <thead>
               <tr>
                 <th>Cliente</th>
                 <th>Plan</th>
                 <th>Últimos 7 días</th>
-                <th>Se unió</th>
+                <th className="clients-joined">Se unió</th>
                 <th>Vence</th>
                 <th></th>
               </tr>
@@ -732,7 +762,7 @@ export function ClientsPage(): React.JSX.Element {
                         <ClientAvatar name={s.full_name} url={s.avatar_url} />
                         <div>
                           <div className="cell-name">{s.full_name ?? 'Alumno'}</div>
-                          <div className="cell-sub">Acceso completo</div>
+                          <div className="cell-sub">{tab === 'app' ? 'Usa la app por su cuenta' : 'Acceso completo'}</div>
                         </div>
                       </div>
                     </td>
@@ -743,7 +773,7 @@ export function ClientsPage(): React.JSX.Element {
                         return (
                           <button
                             type="button"
-                            className={`plan-badge${planType === 'mentoria' ? ' mentoria' : ''}`}
+                            className={planBadgeClass(plan.kind)}
                             onClick={(e) => { e.stopPropagation(); openManualPayment(s.id, planType); }}
                             title="Cambiar plan / registrar pago"
                           >
@@ -754,10 +784,10 @@ export function ClientsPage(): React.JSX.Element {
                       <BillingWarningIcons warnings={billingWarningsByClient.get(s.id)} t={t} i18n={i18n} />
                     </td>
                     <td><Last7Days activeDays={last7ByClient.get(s.id)} /></td>
-                    <td className="muted">
+                    <td className="muted clients-date clients-joined">
                       {new Date(s.created_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
-                    <td className="muted">
+                    <td className="muted clients-date">
                       {expiresAt
                         ? new Date(expiresAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
                         : '—'}
@@ -777,13 +807,12 @@ export function ClientsPage(): React.JSX.Element {
           </table>
         ) : tab === 'pending' ? (
           /* ── Pending table ── */
-          <table>
+          <table className="clients-table">
             <thead>
               <tr>
                 <th>Cliente</th>
                 <th>Objetivo</th>
                 <th>Plan</th>
-                <th>Facturación</th>
                 <th>Venció</th>
                 <th>Solicitó</th>
                 <th>Acción</th>
@@ -805,8 +834,7 @@ export function ClientsPage(): React.JSX.Element {
                   </td>
                   <td className="muted">{s.goal ?? '—'}</td>
                   <td><PlanBadge plan={planByClient.get(s.id) ?? { kind: 'none' }} /></td>
-                  <td className="muted">—</td>
-                  <td className="muted">
+                  <td className="muted clients-date">
                     {vencidoAt
                       ? new Date(vencidoAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
                       : '—'}
@@ -857,25 +885,28 @@ export function ClientsPage(): React.JSX.Element {
               {filtered.map((s) => {
                 const ev = evaluationByClient.get(s.id);
                 return (
-                  <tr key={s.id}>
+                  <tr key={s.id} className="row-clickable" title="Ver la solicitud" onClick={() => setOpenRequestId(s.id)}>
                     <td>
                       <div className="cell-user">
                         <ClientAvatar name={s.full_name} url={s.avatar_url} />
                         <div>
                           <div className="cell-name">{s.full_name ?? 'Alumno'}</div>
-                          <div className="cell-sub">{s.client_status === 'active' ? 'Upgrade a Mentoría' : 'Nuevo alumno'}</div>
+                          <div className="cell-sub">{s.client_status === 'active' || usesAppAlone(s.id) ? 'Upgrade a Mentoría' : 'Nuevo alumno'}</div>
                         </div>
                       </div>
                     </td>
                     <td>
-                      <span className={`plan-badge${s.client_status === 'active' ? '' : ' mentoria'}`}>
-                        {s.client_status === 'active' ? 'Activo (Base)' : 'Pendiente'}
-                      </span>
+                      {usesAppAlone(s.id) ? <PlanBadge plan={planByClient.get(s.id)!} /> : (
+                        <span className={`plan-badge${s.client_status === 'active' ? '' : ' mentoria'}`}>
+                          {s.client_status === 'active' ? 'Activo (Base)' : 'Pendiente'}
+                        </span>
+                      )}
                     </td>
                     <td className="muted">{MENTORIA_STATUS_LABEL[ev?.status ?? 'pending'] ?? ev?.status ?? '—'}</td>
-                    <td className="muted">{timeAgo(s.created_at)}</td>
+                    <td className="muted">{timeAgo(ev?.created_at ?? s.created_at)}</td>
                     <td>
-                      <div className="client-pending-actions">
+                      <div className="client-pending-actions" onClick={(e) => e.stopPropagation()}>
+                        <button className="btn secondary sm" onClick={() => setOpenRequestId(s.id)}>Ver</button>
                         {ev?.status !== 'completed' ? (
                           <button
                             className="btn secondary sm"
@@ -907,6 +938,15 @@ export function ClientsPage(): React.JSX.Element {
           </table>
         )}
       </div>
+
+      {openRequest ? (
+        <EvaluationRequestModal
+          request={openRequest}
+          onClose={() => setOpenRequestId(null)}
+          onMeetingDone={openRequest.status === 'completed' ? undefined : () => { setOpenRequestId(null); void markEvaluationCompleted(openRequest.client_id); }}
+          onActivate={() => { setOpenRequestId(null); openManualPayment(openRequest.client_id, 'mentoria'); }}
+        />
+      ) : null}
 
       {confirmDeleteId && clientToDelete && (
         <div className="modal-backdrop" onClick={() => !deletingId && setConfirmDeleteId(null)}>
@@ -979,6 +1019,13 @@ export function ClientsPage(): React.JSX.Element {
         .last7-cell.active .last7-letter { color: rgba(255,255,255,0.8); }
         .last7-cell.active .last7-num { color: #fff; }
 
+        .cell-user .cell-name, .clients-date { white-space: nowrap; }
+        @media (max-width: 1240px) { .clients-joined { display: none; } }
+        @media (max-width: 1100px) {
+          .clients-table th, .clients-table td { padding-left: 10px; padding-right: 10px; }
+          .last7-row { gap: 2px; }
+          .last7-cell { width: 26px; }
+        }
         .client-pending-actions {
           display: flex; align-items: center; gap: 8px; justify-content: flex-end;
         }

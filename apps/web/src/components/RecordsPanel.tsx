@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { PersonalRecord } from '@reset-fitness/shared';
+import { matchesSearch, type PersonalRecord } from '@reset-fitness/shared';
 import type { PersonalRecordRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { fetchExerciseCatalog } from '@/lib/exerciseCatalog';
@@ -10,8 +10,6 @@ import { DumbbellIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/icon
 type CatalogExercise = { id: string; name: string; image_url: string | null; metadata: unknown };
 
 const kg = (n: number): string => `${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })} kg`;
-const normalize = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const matches = (name: string, query: string): boolean => { const n = normalize(name); return normalize(query).split(/\s+/).filter(Boolean).every((w) => n.includes(w)); };
 const todayIso = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function fmtDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
@@ -41,7 +39,7 @@ export function RecordsPanel({ clientId }: { clientId: string }): React.JSX.Elem
 
   const nameOf = (r: PersonalRecord): string => r.name_es || r.name;
   const rows = useMemo(
-    () => (records ?? []).filter((r) => matches(nameOf(r), query)).sort((a, b) => b.weight_on.localeCompare(a.weight_on) || nameOf(a).localeCompare(nameOf(b))),
+    () => (records ?? []).filter((r) => matchesSearch(query, nameOf(r))).sort((a, b) => b.weight_on.localeCompare(a.weight_on) || nameOf(a).localeCompare(nameOf(b))),
     [records, query],
   );
   const names = useMemo(() => new Map((records ?? []).map((r) => [r.exercise_id, nameOf(r)])), [records]);
@@ -145,7 +143,7 @@ function AddRecordModal({ clientId, onClose, onSaved }: { clientId: string; onCl
   }, [busy, onClose]);
 
   const results = useMemo(
-    () => (catalog ?? []).filter((e) => matches(`${e.label} ${e.name}`, query)).slice(0, 60),
+    () => (catalog ?? []).filter((e) => matchesSearch(query, e.label, e.name)).slice(0, 60),
     [catalog, query],
   );
 

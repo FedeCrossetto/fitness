@@ -63,17 +63,17 @@ export function MetricCard({
                   <Ionicons
                     name={labelBadgeIcon}
                     size={13}
-                    color={labelBadgeColor ?? colors.primary.default}
+                    color={labelBadgeColor ?? colors.primary.text}
                   />
                 ) : null}
-                <AppText variant="body12Medium" color={labelBadgeColor ?? colors.primary.default}>
+                <AppText variant="body12Medium" color={labelBadgeColor ?? colors.primary.text}>
                   {labelBadge}
                 </AppText>
               </View>
             ) : null}
           </View>
         </View>
-        {icon ? <Ionicons name={icon} size={16} color={accent ?? colors.primary.default} /> : null}
+        {icon ? <Ionicons name={icon} size={16} color={accent ?? colors.primary.text} /> : null}
       </View>
       <View style={styles.valueRow}>
         <AppText variant={size === 'large' ? 'metricLarge' : 'metricMedium'} color={colors.text.primary}>
@@ -88,7 +88,7 @@ export function MetricCard({
       {delta ? (
         <AppText
           variant="body12Medium"
-          color={deltaPositive ? colors.primary.default : colors.text.tertiary}
+          color={deltaPositive ? colors.primary.text : colors.text.tertiary}
         >
           {delta}
         </AppText>

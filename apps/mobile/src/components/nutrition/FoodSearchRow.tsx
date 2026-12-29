@@ -49,7 +49,7 @@ export function FoodSearchRow({
   const renderRightActions = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
     <SwipeDeleteAction
       translation={translation}
-      label={`Eliminar ${food.name}`}
+      label={`${t.ui.delete} ${food.name}`}
       onPress={handleDelete}
       style={styles.deletePressable}
       iconStyle={styles.deleteAction}
@@ -59,7 +59,7 @@ export function FoodSearchRow({
   const row = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Elegir ${food.name}`}
+      accessibilityLabel={food.name}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -72,7 +72,7 @@ export function FoodSearchRow({
           </AppText>
         </View>
         <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1}>
-          {food.brand?.trim() || 'Genérico'}
+          {food.brand?.trim() || t.nutrition.generic}
         </AppText>
         {pendingApproval ? (
           <AppText variant="body12" color={colors.states.warning}>
@@ -93,7 +93,7 @@ export function FoodSearchRow({
       {onEdit ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Editar ${food.name}`}
+          accessibilityLabel={`${t.ui.edit} ${food.name}`}
           onPress={(e) => {
             e.stopPropagation();
             onEdit();
@@ -108,7 +108,7 @@ export function FoodSearchRow({
       {onToggleFavorite ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={food.is_favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+          accessibilityLabel={food.is_favorite ? t.nutrition.favorite_remove : t.nutrition.favorite_add}
           onPress={(e) => {
             e.stopPropagation();
             onToggleFavorite();

@@ -95,9 +95,21 @@ export const EQUIPMENT_OPTIONS = [
   'Solo peso corporal',
 ] as const;
 
-export const ONBOARDING_STEPS = [
+export interface OnboardingStep {
+  key: 'profile' | 'body' | 'training' | 'details' | 'about' | 'goal';
+  title: string;
+  subtitle: string;
+}
+
+export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   { key: 'profile',  title: 'SOBRE VOS',          subtitle: 'DATOS DE CONTACTO Y UBICACIÓN' },
   { key: 'body',     title: 'TU CUERPO',          subtitle: 'TU ENTRENADOR USA ESTO PARA ARMAR TU PLAN' },
   { key: 'training', title: 'TU ENTRENAMIENTO',   subtitle: 'OBJETIVOS, NIVEL Y HÁBITOS ACTUALES' },
   { key: 'details',  title: 'DETALLES',           subtitle: 'DISPONIBILIDAD, EQUIPAMIENTO Y SALUD' },
-] as const;
+];
+
+/** La encuesta de quien usa la app sin entrenador: solo lo que la app necesita. */
+export const ALONE_ONBOARDING_STEPS: readonly OnboardingStep[] = [
+  { key: 'about', title: 'SOBRE VOS',     subtitle: 'DOS PASOS Y YA ENTRÁS' },
+  { key: 'goal',  title: 'TU OBJETIVO',   subtitle: 'QUÉ BUSCÁS Y CUÁNTO ENTRENASTE' },
+];

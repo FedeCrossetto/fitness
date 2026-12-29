@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, radius, spacing, typography, layout, useTheme, useThemedStyles } from '../../theme';
 import { AppText } from './AppText';
 import { IconButton } from './IconButton';
+import { useTranslation } from '../../stores/i18nStore';
 
 interface InputProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -24,6 +25,7 @@ export function Input({
   const [hidden, setHidden] = useState(Boolean(secureTextEntry));
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
 
   return (
     <View style={containerStyle}>
@@ -53,7 +55,7 @@ export function Input({
           <IconButton
             icon={hidden ? 'eye-outline' : 'eye-off-outline'}
             onPress={() => setHidden((v) => !v)}
-            accessibilityLabel={hidden ? 'Mostrar contraseña' : 'Ocultar contraseña'}
+            accessibilityLabel={hidden ? t.ui.show_password : t.ui.hide_password}
             backgroundColor="transparent"
             size={18}
             color={colors.text.tertiary}

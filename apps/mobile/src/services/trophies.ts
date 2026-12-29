@@ -26,9 +26,7 @@ function buildLastWeek(dateSet: Set<string>): boolean[] {
 }
 
 export async function getTrophyStats(userId: string): Promise<TrophyStats> {
-  const since = new Date();
-  since.setDate(since.getDate() - 90);
-  const sinceISO = since.toISOString().slice(0, 10);
+  const sinceISO = addDays(todayISO(), -90);
 
   const [{ count, error: countErr }, { data, error: dataErr }] = await Promise.all([
     supabase

@@ -4,8 +4,9 @@ import * as WebBrowser from 'expo-web-browser';
 import type { Session } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { supabase, anyClient } from '../lib/supabase';
-import { clearCache, invalidateCache } from '../lib/cache';
+import { supabase, anyClient, readStoredSession, signOutHere } from '../lib/supabase';
+import { clearCache, invalidateCache, readCache, writeCache } from '../lib/cache';
+import { useAccessStore } from './accessStore';
 import { useBrandingStore } from './brandingStore';
 import { useProgressStore } from './progressStore';
 import { resetAllStores } from './resetAllStores';
@@ -17,22 +18,17 @@ import {
   readPendingInviteCode,
   savePendingInviteCode,
 } from '../services/invite';
-import {
-  clearSubscriptionAccessCache,
-  resolveSubscriptionAccess,
-  syncClientActivationIfPaid,
-} from '../services/payments';
-import { INVITE_REQUIRED_MESSAGE } from '../services/clientAccess';
+import { INVITE_REQUIRED_MESSAGE, isStaffProfile } from '../services/clientAccess';
+import { unregisterPushToken } from '../services/notifications';
+import { saveSocialSettings } from '../services/social';
 import { completeOAuthFromUrl, getOAuthRedirectUri, getOAuthReturnUri, getNativeAuthCallbackUri } from '../lib/oauthRedirect';
 import type { ProfileRow, UserProfileRow } from '../types/database';
 import { mirrorOAuthAvatar } from '@reset-fitness/shared/auth/mirrorOAuthAvatar';
-import { todayISO } from '../lib/dates';
 import type { OnboardingFormData } from '../screens/auth/onboardingTypes';
 
 WebBrowser.maybeCompleteAuthSession();
 
 export type OAuthProvider = 'apple' | 'google';
-export type AuthIntent = 'login' | 'signup';
 /** Resultado de signUp: sesión inmediata, requiere verificar email, o error. */
 export type SignUpOutcome = 'session' | 'verify' | 'error';
 
@@ -62,20 +58,23 @@ interface AuthState {
   signUp: (email: string, password: string, fullName: string, trainerCode?: string) => Promise<SignUpOutcome>;
   verifyEmailOtp: (email: string, token: string, password?: string) => Promise<boolean>;
   resendEmailOtp: (email: string) => Promise<boolean>;
-  signInWithOAuth: (provider: OAuthProvider, trainerCode?: string, intent?: AuthIntent) => Promise<boolean>;
+  signInWithOAuth: (provider: OAuthProvider, trainerCode?: string) => Promise<boolean>;
   linkTrainer: (code: string) => Promise<boolean>;
   resetPassword: (email: string) => Promise<{ status: 'sent' | 'oauth' | 'error'; provider?: string }>;
-  updatePassword: (newPassword: string) => Promise<boolean>;
+  /** expired: el link del mail ya se usó o venció. */
+  updatePassword: (newPassword: string) => Promise<'ok' | 'expired' | 'error'>;
   completeOnboarding: (data: OnboardingFormData) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
   signOut: (forced?: boolean) => Promise<void>;
+  /** Borra la cuenta y todos los datos en el servidor, y cierra la sesión. false = no se pudo. */
+  deleteAccount: () => Promise<boolean>;
   clearError: () => void;
   forcedSignOut: boolean;
   bumpEvaluationGate: () => void;
 }
 
 function messageFor(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
+  const raw = (error as { message?: string } | null)?.message ?? String(error);
   if (raw.includes('código') || raw.includes('invitación') || raw.includes('entrenador')) return raw;
   if (raw.includes('Invalid login credentials')) {
     return 'Email o contraseña incorrectos. Si te registraste con Google o Apple, usá esos botones.';
@@ -97,7 +96,7 @@ function messageFor(error: unknown): string {
   if (raw.includes('For security purposes') || raw.includes('rate limit') || raw.includes('after')) {
     return 'Esperá unos segundos antes de pedir otro código.';
   }
-  if (raw.toLowerCase().includes('network')) return 'Sin conexión. Revisá tu internet e intentá de nuevo.';
+  if (/network|failed to fetch/i.test(raw)) return 'Sin conexión. Revisá tu internet e intentá de nuevo.';
   if (raw.includes('row-level security') || raw.includes('permission denied')) {
     return 'No tenés permiso para guardar estos datos. Contactá a tu entrenador.';
   }
@@ -150,20 +149,48 @@ function buildOnboardingResponses(data: OnboardingFormData): { label: string; ty
   return entries;
 }
 
-async function loadProfiles(userId: string): Promise<{ profile: ProfileRow | null; userProfile: UserProfileRow | null }> {
+interface Account {
+  /** null = la cuenta ya no existe. */
+  profile: ProfileRow | null;
+  userProfile: UserProfileRow | null;
+  needsOnboarding: boolean;
+}
+
+const accountKey = (userId: string): string => `account:${userId}`;
+const ONBOARDING_DONE_PREFIX = 'onboarding_completed_';
+
+/**
+ * Si falta la encuesta inicial. La de quien tiene entrenador queda guardada en su cuenta, así no se
+ * repite al cambiar de teléfono; de la corta, la de quien usa la app por su cuenta, queda el objetivo.
+ */
+async function needsSurvey(userId: string, profile: ProfileRow | null): Promise<boolean> {
+  if (!profile || isStaffProfile(profile)) return false;
+  if (profile.free_since) return !profile.goal;
+  if ((await AsyncStorage.getItem(ONBOARDING_DONE_PREFIX + userId).catch(() => null)) === 'true') return false;
+  const { data, error } = await anyClient.from('consultation_responses').select('id').eq('client_id', userId).limit(1);
+  if (data?.length) void markOnboardingDone(userId);
+  return !error && !data?.length;
+}
+
+/**
+ * El perfil, el nivel de acceso y si falta la encuesta van juntos: entre los tres deciden qué pantalla
+ * se ve. Falla si no hay conexión.
+ */
+async function fetchAccount(userId: string): Promise<Account> {
   const [profileRes, userProfileRes] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase.from('user_profiles').select('*').eq('user_id', userId).maybeSingle(),
+    useAccessStore.getState().refresh(userId),
   ]);
-  let profile = profileRes.data ?? null;
-  if (profile) {
-    profile = await syncClientActivationIfPaid(userId, profile);
-    await resolveSubscriptionAccess(userId);
-  }
-  return {
-    profile,
-    userProfile: userProfileRes.data ?? null,
+  const error = profileRes.error ?? userProfileRes.error;
+  if (error) throw error;
+  const account: Account = {
+    profile: profileRes.data,
+    userProfile: userProfileRes.data,
+    needsOnboarding: await needsSurvey(userId, profileRes.data),
   };
+  if (account.profile) void writeCache(accountKey(userId), account);
+  return account;
 }
 
 /** Marca el login del alumno (profiles.last_login_at) para el panel del coach. */
@@ -173,10 +200,10 @@ function touchLastLogin(): void {
   });
 }
 
-async function finishAuthSession(session: Session): Promise<{ profile: ProfileRow | null; userProfile: UserProfileRow | null }> {
+async function finishAuthSession(session: Session): Promise<Account> {
   await applyPendingInviteLink();
   touchLastLogin();
-  const result = await loadProfiles(session.user.id);
+  const result = await fetchAccount(session.user.id);
 
   const mirroredUrl = await mirrorOAuthAvatar(supabase, session.user.id, {
     stored: result.profile?.avatar_url,
@@ -187,22 +214,6 @@ async function finishAuthSession(session: Session): Promise<{ profile: ProfileRo
   }
 
   return result;
-}
-
-const ONBOARDING_DONE_PREFIX = 'onboarding_completed_';
-
-/**
- * Flag explícito "completó la encuesta de onboarding" (por usuario).
- * El flag es la única fuente de verdad: si está en falso, se re-pide la encuesta
- * desde el primer paso (aunque la cuenta tenga datos de una encuesta anterior).
- */
-async function readOnboardingDone(userId: string, _profile: ProfileRow | null): Promise<boolean> {
-  try {
-    const stored = await AsyncStorage.getItem(ONBOARDING_DONE_PREFIX + userId);
-    return stored === 'true';
-  } catch {
-    return false;
-  }
 }
 
 async function markOnboardingDone(userId: string): Promise<void> {
@@ -229,30 +240,17 @@ function syncStoredProfile(session: Session, profile: ProfileRow | null): void {
   });
 }
 
-async function commitSession(
-  session: Session,
-  profile: ProfileRow | null,
-  userProfile: UserProfileRow | null,
-  needsOnboarding?: boolean,
-): Promise<void> {
-  const resolvedNeedsOnboarding = needsOnboarding ?? !(await readOnboardingDone(session.user.id, profile));
-  setAuthState(session, profile, userProfile, resolvedNeedsOnboarding);
+async function commitSession(session: Session, account: Account): Promise<void> {
+  setAuthState(session, account);
   void AsyncStorage.setItem('onboarding_marketing_shown', 'true');
-  syncStoredProfile(session, profile);
   await useBrandingStore.getState().load();
 }
 
-function setAuthState(
-  session: Session,
-  profile: ProfileRow | null,
-  userProfile: UserProfileRow | null,
-  needsOnboarding: boolean,
-): void {
+function setAuthState(session: Session, account: Account): void {
+  const { profile } = account;
   useAuthStore.setState({
     session,
-    profile,
-    userProfile,
-    needsOnboarding,
+    ...account,
     loading: false,
     oauthProvider: null,
     initializing: false,
@@ -281,6 +279,36 @@ export async function clearEasyLoginData(): Promise<void> {
     SecureStore.deleteItemAsync('easy_login_credentials').catch(() => {}),
   ]);
 }
+
+/** Entra con la sesión guardada. Falla si no hay conexión; `false` = no hay sesión que sirva. */
+async function openSession(): Promise<boolean> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session) return false;
+  const account = await finishAuthSession(data.session);
+  if (!account.profile) {
+    await clearEasyLoginData();
+    await signOutHere();
+    useAuthStore.setState({ session: null, profile: null, userProfile: null, needsOnboarding: false, forcedSignOut: true });
+    return false;
+  }
+  await commitSession(data.session, account);
+  return true;
+}
+
+/** Sin conexión, o con una muy lenta: la app abre con lo último que se supo de la cuenta. */
+async function openSavedAccount(): Promise<void> {
+  const session = await readStoredSession();
+  if (!session) return;
+  const [account] = await Promise.all([
+    readCache<Account>(accountKey(session.user.id)),
+    useAccessStore.getState().restore(session.user.id),
+  ]);
+  if (account?.profile && useAuthStore.getState().initializing) useAuthStore.setState({ session, ...account, initializing: false });
+}
+
+/** Cuánto se espera a la conexión antes de abrir con lo guardado. */
+const SLOW_CONNECTION_MS = 3000;
 
 let authListenerRegistered = false;
 let profileChannel: ReturnType<typeof supabase.channel> | null = null;
@@ -317,6 +345,11 @@ function ensureAuthListener(): void {
   });
 
   supabase.auth.onAuthStateChange((event, session) => {
+    // De la sesión con la que arranca la app se ocupa checkSession. Sin conexión acá llega vacía.
+    if (event === 'INITIAL_SESSION') {
+      if (session) subscribeProfileDeletion(session.user.id);
+      return;
+    }
     if (!session) {
       // voluntarySignOut=true → el usuario cerró sesión a propósito (perfil guardado para EasyLogin).
       // voluntarySignOut=false + wasSignedIn → logout externo (token inválido, cuenta eliminada).
@@ -338,9 +371,10 @@ function ensureAuthListener(): void {
     }
     subscribeProfileDeletion(session.user.id);
 
-    // Token renovado silenciosamente por Supabase — solo actualizamos la sesión.
-    if (event === 'TOKEN_REFRESHED') {
+    // Token renovado silenciosamente por Supabase. Si la app había abierto sin conexión, además pone al día la cuenta.
+    if (event === 'TOKEN_REFRESHED' && useAuthStore.getState().session) {
       useAuthStore.setState({ session });
+      void useAuthStore.getState().refreshProfile();
       return;
     }
 
@@ -361,11 +395,7 @@ function ensureAuthListener(): void {
     useAuthStore.setState({ session, profile: null, userProfile: null, loading: true });
     void (async () => {
       try {
-        const { profile, userProfile } = await finishAuthSession(session);
-        const onboardingDone = await readOnboardingDone(session.user.id, profile);
-        setAuthState(session, profile, userProfile, !onboardingDone);
-        syncStoredProfile(session, profile);
-        await useBrandingStore.getState().load();
+        await commitSession(session, await finishAuthSession(session));
       } catch {
         useAuthStore.setState({ loading: false });
       }
@@ -392,33 +422,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   checkSession: async () => {
     ensureAuthListener();
+    const opening = openSession();
+    const slow = new Promise<never>((_, reject) => { setTimeout(() => reject(new Error('slow')), SLOW_CONNECTION_MS); });
     try {
-      const { data } = await supabase.auth.getSession();
-      const session = data.session;
-      if (session) {
-        const { profile, userProfile } = await finishAuthSession(session);
-        if (!profile) {
-          await clearEasyLoginData();
-          await supabase.auth.signOut();
-          set({ session: null, profile: null, userProfile: null, needsOnboarding: false, initializing: false, forcedSignOut: true });
-          return;
-        }
-        const onboardingDone = await readOnboardingDone(session.user.id, profile);
-        set({
-          session,
-          profile,
-          userProfile,
-          needsOnboarding: !onboardingDone,
-          initializing: false,
-        });
-        syncStoredProfile(session, profile);
-        await useBrandingStore.getState().load();
-      } else {
-        set({ session: null, profile: null, userProfile: null, initializing: false });
-      }
+      await Promise.race([opening, slow]);
     } catch {
-      set({ initializing: false });
+      await openSavedAccount();
+      // Sin nada guardado no queda más que esperar.
+      if (get().initializing) await opening.catch(() => undefined);
     }
+    set({ initializing: false });
   },
 
   signIn: async (email, password) => {
@@ -426,18 +439,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      const { profile, userProfile } = await finishAuthSession(data.session!);
-      if (!profile) {
+      const account = await finishAuthSession(data.session!);
+      if (!account.profile) {
         // Credenciales válidas pero sin fila en `profiles` (cuenta borrada desde
         // la webapp): sin este chequeo, commitSession igual armaba una sesión
         // con profile null y RootNavigator no sabía a qué gate mandar al
         // usuario. Mismo criterio que checkSession() al restaurar sesión.
-        await supabase.auth.signOut();
+        await signOutHere();
         await clearEasyLoginData();
         set({ loading: false, error: 'Esta cuenta ya no existe. Creá una cuenta nueva o contactá a tu entrenador.' });
         return false;
       }
-      await commitSession(data.session!, profile, userProfile);
+      await commitSession(data.session!, account);
       void SecureStore.setItemAsync('easy_login_credentials', JSON.stringify({ email: email.trim(), password }));
       return true;
     } catch (error) {
@@ -521,7 +534,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  signInWithOAuth: async (provider, trainerCode, intent = 'login') => {
+  signInWithOAuth: async (provider, trainerCode) => {
     set({ loading: true, oauthProvider: provider, error: null });
     try {
       const pending = trainerCode?.trim() || (await readPendingInviteCode()) || 'RESETINV';
@@ -550,9 +563,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No se pudo iniciar sesión.');
 
-      const { profile, userProfile } = await finishAuthSession(session);
-      const isNewSignup = intent === 'signup' || !profile?.goal;
-      await commitSession(session, profile, userProfile, isNewSignup);
+      await commitSession(session, await finishAuthSession(session));
       return true;
     } catch (error) {
       set({ loading: false, oauthProvider: null, error: messageFor(error) });
@@ -580,8 +591,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       await clearPendingInviteCode();
-      const { profile, userProfile } = await loadProfiles(session.user.id);
-      set({ profile, userProfile, loading: false, error: null });
+      set({ ...(await fetchAccount(session.user.id)), loading: false, error: null });
       await useBrandingStore.getState().load();
       return true;
     } catch (error) {
@@ -600,6 +610,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           'custom-confirm-password-reset',
           { body: { email: pending.email, token: pending.token, new_password: newPassword } },
         );
+        // El largo y los datos ya se validaron: un 400 es el link.
+        if ((error?.context as Response | undefined)?.status === 400) return 'expired';
         if (error || !data?.ok) throw new Error(data?.error ?? 'No pudimos actualizar la contraseña.');
         set({ pendingPasswordReset: null });
         // Sin esto, el usuario quedaba sin sesión (este flujo nunca tuvo una) y caía a
@@ -613,16 +625,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // llegue a mostrar "¡Contraseña actualizada!" (la promesa de este
         // signIn recién vuelve a la pantalla después de que el store ya
         // cambió). Queda en manos del botón "Continuar" de esa pantalla.
-        return await get().signIn(pending.email, newPassword);
+        return (await get().signIn(pending.email, newPassword)) ? 'ok' : 'error';
       }
       // Legacy: sesión de recovery nativa de Supabase (por si ese flujo se reactiva).
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
       set({ needsPasswordReset: false });
-      return true;
+      return 'ok';
     } catch (err) {
       if (__DEV__) console.warn('[updatePassword]', err);
-      return false;
+      return 'error';
     }
   },
 
@@ -654,94 +666,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const weight = data.shareBodyLater ? NaN : Number.parseFloat(data.weightKg.replace(',', '.'));
       // Columnas de sexo biológico solo aceptan male/female; "other" se guarda en responses.
       const dbGender = data.gender === 'male' || data.gender === 'female' ? data.gender : null;
-      const responses = buildOnboardingResponses(data);
+      // Las respuestas son para el entrenador: quien usa la app por su cuenta contesta la encuesta corta.
+      const alone = !!profile?.free_since;
       const fullName = `${data.firstName.trim()} ${data.lastName.trim()}`.trim();
 
       const { error: rpcError } = await supabase.rpc('save_client_onboarding_intake', {
-        p_phone: fullPhone,
+        p_phone: alone ? profile.phone ?? '' : fullPhone,
         p_goal: goal,
         p_level: level,
         p_gender: dbGender,
         p_weight_kg: Number.isFinite(weight) && weight > 0 ? weight : null,
-        p_responses: responses,
+        p_responses: alone ? null : buildOnboardingResponses(data),
         p_full_name: fullName || null,
       });
 
-      if (rpcError) {
-        const missingRpc =
-          rpcError.code === 'PGRST202'
-          || rpcError.message.includes('Could not find the function')
-          || rpcError.message.includes('save_client_onboarding_intake');
+      if (rpcError) throw rpcError;
 
-        if (!missingRpc) throw rpcError;
-
-        if (__DEV__) console.warn('[onboarding] RPC unavailable, using direct writes:', rpcError.message);
-
-        const [profileRes, userProfileRes] = await Promise.all([
-          supabase
-            .from('profiles')
-            .update({ goal, phone: fullPhone || null, ...(fullName ? { full_name: fullName } : {}) })
-            .eq('id', userId)
-            .select()
-            .single(),
-          supabase
-            .from('user_profiles')
-            .update({ level, ...(fullName ? { full_name: fullName } : {}) })
-            .eq('user_id', userId)
-            .select()
-            .single(),
-        ]);
-        if (profileRes.error) throw profileRes.error;
-        if (userProfileRes.error) throw userProfileRes.error;
-
-        if (dbGender && Number.isFinite(weight) && weight > 0) {
-          const { error: measureError } = await supabase.from('body_measurements').upsert(
-            {
-              user_id: userId,
-              date: todayISO(),
-              gender: dbGender,
-              weight_kg: weight,
-            },
-            { onConflict: 'user_id,date' },
-          );
-          if (measureError) throw measureError;
-        }
-
-        const trainerId = profileRes.data.trainer_id ?? profile?.trainer_id;
-        if (trainerId) {
-          const { error: intakeError } = await anyClient.from('consultation_responses').upsert(
-            {
-              client_id: userId,
-              trainer_id: trainerId,
-              responses,
-              submitted_at: new Date().toISOString(),
-            },
-            { onConflict: 'client_id,trainer_id' },
-          );
-          if (intakeError) throw intakeError;
-        }
-
-        await markOnboardingDone(userId);
-        set({
-          profile: profileRes.data,
-          userProfile: userProfileRes.data,
-          needsOnboarding: false,
-          loading: false,
-        });
-        syncStoredProfile(session, profileRes.data);
-        await refreshProgressMeasurements(userId);
-        return true;
-      }
-
-      await markOnboardingDone(userId);
-      const { profile: nextProfile, userProfile: nextUserProfile } = await loadProfiles(userId);
-      set({
-        profile: nextProfile,
-        userProfile: nextUserProfile,
-        needsOnboarding: false,
-        loading: false,
-      });
-      syncStoredProfile(session, nextProfile);
+      // De acá sale el cuerpo 3D, aunque no haya cargado el peso.
+      if (data.gender) await saveSocialSettings(userId, { sex: data.gender });
+      if (!alone) await markOnboardingDone(userId);
+      const account = await fetchAccount(userId);
+      set({ ...account, needsOnboarding: false, loading: false });
+      syncStoredProfile(session, account.profile);
       await refreshProgressMeasurements(userId);
       return true;
     } catch (error) {
@@ -754,28 +700,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const { session } = get();
     if (!session) return;
     try {
-      const { profile, userProfile } = await loadProfiles(session.user.id);
-      if (!profile) {
+      const account = await fetchAccount(session.user.id);
+      if (get().session?.user.id !== session.user.id) return;
+      if (!account.profile) {
         // Cuenta eliminada mientras la app estaba activa. Easy login primero,
         // luego signOut para que el navigator no lea el perfil viejo.
         await clearEasyLoginData();
-        await supabase.auth.signOut();
+        await signOutHere();
         return; // onAuthStateChange limpia el estado
       }
-      set({ profile, userProfile });
-      syncStoredProfile(session, profile);
+      set(account);
+      syncStoredProfile(session, account.profile);
       await useBrandingStore.getState().load();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      // Si el JWT expiró, intentamos refrescarlo en lugar de quedar en loop.
-      if (msg.includes('JWT') || msg.includes('token')) {
-        const { data } = await supabase.auth.refreshSession();
-        if (data.session) {
-          const { profile, userProfile } = await loadProfiles(data.session.user.id);
-          set({ session: data.session, profile, userProfile });
-          syncStoredProfile(data.session, profile);
-        }
-      }
+    } catch {
+      // Sin conexión sigue con lo que ya sabía.
     }
   },
 
@@ -783,6 +721,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ loading: true });
     try {
       if (forced) await clearEasyLoginData();
+      const userId = useAuthStore.getState().session?.user.id;
+      // Sin señal no se queda esperando.
+      if (userId && !forced) await Promise.race([unregisterPushToken(userId).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
       unsubscribeProfileDeletion();
       resetAllStores();
       if (forced) {
@@ -790,10 +731,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } else {
         voluntarySignOut = true; // indica a onAuthStateChange que no borre el perfil guardado
       }
-      await supabase.auth.signOut();
+      await signOutHere();
       await clearCache();
       await clearPendingInviteCode();
-      clearSubscriptionAccessCache();
       useBrandingStore.getState().clear();
     } finally {
       set({
@@ -805,6 +745,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: null,
       });
     }
+  },
+
+  deleteAccount: async () => {
+    // Que el aviso de "tu cuenta se eliminó" no se adelante a la respuesta.
+    unsubscribeProfileDeletion();
+    const { data, error } = await supabase.functions.invoke<{ ok?: boolean }>('delete-account', { body: {} });
+    if (error || !data?.ok) {
+      if (__DEV__) console.warn('[deleteAccount]', error);
+      const userId = get().session?.user.id;
+      if (userId) subscribeProfileDeletion(userId);
+      return false;
+    }
+    await get().signOut(true);
+    return true;
   },
 
   clearError: () => set({ error: null }),

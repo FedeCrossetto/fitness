@@ -14,10 +14,9 @@ import type {
   UserProfileRow,
   WorkoutLogRow,
   PlanRow,
-  PlanType,
 } from '@reset-fitness/shared/types/database';
 import { supabase, anyClient } from '@/lib/supabase';
-import { TERMS_VERSION, APP_TERMS_URL } from '@reset-fitness/shared';
+import { APP_TERMS_URL, currentSubscription, isAutoRenewing, isLiveSubscription, periodEnd, TERMS_VERSION, workoutSeconds } from '@reset-fitness/shared';
 import { ClientProgramPanel } from '@/components/ClientProgramPanel';
 import { WorkoutFeed } from '@/components/WorkoutPost';
 import { BodyMeasurementsPanel } from '@/components/BodyMeasurementsPanel';
@@ -65,13 +64,17 @@ interface ConsultationResponse {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Profile = Pick<ProfileRow, 'id' | 'full_name' | 'goal' | 'phone' | 'avatar_url' | 'created_at' | 'assigned_program_key' | 'terms_accepted_at' | 'terms_version'> & {
+type Profile = Pick<ProfileRow, 'id' | 'full_name' | 'goal' | 'phone' | 'avatar_url' | 'created_at' | 'assigned_program_key' | 'free_since' | 'terms_accepted_at' | 'terms_version'> & {
   client_status?: 'pending' | 'active';
 };
 
-type ClientSubscription = Pick<SubscriptionRow, 'id' | 'status' | 'expires_at' | 'started_at' | 'mp_preapproval_id'> & {
+type ClientSubscription = Pick<SubscriptionRow, 'id' | 'status' | 'expires_at' | 'started_at' | 'mp_preapproval_id' | 'apple_original_id'> & {
+  /** Hasta cuándo pagó, sin los días de gracia que suma el servidor. */
+  period_end: string | null;
+  /** Se cobra sola, con Mercado Pago o con Apple. */
+  renews: boolean;
   plan_name: string | null;
-  plan_type: PlanType | null;
+  plan_type: string | null;
   /** La frecuencia de facturación elegida fue soft-deleted por el entrenador
    * — el alumno sigue renovando igual, pero ya no está en el catálogo activo. */
   plan_deleted: boolean;
@@ -102,31 +105,41 @@ function subscriptionStatusLabel(status: SubscriptionRow['status']): string {
   return '—';
 }
 
-type SubscriptionRowBase = Pick<SubscriptionRow, 'id' | 'status' | 'expires_at' | 'started_at' | 'plan_id' | 'mp_preapproval_id' | 'amount_ars'>;
+type SubscriptionWithPlan = Pick<SubscriptionRow, 'id' | 'status' | 'expires_at' | 'started_at' | 'plan_id' | 'mp_preapproval_id' | 'mp_status' | 'amount_ars' | 'apple_original_id' | 'apple_renews'> & {
+  plan: Pick<PlanRow, 'name' | 'deleted_at' | 'price_ars' | 'plan_type'> | null;
+};
 
-/** Resuelve el estado completo de la suscripción (plan, precio vigente, flags)
- * a partir de la fila cruda de `subscriptions` — usado tanto en la carga
- * inicial del cliente como al recargar después de un pago manual. */
-async function resolveClientSubscription(row: SubscriptionRowBase, trainerId: string | undefined): Promise<ClientSubscription> {
+/** El plan de hoy (o el último que tuvo) con su precio vigente y sus avisos —
+ * usado tanto en la carga inicial del cliente como al recargar después de un
+ * pago manual. */
+async function fetchClientSubscription(clientId: string, trainerId: string | undefined): Promise<ClientSubscription | null> {
+  const { data } = await supabase
+    .from('subscriptions')
+    .select('id, status, expires_at, started_at, plan_id, mp_preapproval_id, mp_status, amount_ars, apple_original_id, apple_renews, plan:plans(name, deleted_at, price_ars, plan_type)')
+    .eq('user_id', clientId)
+    // Un checkout que se abrió y no se pagó no es un plan.
+    .neq('status', 'pending')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  const rows = (data as unknown as SubscriptionWithPlan[] | null) ?? [];
+  const row = currentSubscription(rows) ?? rows[0];
+  if (!row) return null;
   let status = row.status;
   if (status === 'active' && row.expires_at && new Date(row.expires_at) < new Date()) {
     status = 'expired';
   }
-  const [{ data: plan }, { data: override }] = await Promise.all([
-    supabase.from('plans').select('name, deleted_at, price_ars, plan_type').eq('id', row.plan_id).maybeSingle(),
-    // Precio propio del entrenador para un plan built-in: sin esto, se
-    // comparaba contra el precio crudo del catálogo global en vez de lo
-    // que este entrenador realmente cobra.
-    trainerId
-      ? supabase
-          .from('trainer_plan_prices')
-          .select('price_ars')
-          .eq('trainer_id', trainerId)
-          .eq('plan_id', row.plan_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
-  const planRow = plan as { name: string; deleted_at: string | null; price_ars: number; plan_type: PlanType | null } | null;
+  // Precio propio del entrenador para un plan built-in: sin esto, se
+  // comparaba contra el precio crudo del catálogo global en vez de lo
+  // que este entrenador realmente cobra.
+  const { data: override } = trainerId
+    ? await supabase
+        .from('trainer_plan_prices')
+        .select('price_ars')
+        .eq('trainer_id', trainerId)
+        .eq('plan_id', row.plan_id)
+        .maybeSingle()
+    : { data: null };
+  const planRow = row.plan;
   const effectivePrice = (override as { price_ars: number } | null)?.price_ars ?? planRow?.price_ars;
   // El cobro recurrente vive en MercadoPago, no se actualiza solo cuando
   // el entrenador edita el precio — flaggeamos para que lo arregle
@@ -144,8 +157,11 @@ async function resolveClientSubscription(row: SubscriptionRowBase, trainerId: st
     id: row.id,
     status,
     expires_at: row.expires_at,
+    period_end: periodEnd(row),
+    renews: isAutoRenewing(row),
     started_at: row.started_at,
     mp_preapproval_id: row.mp_preapproval_id,
+    apple_original_id: row.apple_original_id,
     plan_name: planRow?.name ?? null,
     plan_type: planRow?.plan_type ?? null,
     plan_deleted: !!planRow?.deleted_at,
@@ -230,8 +246,8 @@ export function ClientDetailPage(): React.JSX.Element {
     if (!clientId) return;
     let active = true;
     void (async () => {
-      const [{ data: p }, { data: up }, { data: bm }, { data: wl }, { data: ml }, { data: msgs }, { data: ws }, { data: ic }, { data: cr }, { data: pp }, { data: sub }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, goal, phone, avatar_url, created_at, client_status, assigned_program_key, terms_accepted_at, terms_version').eq('id', clientId).maybeSingle(),
+      const [{ data: p }, { data: up }, { data: bm }, { data: wl }, { data: ml }, { data: msgs }, { data: ws }, { data: ic }, { data: cr }, { data: pp }, sub] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, goal, phone, avatar_url, created_at, client_status, free_since, assigned_program_key, terms_accepted_at, terms_version').eq('id', clientId).maybeSingle(),
         supabase.from('user_profiles').select('*').eq('user_id', clientId).maybeSingle(),
         supabase.from('body_measurements').select('*').eq('user_id', clientId).order('date', { ascending: false }).limit(10),
         supabase.from('workout_logs').select('*').eq('user_id', clientId).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(20),
@@ -241,13 +257,7 @@ export function ClientDetailPage(): React.JSX.Element {
         anyClient.from('image_consent_acceptances').select('id, full_name, accepted_at, document_snapshot, document_title, signature_data, status').eq('client_id', clientId).maybeSingle(),
         anyClient.from('consultation_responses').select('responses, submitted_at').eq('client_id', clientId).maybeSingle(),
         supabase.from('progress_photos').select('*').eq('user_id', clientId).order('created_at', { ascending: false }),
-        supabase
-          .from('subscriptions')
-          .select('id, status, expires_at, started_at, plan_id, mp_preapproval_id, amount_ars')
-          .eq('user_id', clientId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
+        fetchClientSubscription(clientId, trainerProfile?.id),
       ]);
       if (!active) return;
       setProfile((p as Profile | null) ?? null);
@@ -261,12 +271,7 @@ export function ClientDetailPage(): React.JSX.Element {
       setImageConsent((ic as ImageConsentAcceptance | null) ?? false);
       setConsultation((cr as ConsultationResponse | null) ?? false);
 
-      if (sub) {
-        const row = sub as SubscriptionRowBase;
-        setSubscription(await resolveClientSubscription(row, trainerProfile?.id));
-      } else {
-        setSubscription(null);
-      }
+      setSubscription(sub);
       setLoading(false);
     })();
     return () => { active = false; };
@@ -300,10 +305,7 @@ export function ClientDetailPage(): React.JSX.Element {
 
   const stats = useMemo(() => {
     const completed = workouts.filter((w) => w.completed);
-    const totalMin = completed.reduce((acc, w) => {
-      const min = w.duration_min ?? (w.duration_seconds != null ? Math.round(w.duration_seconds / 60) : 0);
-      return acc + min;
-    }, 0);
+    const totalMin = Math.round(completed.reduce((acc, w) => acc + workoutSeconds(w), 0) / 60);
     const withRpe = completed.filter((w) => w.rpe != null);
     const avgRpe = withRpe.length > 0
       ? (withRpe.reduce((acc, w) => acc + (w.rpe ?? 0), 0) / withRpe.length).toFixed(1)
@@ -315,19 +317,7 @@ export function ClientDetailPage(): React.JSX.Element {
 
   const reloadSubscription = useCallback(async () => {
     if (!clientId) return;
-    const { data: sub } = await supabase
-      .from('subscriptions')
-      .select('id, status, expires_at, started_at, plan_id, mp_preapproval_id, amount_ars')
-      .eq('user_id', clientId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (!sub) {
-      setSubscription(null);
-      return;
-    }
-    const row = sub as SubscriptionRowBase;
-    setSubscription(await resolveClientSubscription(row, trainerProfile?.id));
+    setSubscription(await fetchClientSubscription(clientId, trainerProfile?.id));
   }, [clientId, trainerProfile?.id]);
 
   // Facturación (por mes): se carga recién al entrar a esa pestaña, no hace
@@ -388,7 +378,11 @@ export function ClientDetailPage(): React.JSX.Element {
     );
   }
 
-  const isPending = profile.client_status === 'pending';
+  const live = !!subscription && isLiveSubscription(subscription);
+  /** Usa la app por su cuenta: gratis o con Pro, sin un plan con entrenador. */
+  const appOnly = !!profile.free_since && !(live && subscription?.plan_type !== 'pro');
+  const isPending = profile.client_status === 'pending' && !appOnly;
+  const planLabel = live ? subscription!.plan_name : appOnly ? 'Gratis' : subscription?.plan_name;
 
   // Atención recomendada: alertas accionables para el profesional.
   const alerts: { kind: 'warn' | 'info'; text: string }[] = [];
@@ -424,7 +418,7 @@ export function ClientDetailPage(): React.JSX.Element {
                 onClick={() => setManualPayOpen(true)}
                 title="Cambiar plan / registrar pago"
               >
-                {subscription?.plan_name ?? 'Asignar plan'}
+                {planLabel ?? 'Asignar plan'}
               </button>
             </div>
           </div>
@@ -442,9 +436,13 @@ export function ClientDetailPage(): React.JSX.Element {
                 <button className="btn secondary sd-action" onClick={() => setTab('medidas')}>
                   <PlusIcon size={15} /> Registrar medición
                 </button>
-                <button className="btn primary sd-action" onClick={() => setTab('entrenos')}>
-                  <DumbbellIcon size={15} /> Asignar entrenamiento
-                </button>
+                {appOnly ? (
+                  <button className="btn primary sd-action" onClick={() => setManualPayOpen(true)}>Activar un plan</button>
+                ) : (
+                  <button className="btn primary sd-action" onClick={() => setTab('entrenos')}>
+                    <DumbbellIcon size={15} /> Asignar entrenamiento
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -452,7 +450,7 @@ export function ClientDetailPage(): React.JSX.Element {
 
         <div className="sd-stat-grid">
           <HeroStat label="Entrenos" value={workouts.length} sub={stats.completionRate != null ? `${stats.completionRate}% completados` : undefined} />
-          <HeroStat label="Volumen" value={stats.totalMin > 0 ? `${stats.totalMin} min` : '—'} sub="tiempo total" />
+          <HeroStat label="Tiempo" value={stats.totalMin === 0 ? '—' : stats.totalMin < 60 ? `${stats.totalMin} min` : `${Math.floor(stats.totalMin / 60)} h ${stats.totalMin % 60} min`} sub="entrenando" />
           <HeroStat label="Peso" value={latestM?.weight_kg != null ? `${latestM.weight_kg} kg` : '—'} sub={latestM ? relativeDate(latestM.date) : 'sin medición'} />
           <HeroStat label="% Grasa" value={latestM?.body_fat_pct != null ? `${latestM.body_fat_pct}%` : '—'} sub={latestM?.body_fat_pct != null ? 'última medición' : undefined} />
           <HeroStat label="Comidas" value={meals.length} sub="registros" />
@@ -485,9 +483,9 @@ export function ClientDetailPage(): React.JSX.Element {
             createdAt={profile.created_at}
             level={userProfile?.level ?? null}
             planWeek={userProfile?.plan_current_week ?? null}
-            planName={subscription?.plan_name ?? null}
-            expiresAt={subscription?.status === 'active' ? (subscription.expires_at ?? null) : null}
-            subLabel={subscription ? subscriptionStatusLabel(subscription.status) : null}
+            planName={planLabel ?? null}
+            expiresAt={live ? subscription!.period_end : null}
+            subLabel={subscription && !(appOnly && !live) ? subscriptionStatusLabel(subscription.status) : null}
             consultation={consultation}
             onOpenTab={(tk) => setTab(tk as Tab)}
           />
@@ -517,7 +515,7 @@ export function ClientDetailPage(): React.JSX.Element {
             <div className="sd-training-col">
               <div className="sd-col-head">
                 <div className="section-title">Programa activo</div>
-                <div className="sd-section-sub">El plan que el cliente está siguiendo hoy</div>
+                <div className="sd-section-sub">{appOnly ? 'Usa la app por su cuenta: va a ver los programas que le asignes cuando le actives un plan.' : 'El plan que el cliente está siguiendo hoy'}</div>
               </div>
               {clientId && <ClientProgramPanel clientId={clientId} />}
             </div>
@@ -575,7 +573,7 @@ export function ClientDetailPage(): React.JSX.Element {
                       ) : (
                         <div className="photo-gallery-skeleton skeleton" />
                       )}
-                      <figcaption className="photo-gallery-cap">{caption}</figcaption>
+                      <figcaption className="photo-gallery-cap date-label">{caption}</figcaption>
                     </figure>
                   );
                 })}
@@ -586,7 +584,7 @@ export function ClientDetailPage(): React.JSX.Element {
 
         {/* FACTURACIÓN */}
         {tab === 'facturacion' && (
-          <BillingTab subscription={subscription} charges={charges} loading={chargesLoading} />
+          <BillingTab subscription={subscription} charges={charges} loading={chargesLoading} onCancel={() => setCancelConfirmOpen(true)} />
         )}
 
         {/* DESLINDE */}
@@ -600,7 +598,7 @@ export function ClientDetailPage(): React.JSX.Element {
             clientId={clientId}
             fullName={profile.full_name}
             phone={profile.phone}
-            clientStatus={profile.client_status ?? 'pending'}
+            status={appOnly ? 'app' : profile.client_status ?? 'pending'}
             createdAt={profile.created_at}
             onSaved={(patch) => setProfile((p) => (p ? { ...p, ...patch } : p))}
           />
@@ -663,7 +661,7 @@ export function ClientDetailPage(): React.JSX.Element {
           padding: 24px 24px 20px;
           flex-wrap: wrap;
         }
-        .sd-hero-identity { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; }
+        .sd-hero-identity { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1 1 260px; }
         .sd-avatar {
           width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
           background: var(--surface-elevated);
@@ -900,7 +898,7 @@ export function ClientDetailPage(): React.JSX.Element {
         }
         .photo-gallery-img:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
         .photo-gallery-skeleton { width: 100%; aspect-ratio: 3 / 4; border-radius: var(--radius-sm); }
-        .photo-gallery-cap { font-size: 12px; color: var(--text-tertiary); text-transform: capitalize; }
+        .photo-gallery-cap { font-size: 12px; color: var(--text-tertiary); }
       `}</style>
 
       {profile ? (
@@ -1102,16 +1100,28 @@ const CHARGE_STATUS_LABEL: Record<string, string> = {
   cancelled: 'Cancelada',
 };
 
+function planStatus(subscription: ClientSubscription): string {
+  const until = subscription.period_end
+    ? new Date(subscription.period_end).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
+  if (!isLiveSubscription(subscription)) return until ? `Venció el ${until}` : 'Sin acceso';
+  if (!until) return 'Sin vencimiento';
+  if (subscription.renews) return `Se renueva el ${until}${subscription.apple_original_id ? ' con Apple. Solo el cliente puede cancelarlo, desde su iPhone.' : ''}`;
+  return subscription.status === 'cancelled' ? `Cancelado. Mantiene el acceso hasta el ${until}` : `Vigente hasta el ${until}`;
+}
+
 function BillingTab({
   subscription,
   charges,
   loading,
+  onCancel,
 }: {
   subscription: ClientSubscription | null;
   charges: SubscriptionCharge[];
   loading: boolean;
+  onCancel: () => void;
 }): React.JSX.Element {
-  const daysLeft = daysUntil(subscription?.expires_at ?? null);
+  const daysLeft = daysUntil(subscription?.period_end ?? null);
   // La alerta de "actualizá el precio en MP" solo importa mientras el ciclo
   // sigue activo — si ya no hay price_changed no hay nada que avisar acá.
   const showPriceAlert = !!subscription?.price_changed;
@@ -1119,6 +1129,17 @@ function BillingTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {subscription ? (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 0 }}>
+          <div>
+            <div className="section-title">{subscription.plan_name}</div>
+            <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>{planStatus(subscription)}</p>
+          </div>
+          {subscription.renews && !subscription.apple_original_id ? (
+            <button type="button" className="btn danger-outline" onClick={onCancel}>Cancelar suscripción</button>
+          ) : null}
+        </div>
+      ) : null}
       {showPriceAlert ? (
         <div
           className="card"
@@ -1160,8 +1181,12 @@ function BillingTab({
           <div style={{ padding: 20 }}><Spinner /></div>
         ) : charges.length === 0 ? (
           <div className="empty-state">
-            <div className="t">Todavía no hay cobros registrados</div>
-            <p className="muted" style={{ margin: 0 }}>Van a aparecer acá a medida que Mercado Pago confirme cada cobro mensual.</p>
+            <div className="t">{subscription?.apple_original_id ? 'Paga R3SET Pro en el App Store' : 'Todavía no hay cobros registrados'}</div>
+            <p className="muted" style={{ margin: 0 }}>
+              {subscription?.apple_original_id
+                ? 'Esos cobros los hace Apple: se ven en App Store Connect.'
+                : 'Van a aparecer acá a medida que Mercado Pago confirme cada cobro mensual.'}
+            </p>
           </div>
         ) : (
           <table>

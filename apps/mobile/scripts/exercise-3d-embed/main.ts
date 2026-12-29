@@ -6,6 +6,7 @@
  * Avisa al contenedor con { type: 'ready' } o { type: 'error', message }.
  */
 import { ExercisePlayer, type Sex } from '../../vendor/talktofit/player';
+import zones from './zones.json';
 
 interface MistakeConfig {
   id: string;
@@ -18,6 +19,8 @@ interface Config {
   id: string;
   sex: Sex;
   shares: number[];
+  /** Mapa de zonas trabajadas: intensidad (0–1) por zona, sobre el cuerpo quieto y sin equipamiento. */
+  zones?: Record<string, number>;
   /** false: solo el modelo, sin botones (reproductor de intervalos). */
   controls?: boolean;
   mistakes: MistakeConfig[];
@@ -30,6 +33,7 @@ declare global {
     __EXERCISE_3D__?: Config;
     ReactNativeWebView?: { postMessage: (message: string) => void };
     exercise3dThumbs?: unknown;
+    exercise3dZones?: unknown;
   }
 }
 
@@ -180,6 +184,16 @@ function buildControls(player: ExercisePlayer, config: Config): void {
   apply();
 }
 
+/** Zona (1…n, en el orden de zones.ids; 0 = ninguna) de cada triángulo del cuerpo. */
+function zoneGroups(sex: Sex): Uint8Array {
+  const bytes = Uint8Array.from(atob(zones[sex]), (c) => c.charCodeAt(0));
+  const groups: number[] = [];
+  for (let i = 0; i < bytes.length; i += 3) {
+    for (let n = bytes[i + 1] + (bytes[i + 2] << 8); n > 0; n -= 1) groups.push(bytes[i]);
+  }
+  return Uint8Array.from(groups);
+}
+
 async function start(): Promise<void> {
   const config = readConfig();
   if (!config) return;
@@ -188,13 +202,26 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById('stage') as HTMLCanvasElement;
   const player = new ExercisePlayer(canvas, { data: config.data });
-  await player.load(config.id, config.sex, config.shares);
-  if (config.controls !== false) buildControls(player, config);
+  if (config.zones) {
+    const shares = zones.ids.map((id) => config.zones?.[id] ?? 0);
+    player.speed = 0;
+    await player.load(config.id, config.sex, shares, zoneGroups(config.sex));
+    const whole = button('', () => player.showWhole(true));
+    whole.className = 'round';
+    whole.innerHTML = BODY;
+    whole.setAttribute('aria-label', config.labels.whole);
+    document.getElementById('side')!.append(whole);
+    onDoubleTap(canvas, () => player.showWhole(true));
+  } else {
+    await player.load(config.id, config.sex, config.shares);
+  }
+  if (config.controls !== false && !config.zones) buildControls(player, config);
   document.body.classList.add('ready');
   notify({ type: 'ready' });
 }
 
 window.exercise3dThumbs = ExercisePlayer;
+window.exercise3dZones = { ids: zones.ids, zoneGroups };
 start().catch((err: unknown) => {
   notify({ type: 'error', message: err instanceof Error ? err.message : String(err) });
 });

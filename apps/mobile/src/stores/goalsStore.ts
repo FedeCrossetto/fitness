@@ -1,8 +1,10 @@
 import { create } from 'zustand';
+import { clientConfig } from '../config/clientConfig';
 import { supabase } from '../lib/supabase';
 import { staleWhileRevalidate } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import type { DailyGoalRow, GoalType, GoalUnit } from '../types/database';
+import { currentTexts } from './i18nStore';
 import { useUiStore } from './uiStore';
 import { useProgressStore } from './progressStore';
 import { fetchTodaySteps } from '../services/steps';
@@ -48,6 +50,10 @@ interface GoalsState {
   syncStepsGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
 }
 
+/** Cuánta agua hay que tomar hoy: la meta del día, la misma que muestra Inicio. */
+export const waterGoalMl = (state: Pick<GoalsState, 'goals'>): number =>
+  state.goals.find((g) => g.goal_type === 'hydration')?.target_value ?? clientConfig.defaultHydrationGoalMl;
+
 export const useGoalsStore = create<GoalsState>((set, get) => ({
   goals: [],
   loading: false,
@@ -59,6 +65,8 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     try {
       // Asegura que existan metas del día (asignaciones del coach o plantillas)
       await supabase.rpc('assign_goals_for_date', { p_user_id: userId, p_date: date });
+      // Hoy el plan no tiene entrenamiento: tampoco hay meta de entrenar.
+      await supabase.rpc('drop_training_goal_if_rest', { p_date: date });
 
       await staleWhileRevalidate<DailyGoalRow[]>(
         `goals:${userId}:${date}`,
@@ -90,8 +98,8 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
         get().syncStepsGoal(userId, false),
       ]);
     } catch {
-      set({ loading: false, error: 'No pudimos cargar tus metas de hoy.' });
-      toastError('No pudimos cargar tus metas de hoy.');
+      set({ loading: false, error: currentTexts().goals.load_error });
+      toastError(currentTexts().goals.load_error);
     }
   },
 
@@ -115,8 +123,8 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
       set({ goals: [...get().goals, data] });
       return true;
     } catch {
-      set({ error: 'No pudimos crear la meta.' });
-      toastError('No pudimos crear la meta.');
+      set({ error: currentTexts().goals.create_error });
+      toastError(currentTexts().goals.create_error);
       return false;
     }
   },
@@ -133,8 +141,8 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
       set({ goals: get().goals.map((g) => (g.id === goalId ? updated : g)) });
       return true;
     } catch {
-      set({ error: 'No pudimos actualizar la meta.' });
-      toastError('No pudimos actualizar la meta.');
+      set({ error: currentTexts().goals.update_error });
+      toastError(currentTexts().goals.update_error);
       return false;
     }
   },
@@ -144,8 +152,8 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     set({ goals: previous.filter((g) => g.id !== goalId) });
     const { error } = await supabase.from('daily_goals').delete().eq('id', goalId);
     if (error) {
-      set({ goals: previous, error: 'No pudimos eliminar la meta.' });
-      toastError('No pudimos eliminar la meta.');
+      set({ goals: previous, error: currentTexts().goals.delete_error });
+      toastError(currentTexts().goals.delete_error);
       return false;
     }
     return true;
@@ -162,7 +170,7 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     const { error } = await supabase.from('daily_goals').update({ completed }).eq('id', goalId);
     if (error) {
       set({ goals: get().goals.map((g) => (g.id === goalId ? { ...g, completed: !completed } : g)) });
-      toastError('No pudimos actualizar la meta.');
+      toastError(currentTexts().goals.update_error);
       return;
     }
     maybeCelebrateTrophy(before, after);

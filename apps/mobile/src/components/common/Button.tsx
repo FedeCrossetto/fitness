@@ -46,7 +46,7 @@ export function Button({
       ? colors.primary.onText
       : variant === 'secondary'
         ? colors.text.primary
-        : colors.primary.default;
+        : colors.primary.text;
 
   const inner = loading ? (
     <ActivityIndicator color={textColor} />

@@ -95,7 +95,9 @@ export function AssignProgramModal({
       const { data: progRows } = await supabase
         .from('programs')
         .select('id, client_id, name, start_date, duration_weeks, archived_at')
-        .in('client_id', clientList.map((c) => c.id));
+        .in('client_id', clientList.map((c) => c.id))
+        // Los que consiguió en Explorar no compiten con los que le asignás.
+        .eq('purchased', false);
       const map = new Map<string, AssignedProgramInfo[]>();
       for (const row of (progRows as (AssignedProgramInfo & { client_id: string })[] | null) ?? []) {
         const list = map.get(row.client_id) ?? [];
@@ -306,7 +308,7 @@ export function AssignProgramModal({
                 <div className="assign-calendar">
                   <div className="assign-calendar-nav">
                     <button type="button" onClick={() => setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button>
-                    <span style={{ textTransform: 'capitalize' }}>{monthLabel}</span>
+                    <span className="date-label">{monthLabel}</span>
                     <button type="button" onClick={() => setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button>
                   </div>
                   <div className="assign-calendar-grid assign-calendar-weekdays">

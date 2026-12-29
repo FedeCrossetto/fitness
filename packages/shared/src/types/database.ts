@@ -4,8 +4,10 @@
  */
 
 import type { ServingUnit } from '../nutrition/servingUnits';
-import type { SetType, WorkoutSessionDetail } from '../training/workoutSession';
+import type { RoutineExerciseInput } from '../training/routine';
+import type { SetType, WorkoutSessionDetail, WorkoutSessionExercise } from '../training/workoutSession';
 import type { PersonalRecord } from '../training/records';
+import type { TrainingStats } from '../training/bodyZones';
 
 export type { ServingUnit };
 
@@ -35,6 +37,10 @@ export interface ProfileRow {
   locale: string;
   /** Programa de entrenamiento asignado por el coach (training_phases.program_key). */
   assigned_program_key: string | null;
+  /** Cuándo eligió usar la app sin entrenador (gratis o Pro). Solo la escribe el servidor. */
+  free_since: string | null;
+  /** Programa comprado que sigue. null = el que le asignó su entrenador. */
+  active_program_id: string | null;
   /** Momento de creación de cuenta = aceptación implícita de los Términos y
    * Condiciones (sin checkbox — ver TERMS_VERSION en legal/termsAndConditions.ts).
    * Null para cuentas creadas antes de que este registro existiera. */
@@ -188,6 +194,8 @@ export interface ProgramRow {
   sort_order: number;
   /** Si tiene valor, se archivó (p.ej. al asignar otro programa sin fecha) y no compite por ser el "activo hoy". */
   archived_at: string | null;
+  /** Copia que se le entregó a quien compró el programa en Explorar. */
+  purchased: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -479,15 +487,18 @@ export interface PushTokenRow {
   updated_at: string;
 }
 
-export type PlanType = 'base' | 'mentoria';
+/** 'pro' = la app sin entrenador. Los demás son planes con entrenador. */
+export type PlanType = 'base' | 'mentoria' | 'pro';
 
 export interface PlanRow {
   id: string;
   name: string;
   description: string | null;
   price_ars: number;
+  /** Precio en dólares que muestra R3SET Pro. null en los planes con entrenador. */
+  price_usd: number | null;
   duration_days: number;
-  /** 'base' | 'mentoria' son los tipos built-in con lógica propia (gating de
+  /** 'base' | 'mentoria' | 'pro' son los tipos built-in con lógica propia (gating de
    * mobile, formulario de consulta). Un entrenador puede crear tipos propios
    * desde /payments/planes — esos solo se gestionan/asignan a mano (Manage
    * Plans + pago manual), no aparecen en el selector de checkout de mobile. */
@@ -548,6 +559,10 @@ export interface SubscriptionRow {
   /** Deep link de la app (ej. exp://…/--/pago) al que /pago/:result debe
    * redirigir tras el checkout de Preapproval. Null en pagos únicos/manuales. */
   client_return_url: string | null;
+  /** Id de la suscripción en el App Store. Null: se paga con Mercado Pago o a mano. */
+  apple_original_id: string | null;
+  /** Apple la sigue cobrando: solo la persona puede cancelarla, desde su iPhone. */
+  apple_renews: boolean;
   created_at: string;
 }
 
@@ -704,6 +719,70 @@ type TableDef<Row, Required extends keyof Row = never> = {
   Relationships: [];
 };
 
+export type ProgramLevel = 'beginner' | 'intermediate' | 'advanced';
+
+/** Un programa del entrenador publicado en Explorar. */
+export interface ProgramListingRow {
+  program_id: string;
+  trainer_id: string;
+  title: string;
+  description: string | null;
+  level: ProgramLevel | null;
+  /** 0 = gratis. */
+  price_ars: number;
+  published: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Compra de un programa. La escribe el servidor cuando Mercado Pago confirma el pago. */
+export interface ProgramPurchaseRow {
+  id: string;
+  user_id: string;
+  program_id: string | null;
+  trainer_id: string | null;
+  copy_id: string | null;
+  title: string;
+  price_ars: number;
+  status: 'pending' | 'approved' | 'refunded';
+  created_at: string;
+  approved_at: string | null;
+}
+
+/** 'coach' = plan con entrenador (o cuenta de entrenador); 'pro' = la app completa sin entrenador. */
+export type AccessTier = 'coach' | 'pro' | 'free';
+
+export interface ExploreProgram {
+  id: string;
+  title: string;
+  description: string | null;
+  level: ProgramLevel | null;
+  price_ars: number;
+  weeks: number | null;
+  /** Cantidad de entrenamientos distintos. */
+  days: number;
+  images: string[];
+  owned: boolean;
+}
+
+export interface ExploreProgramDetail extends ExploreProgram {
+  workouts: {
+    title: string;
+    phase: string;
+    format: string;
+    minutes: number | null;
+    exercises: { es: string; en: string; image_url: string | null }[];
+  }[];
+}
+
+/** Programa que se puede seguir: el del entrenador o uno de Explorar (`purchased`). */
+export interface MyProgram {
+  id: string;
+  title: string;
+  purchased: boolean;
+  active: boolean;
+}
+
 /** Actividad de Strava de los últimos 7 días. Solo la lee su dueño; la escribe el servidor. */
 export interface StravaActivityRow {
   id: number;
@@ -734,6 +813,8 @@ export interface Database {
       exercises: TableDef<ExerciseRow, 'name'>;
       programs: TableDef<ProgramRow, 'trainer_id' | 'program_key' | 'name'>;
       program_folders: TableDef<ProgramFolderRow, 'trainer_id' | 'name'>;
+      program_listings: TableDef<ProgramListingRow, 'program_id' | 'trainer_id' | 'title' | 'price_ars'>;
+      program_purchases: TableDef<ProgramPurchaseRow, 'user_id'>;
       training_phases: TableDef<TrainingPhaseRow, 'name'>;
       workouts: TableDef<WorkoutRow, 'title'>;
       workout_exercises: TableDef<WorkoutExerciseRow, 'workout_id'>;
@@ -879,6 +960,23 @@ export interface Database {
       resolve_active_program_key: {
         Args: { p_client_id: string };
         Returns: string | null;
+      };
+      drop_training_goal_if_rest: { Args: { p_date: string }; Returns: boolean };
+      my_access: { Args: Record<string, never>; Returns: { tier: AccessTier; until: string | null } };
+      continue_free: { Args: Record<string, never>; Returns: undefined };
+      explore_programs: {
+        Args: Record<string, never>;
+        Returns: { coach: { name: string | null; avatar_url: string | null } | null; programs: ExploreProgram[] };
+      };
+      explore_program: { Args: { p_program: string }; Returns: ExploreProgramDetail | null };
+      claim_free_program: { Args: { p_program: string }; Returns: string | null };
+      my_programs: { Args: Record<string, never>; Returns: MyProgram[] };
+      use_program: { Args: { p_program: string }; Returns: undefined };
+      save_my_routine: { Args: { p_id: string | null; p_title: string; p_exercises: RoutineExerciseInput[] }; Returns: string };
+      my_training_stats: { Args: { p_since: string }; Returns: TrainingStats };
+      my_exercise_history: {
+        Args: { p_exercise: string; p_limit?: number };
+        Returns: { log_id: string; date: string; workout_name: string; exercise: WorkoutSessionExercise }[];
       };
       get_personal_records: {
         Args: { p_user_id: string };

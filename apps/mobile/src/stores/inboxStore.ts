@@ -2,178 +2,163 @@ import { create } from 'zustand';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { isAfterTimestamp } from '../lib/timestamps';
-import type { CommunityMessageRow, CommunityRow } from '../types/database';
+import type { CommunityMessageRow, CommunityRow, MessageRow, ProfileRow } from '../types/database';
+import { useAuthStore } from './authStore';
 
 export interface InboxThread {
   key: string;
-  kind: 'coach' | 'group';
-  title: string;
-  preview: string;
+  /** coach: quien entrena, con su entrenador. client: el entrenador, con un alumno. */
+  kind: 'coach' | 'client' | 'group';
+  /** El alumno o el grupo. */
+  id?: string;
+  name: string | null;
+  avatarUrl: string | null;
+  lastMessage: string | null;
   lastAt: string | null;
   unread: number;
-  communityId?: string;
-  avatarUrl?: string | null;
 }
 
 interface InboxState {
   threads: InboxThread[];
   loading: boolean;
-  error: string | null;
+  failed: boolean;
   totalUnread: number;
-  loadInbox: (userId: string, trainerId?: string | null) => Promise<void>;
-  subscribeInbox: (userId: string, trainerId?: string | null) => () => void;
+  loadInbox: () => Promise<void>;
+  subscribeInbox: () => () => void;
   reset: () => void;
 }
 
+interface Me {
+  id: string;
+  trainerId: string | null;
+  isTrainer: boolean;
+}
+
+function whoAmI(): Me | null {
+  const { session, profile } = useAuthStore.getState();
+  return session && profile ? { id: session.user.id, trainerId: profile.trainer_id, isTrainer: profile.role === 'trainer' } : null;
+}
+
+async function coachThread(me: Me): Promise<InboxThread> {
+  const [{ data: coach }, { data: last, error }, { count }] = await Promise.all([
+    supabase.from('profiles').select('full_name, avatar_url').eq('id', me.trainerId ?? me.id).maybeSingle(),
+    supabase.from('messages').select('content, created_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(1),
+    supabase.from('messages').select('id', { count: 'exact', head: true }).eq('client_id', me.id).eq('sender_role', 'trainer').eq('read', false),
+  ]);
+  if (error) throw error;
+  const known = me.trainerId ? coach : null;
+  return {
+    key: 'coach',
+    kind: 'coach',
+    name: known?.full_name ?? null,
+    avatarUrl: known?.avatar_url ?? null,
+    lastMessage: last?.[0]?.content ?? null,
+    lastAt: last?.[0]?.created_at ?? null,
+    unread: count ?? 0,
+  };
+}
+
+async function clientThreads(me: Me): Promise<InboxThread[]> {
+  const [{ data: clients, error }, { data: messages, error: failed }] = await Promise.all([
+    supabase.from('profiles').select('id, full_name, avatar_url').eq('trainer_id', me.id),
+    supabase.from('messages').select('client_id, content, created_at, sender_role, read').order('created_at', { ascending: false }),
+  ]);
+  if (error || failed) throw error ?? failed;
+  return ((clients ?? []) as Pick<ProfileRow, 'id' | 'full_name' | 'avatar_url'>[]).map((client) => {
+    const chat = ((messages ?? []) as MessageRow[]).filter((message) => message.client_id === client.id);
+    return {
+      key: `client:${client.id}`,
+      kind: 'client',
+      id: client.id,
+      name: client.full_name,
+      avatarUrl: client.avatar_url,
+      lastMessage: chat[0]?.content ?? null,
+      lastAt: chat[0]?.created_at ?? null,
+      unread: chat.filter((message) => message.sender_role === 'client' && !message.read).length,
+    };
+  });
+}
+
+async function groupThreads(me: Me): Promise<InboxThread[]> {
+  const seen = new Map<string, string | null>();
+  if (!me.isTrainer) {
+    const { data, error } = await supabase.from('community_members').select('community_id, last_read_at').eq('user_id', me.id);
+    if (error) throw error;
+    for (const row of data ?? []) seen.set(row.community_id, row.last_read_at);
+    if (seen.size === 0) return [];
+  }
+  const active = supabase.from('communities').select('*').eq('is_active', true);
+  const { data, error } = await (me.isTrainer ? active.eq('trainer_id', me.id) : active.in('id', [...seen.keys()]));
+  if (error) throw error;
+  const groups = (data ?? []) as CommunityRow[];
+  if (groups.length === 0) return [];
+  const { data: messages } = await supabase
+    .from('community_messages')
+    .select('community_id, sender_id, kind, content, created_at')
+    .in('community_id', groups.map((group) => group.id))
+    .order('created_at', { ascending: false });
+  return groups.map((group) => {
+    const chat = ((messages ?? []) as CommunityMessageRow[]).filter((message) => message.community_id === group.id);
+    const since = (me.isTrainer ? group.trainer_last_read_at : seen.get(group.id)) ?? '1970-01-01T00:00:00Z';
+    return {
+      key: `group:${group.id}`,
+      kind: 'group',
+      id: group.id,
+      name: group.name,
+      avatarUrl: group.avatar_url,
+      lastMessage: chat[0]?.content ?? null,
+      lastAt: chat[0]?.created_at ?? null,
+      unread: chat.filter((message) => message.kind === 'user' && message.sender_id !== me.id && isAfterTimestamp(message.created_at, since)).length,
+    };
+  });
+}
+
+/** Primero lo último que se habló; lo que no tiene mensajes, por nombre. */
+const byRecent = (a: InboxThread, b: InboxThread) => (b.lastAt ?? '').localeCompare(a.lastAt ?? '') || (a.name ?? '').localeCompare(b.name ?? '');
+
 let inboxChannel: RealtimeChannel | null = null;
+
+function closeChannel(): void {
+  if (inboxChannel) void supabase.removeChannel(inboxChannel);
+  inboxChannel = null;
+}
 
 export const useInboxStore = create<InboxState>((set, get) => ({
   threads: [],
   loading: false,
-  error: null,
+  failed: false,
   totalUnread: 0,
 
-  loadInbox: async (userId, trainerId) => {
-    set({ loading: true, error: null });
+  loadInbox: async () => {
+    const me = whoAmI();
+    if (!me) return;
+    set({ loading: true, failed: false });
     try {
-      let coachName = 'Mi coach';
-      let coachAvatarUrl: string | null = null;
-      if (trainerId) {
-        const { data: coachProfile } = await supabase
-          .from('profiles')
-          .select('full_name, avatar_url')
-          .eq('id', trainerId)
-          .maybeSingle();
-        if (coachProfile?.full_name) coachName = coachProfile.full_name;
-        coachAvatarUrl = coachProfile?.avatar_url ?? null;
-      }
-
-      const { data: directMsgs, error: msgError } = await supabase
-        .from('messages')
-        .select('*')
-        .eq('client_id', userId)
-        .order('created_at', { ascending: false });
-      if (msgError) throw msgError;
-
-      const msgs = directMsgs ?? [];
-      const lastCoach = msgs[0];
-      const { count: coachUnread } = await supabase
-        .from('messages')
-        .select('id', { count: 'exact', head: true })
-        .eq('client_id', userId)
-        .eq('sender_role', 'trainer')
-        .eq('read', false);
-
-      const coachThread: InboxThread = {
-        key: 'coach',
-        kind: 'coach',
-        title: coachName ? coachName : 'Mi coach',
-        preview: lastCoach?.content ?? 'Escribile cuando quieras',
-        lastAt: lastCoach?.created_at ?? null,
-        unread: coachUnread ?? 0,
-        avatarUrl: coachAvatarUrl,
-      };
-
-      const { data: memberships, error: memError } = await supabase
-        .from('community_members')
-        .select('community_id, last_read_at')
-        .eq('user_id', userId);
-      if (memError) throw memError;
-
-      const communityIds = (memberships ?? []).map((m) => m.community_id);
-      const groupThreads: InboxThread[] = [];
-
-      if (communityIds.length > 0) {
-        const { data: communities } = await supabase
-          .from('communities')
-          .select('*')
-          .in('id', communityIds)
-          .eq('is_active', true);
-
-        const { data: recentMsgs } = await supabase
-          .from('community_messages')
-          .select('community_id, content, created_at')
-          .in('community_id', communityIds)
-          .order('created_at', { ascending: false });
-
-        const lastByCommunity = new Map<string, { content: string; created_at: string }>();
-        for (const row of recentMsgs ?? []) {
-          if (!lastByCommunity.has(row.community_id)) {
-            lastByCommunity.set(row.community_id, { content: row.content, created_at: row.created_at });
-          }
-        }
-
-        const readMap = new Map((memberships ?? []).map((m) => [m.community_id, m.last_read_at]));
-
-        const { data: groupMsgs } = await supabase
-          .from('community_messages')
-          .select('community_id, created_at, sender_id, kind')
-          .in('community_id', communityIds)
-          .eq('kind', 'user')
-          .neq('sender_id', userId);
-
-        for (const comm of (communities ?? []) as CommunityRow[]) {
-          const last = lastByCommunity.get(comm.id);
-          const since = readMap.get(comm.id) ?? '1970-01-01T00:00:00Z';
-          const unread = ((groupMsgs as Pick<CommunityMessageRow, 'community_id' | 'created_at'>[] | null) ?? [])
-            .filter((m) => m.community_id === comm.id && isAfterTimestamp(m.created_at, since))
-            .length;
-
-          groupThreads.push({
-            key: `group:${comm.id}`,
-            kind: 'group',
-            communityId: comm.id,
-            title: comm.name,
-            preview: last?.content ?? 'Chat grupal',
-            lastAt: last?.created_at ?? comm.created_at,
-            unread,
-            avatarUrl: comm.avatar_url,
-          });
-        }
-
-        groupThreads.sort((a, b) => {
-          const aT = a.lastAt ?? '';
-          const bT = b.lastAt ?? '';
-          return aT < bT ? 1 : aT > bT ? -1 : 0;
-        });
-      }
-
-      const threads = [coachThread, ...groupThreads];
-      const totalUnread = threads.reduce((sum, t) => sum + t.unread, 0);
-      set({ threads, totalUnread, loading: false });
+      const [direct, groups] = await Promise.all([me.isTrainer ? clientThreads(me) : coachThread(me), groupThreads(me)]);
+      const threads = Array.isArray(direct) ? [...direct, ...groups].sort(byRecent) : [direct, ...groups.sort(byRecent)];
+      if (whoAmI()?.id !== me.id) return;
+      set({ threads, totalUnread: threads.reduce((sum, thread) => sum + thread.unread, 0), loading: false });
     } catch {
-      set({ loading: false, error: 'No pudimos cargar tus mensajes.' });
+      set({ loading: false, failed: true });
     }
   },
 
-  subscribeInbox: (userId, trainerId) => {
-    if (inboxChannel) {
-      void supabase.removeChannel(inboxChannel);
-      inboxChannel = null;
-    }
-
-    const refresh = () => { void get().loadInbox(userId, trainerId); };
-
+  subscribeInbox: () => {
+    closeChannel();
+    const me = whoAmI();
+    if (!me) return closeChannel;
+    const refresh = () => { void get().loadInbox(); };
+    const mine = me.isTrainer ? {} : { filter: `client_id=eq.${me.id}` };
     inboxChannel = supabase
-      .channel(`inbox-${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `client_id=eq.${userId}` }, refresh)
+      .channel(`inbox-${me.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', ...mine }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'community_messages' }, refresh)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'community_members', filter: `user_id=eq.${userId}` }, refresh)
       .subscribe();
-
-    return () => {
-      if (inboxChannel) {
-        void supabase.removeChannel(inboxChannel);
-        inboxChannel = null;
-      }
-    };
+    return closeChannel;
   },
 
   reset: () => {
-    if (inboxChannel) {
-      void supabase.removeChannel(inboxChannel);
-      inboxChannel = null;
-    }
-    set({ threads: [], loading: false, error: null, totalUnread: 0 });
+    closeChannel();
+    set({ threads: [], loading: false, failed: false, totalUnread: 0 });
   },
 }));

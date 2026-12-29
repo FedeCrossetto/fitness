@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { Library, type Asset, type Framing, type Header, type Sex } from './asset'
+import { Library, type Asset, type ClipHeader, type Framing, type Header, type Sex } from './asset'
 import { paintMuscles, paintSpot } from './paint'
 import { Skin, type Weights } from './skin'
 
@@ -130,10 +130,11 @@ export class ExercisePlayer {
   }
 
   /** `opacity` is the strength of each muscle of the clip, from 0 to 1. */
-  async load(id: string, sex: Sex, opacity: number[] = []) {
+  async load(id: string, sex: Sex, opacity: number[] = [], groups?: Uint8Array) {
     this.request?.abort()
     const request = (this.request = new AbortController())
     const clip = await this.library.clip(id, sex, request.signal)
+    if (groups) regroup(clip, groups)
     const { rig, prop, stationary, pieces = [], rigid = [] } = clip.header
     const [bones, moving, fixed, texture, ...machine] = await Promise.all([
       this.library.rig(rig),
@@ -255,6 +256,13 @@ export class ExercisePlayer {
     const guide = this.mistake && this.loaded?.skin.clip.header.guides?.[this.mistake.id]
     this.go(!whole && guide ? this.view(guide) : this.home)
     this.controls.autoRotate = !still()
+    this.wake()
+  }
+
+  /** New strengths for the muscles of the clip. (Added by Reset Fitness.) */
+  setOpacity(opacity: number[]) {
+    this.opacity = opacity.map((o) => 0.8 * o)
+    this.repaint()
     this.wake()
   }
 
@@ -490,6 +498,21 @@ export class ExercisePlayer {
     })
     this.options.onMuscle(muscle)
   }
+}
+
+/**
+ * Only the body, painted with other groups: one number per triangle of the rig, 0 for none.
+ * (Added by Reset Fitness.)
+ */
+function regroup(clip: Asset<ClipHeader>, groups: Uint8Array) {
+  const sorted: number[][] = Array.from({ length: Math.max(...groups) + 1 }, () => [])
+  groups.forEach((group, face) => sorted[group].push(face))
+  const faces = Uint16Array.from(sorted.slice(1).flat())
+  const { header } = clip
+  header.counts = sorted.map((list) => 3 * list.length)
+  for (const key of ['prop', 'propJoints', 'stationary', 'pieces', 'rigid', 'parts', 'water'] as const) delete header[key]
+  const array = clip.array.bind(clip) as (key: string, Type: unknown) => unknown
+  clip.array = ((key: string, Type: unknown) => (key === 'faces' ? faces : array(key, Type))) as typeof clip.array
 }
 
 function equipment(asset: Asset<Header>) {

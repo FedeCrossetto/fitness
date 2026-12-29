@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -123,7 +123,7 @@ export function TrainerPanelScreen({ navigation }: Props): React.JSX.Element {
   }, [userId, appName, inviteCode, colorPrimary, colorAccent, welcomeTitle, welcomeSubtitle, loadBranding]);
 
   return (
-    <View style={styles.flex}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
         <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
         <AppText variant="h3" color={colors.text.primary} style={styles.headerTitle}>
@@ -216,8 +216,10 @@ export function TrainerPanelScreen({ navigation }: Props): React.JSX.Element {
         ) : (
           <Card style={styles.studentsCard}>
             {students.map((student, index) => (
-              <View
+              <Pressable
                 key={student.id}
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('CoachChat', { clientId: student.id, name: student.full_name, avatarUrl: student.avatar_url })}
                 style={[styles.studentRow, index < students.length - 1 && styles.studentBorder]}
               >
                 <Avatar name={student.full_name} imageUrl={student.avatar_url} size={40} />
@@ -231,13 +233,13 @@ export function TrainerPanelScreen({ navigation }: Props): React.JSX.Element {
                     </AppText>
                   ) : null}
                 </View>
-                <Ionicons name="person-circle-outline" size={20} color={colors.text.tertiary} />
-              </View>
+                <Ionicons name="chatbubble-outline" size={20} color={colors.text.tertiary} />
+              </Pressable>
             ))}
           </Card>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

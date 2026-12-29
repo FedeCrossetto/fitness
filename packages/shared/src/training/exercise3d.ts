@@ -1,4 +1,5 @@
 import type { Language } from '../i18n';
+import type { BodyZoneId, WorkedZoneEntry } from './bodyZones';
 
 /** Versión de TalktoFit subida a Storage (ver apps/mobile/scripts/seed-talktofit.mjs). */
 export const EXERCISE_3D_VERSION = 'v2.2.4';
@@ -30,6 +31,8 @@ export interface Exercise3dConfig {
   id: string;
   sex: Exercise3dSex;
   shares: number[];
+  /** Mapa de zonas trabajadas: intensidad (0–1) por zona, sobre el cuerpo quieto. */
+  zones?: Partial<Record<BodyZoneId, number>>;
   mistakes: { id: string; region: string; label: string }[];
   theme: { text: string; muted: string; surface: string; accent: string; onAccent: string };
   labels: { play: string; pause: string; speed: string; whole: string; mistakes: string; technique: string; good: string; wrong: string };
@@ -66,4 +69,19 @@ export function buildExercise3dConfig(
     theme: options.theme,
     labels: LABELS[options.language],
   };
+}
+
+/** Intensidad (0–1) de cada zona: la más trabajada va a pleno. */
+export function zoneIntensities(zones: WorkedZoneEntry[]): Partial<Record<BodyZoneId, number>> {
+  const most = Math.max(1, ...zones.map((zone) => zone.completedSets));
+  return Object.fromEntries(zones.map((zone) => [zone.id, 0.5 + 0.5 * (zone.completedSets / most)]));
+}
+
+/** El cuerpo de los ejercicios, de pie y sin equipamiento, con las zonas trabajadas pintadas. */
+export function buildZones3dConfig(
+  zones: WorkedZoneEntry[],
+  options: { supabaseUrl: string; sex: Exercise3dSex; language: Language; theme: Exercise3dConfig['theme'] },
+): Exercise3dConfig {
+  const model: Exercise3dModel = { source: 'talktofit', version: EXERCISE_3D_VERSION, id: 'bodyweight-squat', shares: [], mistakes: [] };
+  return { ...buildExercise3dConfig(model, { ...options, controls: false }), zones: zoneIntensities(zones) };
 }

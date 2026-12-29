@@ -6,6 +6,7 @@ import { AppText } from '../common/AppText';
 import { FoodIconThumb } from './FoodIconThumb';
 import { formatServingLabel, kcalForDefaultServing } from '@reset-fitness/shared';
 import type { TrainerFoodRow } from '../../types/database';
+import { useTranslation } from '../../stores/i18nStore';
 
 interface CatalogFoodRowProps {
   food: TrainerFoodRow;
@@ -22,6 +23,7 @@ export function CatalogFoodRow({
 }: CatalogFoodRowProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
 
   const amount = food.default_serving_grams ?? (food.serving_unit === 'unit' ? 1 : 100);
   const unit = food.serving_unit ?? 'g';
@@ -31,7 +33,7 @@ export function CatalogFoodRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Elegir ${food.name}`}
+      accessibilityLabel={food.name}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -47,7 +49,7 @@ export function CatalogFoodRow({
           </View>
         </View>
         <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1}>
-          {food.brand?.trim() || 'Catálogo del entrenador'}
+          {food.brand?.trim() || t.nutrition.catalog_foods}
         </AppText>
       </View>
 
@@ -63,7 +65,7 @@ export function CatalogFoodRow({
       {onToggleFavorite ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={isFavorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+          accessibilityLabel={isFavorite ? t.nutrition.favorite_remove : t.nutrition.favorite_add}
           onPress={(e) => {
             e.stopPropagation();
             onToggleFavorite();

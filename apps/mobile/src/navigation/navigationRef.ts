@@ -1,8 +1,9 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
+import type { HomeStackParamList, RootStackParamList } from '../types/navigation';
 
 export const navigationRef = createNavigationContainerRef();
 
-type NavFn = (name: string, params?: object) => void;
+type NavFn = (name: string, params: object, options: { pop: boolean }) => void;
 
 function retryNavigate(fn: () => void, attempt = 0): void {
   if (navigationRef.isReady()) {
@@ -12,32 +13,27 @@ function retryNavigate(fn: () => void, attempt = 0): void {
   }
 }
 
-export function navigateToCoachChat(): void {
+/** Abre una pantalla de una pestaña, esté donde esté el usuario (Nutrición va por encima de las pestañas). */
+function openInTab(tab: 'HomeTab' | 'TrainingTab' | 'ProfileTab', screen: string, params?: object): void {
   retryNavigate(() =>
-    (navigationRef.navigate as NavFn)('HomeTab', { screen: 'CoachChat' }),
+    (navigationRef.navigate as unknown as NavFn)('Tabs', { screen: tab, params: { screen, params, initial: false } }, { pop: true }),
   );
 }
 
-export function navigateToTraining(): void {
-  retryNavigate(() =>
-    (navigationRef.navigate as NavFn)('TrainingTab', { screen: 'Program' }),
-  );
+/** Muestra los planes por encima de la app. */
+export function openPlans(params?: RootStackParamList['Plans']): void {
+  retryNavigate(() => (navigationRef.navigate as unknown as NavFn)('Plans', params ?? {}, { pop: true }));
 }
 
-export function navigateToSubscription(): void {
-  retryNavigate(() =>
-    (navigationRef.navigate as NavFn)('HomeTab', { screen: 'Subscription' }),
-  );
+/** Vuelve de la pantalla de planes a donde se estaba. */
+export function closePlans(): void {
+  const route = navigationRef.isReady() ? (navigationRef.getCurrentRoute() as { name: string } | undefined) : undefined;
+  if (route?.name === 'Plans' && navigationRef.canGoBack()) navigationRef.goBack();
 }
 
-export function navigateToAchievements(): void {
-  retryNavigate(() =>
-    (navigationRef.navigate as NavFn)('HomeTab', { screen: 'Achievements' }),
-  );
-}
-
-export function navigateToProgress(): void {
-  retryNavigate(() =>
-    (navigationRef.navigate as NavFn)('ProgressTab', { screen: 'Dashboard' }),
-  );
-}
+export const navigateToCoachChat = (client?: HomeStackParamList['CoachChat']): void => openInTab('HomeTab', 'CoachChat', client);
+export const navigateToTraining = (): void => openInTab('TrainingTab', 'Program');
+export const navigateToSubscription = (): void => openInTab('HomeTab', 'Subscription');
+export const navigateToAchievements = (): void => openInTab('ProfileTab', 'Achievements');
+export const navigateToProgress = (): void => openInTab('ProfileTab', 'Dashboard');
+export const navigateToSocial = (): void => openInTab('ProfileTab', 'SocialInbox');

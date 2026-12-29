@@ -11,12 +11,13 @@ interface Props {
   clientId: string;
   fullName: string | null;
   phone: string | null;
-  clientStatus: 'active' | 'pending';
+  /** `app`: usa la app por su cuenta, gratis o con Pro. */
+  status: 'active' | 'pending' | 'app';
   createdAt: string;
   onSaved: (patch: { full_name?: string; phone?: string }) => void;
 }
 
-export function ClientSettingsPanel({ clientId, fullName, phone, clientStatus, createdAt, onSaved }: Props): React.JSX.Element {
+export function ClientSettingsPanel({ clientId, fullName, phone, status, createdAt, onSaved }: Props): React.JSX.Element {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [email, setEmail] = useState<string | null>(null);
@@ -75,8 +76,8 @@ export function ClientSettingsPanel({ clientId, fullName, phone, clientStatus, c
       <div className="card">
         <div className="section-title" style={{ marginBottom: 12 }}>Estado</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <span className={`badge${clientStatus === 'active' ? ' active' : ' amber'}`}>
-            <span className="dot" />{clientStatus === 'active' ? 'Activo' : 'Pendiente'}
+          <span className={`badge ${{ active: 'active', pending: 'amber', app: 'gray' }[status]}`}>
+            <span className="dot" />{{ active: 'Activo', pending: 'Pendiente', app: 'Usa la app por su cuenta' }[status]}
           </span>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>Cliente desde {fmtLong(createdAt)}</p>

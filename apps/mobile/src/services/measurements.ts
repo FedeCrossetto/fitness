@@ -1,60 +1,32 @@
+import { BODY_MEASUREMENT_LIMITS, type BodyMeasurementField } from '@reset-fitness/shared';
 import { anyClient } from '../lib/supabase';
 import type { BodyMeasurementRow } from '../types/database';
 import { toISODate, todayISO } from '../lib/dates';
 
 type ConsultationAnswer = { label: string; answer: string | string[] };
 
-type MeasureField =
-  | 'weight_kg' | 'body_fat_pct' | 'lean_body_mass_kg'
-  | 'chest_cm' | 'waist_cm' | 'hips_cm' | 'abdomen_cm' | 'neck_cm' | 'shoulder_cm'
-  | 'left_bicep_cm' | 'right_bicep_cm' | 'left_forearm_cm' | 'right_forearm_cm'
-  | 'left_thigh_cm' | 'right_thigh_cm' | 'left_calf_cm' | 'right_calf_cm'
-  | 'arms_cm' | 'legs_cm';
+const FIELDS = Object.keys(BODY_MEASUREMENT_LIMITS) as BodyMeasurementField[];
 
-/** Combina medidas nuevas con la fila del día; null/undefined no pisa valores existentes. */
+type MeasurementPayload = Omit<BodyMeasurementRow, 'id' | 'created_at' | 'updated_at'>;
+
+/** Combina lo nuevo con la fila del día: lo que no viene queda como estaba y null lo borra. */
 export function mergeMeasurementFields(
   existing: BodyMeasurementRow | undefined,
   incoming: Partial<BodyMeasurementRow>,
   userId: string,
   date: string,
-): Omit<BodyMeasurementRow, 'id' | 'created_at' | 'updated_at'> {
-  const pick = <K extends MeasureField | 'gender'>(key: K): BodyMeasurementRow[K] => {
-    const next = incoming[key];
-    if (next !== undefined && next !== null) return next as BodyMeasurementRow[K];
-    return (existing?.[key] ?? null) as BodyMeasurementRow[K];
-  };
-
-  return {
-    user_id: userId,
-    date,
-    gender: pick('gender'),
-    weight_kg: pick('weight_kg'),
-    body_fat_pct: pick('body_fat_pct'),
-    lean_body_mass_kg: pick('lean_body_mass_kg'),
-    chest_cm: pick('chest_cm'),
-    waist_cm: pick('waist_cm'),
-    hips_cm: pick('hips_cm'),
-    abdomen_cm: pick('abdomen_cm'),
-    neck_cm: pick('neck_cm'),
-    shoulder_cm: pick('shoulder_cm'),
-    left_bicep_cm: pick('left_bicep_cm'),
-    right_bicep_cm: pick('right_bicep_cm'),
-    left_forearm_cm: pick('left_forearm_cm'),
-    right_forearm_cm: pick('right_forearm_cm'),
-    left_thigh_cm: pick('left_thigh_cm'),
-    right_thigh_cm: pick('right_thigh_cm'),
-    left_calf_cm: pick('left_calf_cm'),
-    right_calf_cm: pick('right_calf_cm'),
-    arms_cm: pick('arms_cm'),
-    legs_cm: pick('legs_cm'),
-  };
+): MeasurementPayload {
+  const values = Object.fromEntries(FIELDS.map((field) => [field, (incoming[field] === undefined ? existing?.[field] : incoming[field]) ?? null]));
+  return { ...(values as Pick<BodyMeasurementRow, BodyMeasurementField>), user_id: userId, date, gender: incoming.gender ?? existing?.gender ?? null };
 }
+
+export const isEmptyMeasurement = (row: MeasurementPayload): boolean => FIELDS.every((field) => row[field] === null);
 
 /** Si el onboarding guardó peso solo en la consulta, lo migra a body_measurements. */
 export async function backfillWeightFromConsultation(
   userId: string,
   measurements: BodyMeasurementRow[],
-  upsert: (payload: ReturnType<typeof mergeMeasurementFields>) => Promise<BodyMeasurementRow | null>,
+  upsert: (payload: MeasurementPayload) => Promise<BodyMeasurementRow | null>,
 ): Promise<BodyMeasurementRow[]> {
   if (measurements.some((m) => m.weight_kg !== null)) return measurements;
 

@@ -8,19 +8,21 @@ import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../../the
 import { hapticSelect } from '../../../lib/haptics';
 import { useTranslation } from '../../../stores/i18nStore';
 import { AppText, BottomSheet } from '../../common';
+import { decimalText } from '../../../lib/number';
 
 const RPE_VALUES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
-const LETTERS: Record<SetType, string> = { normal: '1', warmup: 'C', drop: 'D', failure: 'F' };
 
 interface SetOptionsSheetProps {
   exercise: WorkoutSessionExercise | null;
   setId: string | null;
+  /** false: solo el tipo (al armar una rutina todavía no hay esfuerzo). */
+  withRpe?: boolean;
   onChange: (patch: Partial<Pick<WorkoutSessionSet, 'type' | 'rpe'>>) => void;
   onClose: () => void;
 }
 
 /** Tipo de serie (normal, calentamiento, drop, al fallo) y esfuerzo, como en Hevy. */
-export function SetOptionsSheet({ exercise, setId, onChange, onClose }: SetOptionsSheetProps): React.JSX.Element {
+export function SetOptionsSheet({ exercise, setId, withRpe = true, onChange, onClose }: SetOptionsSheetProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t, i18n, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
@@ -53,19 +55,20 @@ export function SetOptionsSheet({ exercise, setId, onChange, onClose }: SetOptio
             >
               <View style={styles.letter}>
                 <AppText variant="body14SemiBold" color={option === 'normal' ? colors.text.primary : SET_TYPE_COLORS[option]}>
-                  {option === 'normal' && exercise && type === 'normal' ? setBadges(exercise.sets)[index] : LETTERS[option]}
+                  {option === type && exercise ? setBadges(exercise.sets, language)[index] : setBadges([{ type: option }], language)[0]}
                 </AppText>
               </View>
               <View style={styles.typeText}>
                 <AppText variant="body14SemiBold" color={colors.text.primary}>{SET_TYPE_LABELS[option][language]}</AppText>
                 <AppText variant="body12" color={colors.text.tertiary}>{hints[option]}</AppText>
               </View>
-              {selected ? <Ionicons name="checkmark-circle" size={22} color={colors.primary.dark} /> : null}
+              {selected ? <Ionicons name="checkmark-circle" size={22} color={colors.primary.text} /> : null}
             </Pressable>
           );
         })}
       </View>
 
+      {withRpe ? (<>
       <AppText variant="caps12" color={colors.text.tertiary} style={styles.rpeTitle}>{t.training.set_rpe}</AppText>
       <View style={styles.rpeRow}>
         {RPE_VALUES.map((value) => {
@@ -79,12 +82,13 @@ export function SetOptionsSheet({ exercise, setId, onChange, onClose }: SetOptio
               onPress={() => { hapticSelect(); onChange({ rpe: selected ? null : value }); }}
               style={({ pressed }) => [styles.rpe, selected && styles.rpeSelected, pressed && styles.pressed]}
             >
-              <AppText variant="body14SemiBold" color={selected ? colors.primary.onText : colors.text.primary}>{String(value).replace('.', ',')}</AppText>
+              <AppText variant="body14SemiBold" color={selected ? colors.primary.onText : colors.text.primary}>{decimalText(value)}</AppText>
             </Pressable>
           );
         })}
       </View>
       <AppText variant="body12" color={colors.text.tertiary}>{t.training.set_rpe_hint}</AppText>
+      </>) : null}
     </BottomSheet>
   );
 }

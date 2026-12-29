@@ -18,21 +18,10 @@ export interface ExerciseHistoryEntry {
   exercise: WorkoutSessionExercise;
 }
 
-/** Últimas veces que hizo el ejercicio, de la más nueva a la más vieja. null = falló. */
-export async function fetchExerciseHistory(userId: string, exerciseId: string): Promise<ExerciseHistoryEntry[] | null> {
-  const { data, error } = await supabase
-    .from('workout_logs')
-    .select('id, date, workout_name, session_detail')
-    .eq('user_id', userId)
-    .contains('session_detail', { exercises: [{ exerciseId }] })
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(40);
-  if (error) return null;
-  return data.flatMap((log) => {
-    const exercise = log.session_detail?.exercises.find((item) => item.exerciseId === exerciseId && item.sets.some((set) => set.completed));
-    return exercise ? [{ logId: log.id, date: log.date, workoutName: log.workout_name, exercise }] : [];
-  });
+/** Las veces que hizo el ejercicio, de la más nueva a la más vieja. null = falló. */
+export async function fetchExerciseHistory(exerciseId: string): Promise<ExerciseHistoryEntry[] | null> {
+  const { data, error } = await supabase.rpc('my_exercise_history', { p_exercise: exerciseId });
+  return error ? null : data.map((row) => ({ logId: row.log_id, date: row.date, workoutName: row.workout_name, exercise: row.exercise }));
 }
 
 export async function fetchManualRecords(userId: string, exerciseId: string): Promise<PersonalRecordRow[] | null> {

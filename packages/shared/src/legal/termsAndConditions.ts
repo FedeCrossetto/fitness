@@ -14,6 +14,7 @@
 /** URL pública donde vive la página de Términos y Condiciones. Único lugar a
  * tocar si el documento se muda de dominio. */
 export const APP_TERMS_URL = 'https://www.alegerezcoach.com/app-terms';
+export const APP_PRIVACY_URL = 'https://www.alegerezcoach.com/es/privacidad';
 
 /** Versión del documento — debe coincidir con el literal escrito en el trigger
  * `handle_new_user()` (supabase/migrations/20260707050000_terms_acceptance.sql)

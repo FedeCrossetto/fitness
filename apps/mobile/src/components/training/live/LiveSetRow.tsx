@@ -2,9 +2,10 @@ import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Ionicons } from '@expo/vector-icons';
-import { SET_TYPE_COLORS, formatPreviousSetLine, matchingSet, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { SET_TYPE_COLORS, matchingSet, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
 import { Colors, fontFamily, layout, radius, spacing, useTheme, useThemedStyles } from '../../../theme';
 import { hapticSelect, hapticWarning } from '../../../lib/haptics';
+import { decimalText, kilos } from '../../../lib/number';
 import { suggestedSetValues } from '../../../lib/trainingSession';
 import { useTranslation } from '../../../stores/i18nStore';
 import { AppText } from '../../common';
@@ -31,7 +32,7 @@ interface NumberCellProps {
   onChange: (value: number | null) => void;
 }
 
-function NumberCell({ value, placeholder, decimals = false, label, onChange }: NumberCellProps): React.JSX.Element {
+export function NumberCell({ value, placeholder, decimals = false, label, onChange }: NumberCellProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   // Mientras se edita mandan las teclas: si no, "7." se vuelve 7 y no se puede escribir 7.5.
@@ -42,12 +43,12 @@ function NumberCell({ value, placeholder, decimals = false, label, onChange }: N
       style={[styles.input, setColumns.input, draft !== null && styles.inputFocused]}
       accessibilityLabel={label}
       keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
-      placeholder={placeholder != null ? String(placeholder) : '—'}
+      placeholder={placeholder != null ? decimalText(placeholder) : '—'}
       placeholderTextColor={colors.text.tertiary}
       selectTextOnFocus
       maxLength={6}
-      value={draft ?? (value != null ? String(value) : '')}
-      onFocus={() => setDraft(value != null ? String(value) : '')}
+      value={draft ?? (value != null ? decimalText(value) : '')}
+      onFocus={() => setDraft(value != null ? decimalText(value) : '')}
       onBlur={() => setDraft(null)}
       onChangeText={(text) => {
         setDraft(text);
@@ -113,7 +114,7 @@ export function LiveSetRow({ exercise, set, badge, isRecord, onOptions, onChange
             style={({ pressed }) => [styles.badge, set.completed && styles.badgeDone, pressed && styles.pressed]}
           >
             <AppText variant="body14SemiBold" color={set.type && set.type !== 'normal' ? SET_TYPE_COLORS[set.type] : colors.text.primary}>{badge}</AppText>
-            {set.rpe ? <AppText variant="caps11" color={colors.text.tertiary} style={styles.rpe}>RPE {String(set.rpe).replace('.', ',')}</AppText> : null}
+            {set.rpe ? <AppText variant="caps11" color={colors.text.tertiary} style={styles.rpe}>RPE {decimalText(set.rpe)}</AppText> : null}
             {isRecord ? <Ionicons name="trophy" size={12} color="#F59E0B" style={styles.trophy} /> : null}
           </Pressable>
 
@@ -129,7 +130,7 @@ export function LiveSetRow({ exercise, set, badge, isRecord, onOptions, onChange
             style={setColumns.previous}
           >
             <AppText variant="body13" color={colors.text.tertiary} numberOfLines={1}>
-              {previous ? formatPreviousSetLine(previous) : '—'}
+              {previous ? `${kilos(previous.weightKg, 2)} × ${previous.reps}` : '—'}
             </AppText>
           </Pressable>
 

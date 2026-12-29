@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../theme';
-import { AppText, IconButton } from '../../components/common';
+import { AppText } from '../../components/common';
+import { writeCache } from '../../lib/cache';
+import { useAuthStore } from '../../stores/authStore';
+import { useTranslation } from '../../stores/i18nStore';
 import { authColors } from '../auth/authScreenTheme';
 import { LIMA } from '../auth/formFields';
 
@@ -42,33 +45,25 @@ const INJECTED_JS = `
   true;
 `;
 
-interface EvaluationScheduleScreenProps {
-  onBack: () => void;
-  onDone: () => void;
-}
+export const scheduledCallKey = (userId: string): string => `evaluation-scheduled:${userId}`;
 
-/** Agendar la llamada 1-1 de evaluación con Calendly embebido en la pantalla. */
-export function EvaluationScheduleScreen({ onBack, onDone }: EvaluationScheduleScreenProps): React.JSX.Element {
+/** Agendar la llamada 1-1 de evaluación con Calendly embebido en la pantalla.
+ * La solicitud ya se envió: se puede seguir sin agendar y no se vuelve al formulario. */
+export function EvaluationScheduleScreen({ onDone }: { onDone: () => void }): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const userId = useAuthStore((s) => s.session?.user.id);
   const [loading, setLoading] = useState(true);
 
   const onMessage = (event: WebViewMessageEvent) => {
-    if (event.nativeEvent.data === 'calendly.event_scheduled') {
-      onDone();
-    }
+    if (event.nativeEvent.data !== 'calendly.event_scheduled') return;
+    if (userId) void writeCache(scheduledCallKey(userId), true);
+    onDone();
   };
 
   return (
     <View style={styles.flex}>
       <View style={[styles.headerRow, { paddingTop: insets.top + spacing.md }]}>
-        <IconButton
-          icon="chevron-back"
-          onPress={onBack}
-          accessibilityLabel="Volver"
-          color={authColors.textPrimary}
-          backgroundColor={authColors.surface}
-          style={styles.backBtn}
-        />
         <AppText variant="h2" color={authColors.textPrimary} style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
           AGENDÁ TU LLAMADA
         </AppText>
@@ -92,6 +87,9 @@ export function EvaluationScheduleScreen({ onBack, onDone }: EvaluationScheduleS
           </View>
         ) : null}
       </View>
+      <Pressable accessibilityRole="button" onPress={onDone} style={[styles.later, { marginBottom: insets.bottom + spacing.xs }]}>
+        <AppText variant="body14SemiBold" color={authColors.textSecondary}>{t.plans.schedule_later}</AppText>
+      </Pressable>
     </View>
   );
 }
@@ -105,10 +103,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     marginBottom: spacing.xs,
   },
-  backBtn: { borderColor: authColors.border, flexShrink: 0 },
   title: { flex: 1, letterSpacing: -0.5 },
   hint: { paddingHorizontal: spacing.xl, marginBottom: spacing.md, lineHeight: 18 },
 
+  later: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   webviewWrap: { flex: 1 },
   webview: { flex: 1, backgroundColor: authColors.background },
   loadingOverlay: {

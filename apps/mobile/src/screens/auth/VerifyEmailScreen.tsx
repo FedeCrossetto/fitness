@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   NativeSyntheticEvent,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -109,7 +108,7 @@ export function VerifyEmailScreen({ navigation, route }: Props): React.JSX.Eleme
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -234,6 +233,7 @@ const styles = StyleSheet.create({
   },
   otpBox: {
     flex: 1,
+    minWidth: 0,
     aspectRatio: 0.82,
     borderRadius: 12,
     borderWidth: 1.5,

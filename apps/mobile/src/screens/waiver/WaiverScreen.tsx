@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -23,7 +22,6 @@ import { authColors } from '../auth/authScreenTheme';
 interface WaiverConfig {
   title: string;
   body: string;
-  require_before_start: boolean;
 }
 
 interface WaiverScreenProps {
@@ -121,7 +119,7 @@ export function WaiverScreen({
     <View style={styles.flex}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         keyboardVerticalOffset={embedded ? 8 : 0}
       >
         <ScrollView

@@ -7,12 +7,14 @@
  * a un selector propio. En una build nativa carga el componente real.
  */
 
+import { Platform } from 'react-native';
+
 type DateTimePickerModule = typeof import('@react-native-community/datetimepicker');
 
 let mod: DateTimePickerModule | null = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  mod = require('@react-native-community/datetimepicker') as DateTimePickerModule;
+  mod = Platform.OS === 'web' ? null : (require('@react-native-community/datetimepicker') as DateTimePickerModule);
 } catch {
   mod = null;
 }

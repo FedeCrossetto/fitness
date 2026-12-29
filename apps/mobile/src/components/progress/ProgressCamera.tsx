@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
+import { CameraView, type CameraType } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, spacing, useTheme } from '../../theme';
 import { AppText, Button } from '../common';
+import { useCameraAccess } from '../../hooks/useCameraAccess';
 import { hapticSelect } from '../../lib/haptics';
+import { useTranslation } from '../../stores/i18nStore';
 
 const TIMER_OPTIONS = [0, 3, 10] as const;
 type TimerOption = (typeof TIMER_OPTIONS)[number];
@@ -26,7 +28,8 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const [permission, requestPermission] = useCameraPermissions();
+  const { t, i18n } = useTranslation();
+  const camera = useCameraAccess();
   const cameraRef = useRef<CameraView>(null);
 
   const [facing, setFacing] = useState<CameraType>('back');
@@ -89,31 +92,29 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.root}>
-        {permission?.granted ? (
+        {camera.granted ? (
           <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
         ) : (
           <View style={styles.permission}>
             <Ionicons name="camera-outline" size={48} color={colors.primary.default} />
-            <AppText variant="body16" color="#fff" align="center" style={styles.permissionText}>
-              Necesitamos acceso a la cámara para tomar tu foto de progreso.
-            </AppText>
-            <Button label="Permitir cámara" onPress={() => void requestPermission()} />
+            <AppText variant="body16" color="#fff" align="center" style={styles.permissionText}>{t.progress.photo_camera}</AppText>
+            <Button label={camera.blocked ? t.ui.open_settings : t.nutrition.scan_permission_allow} onPress={camera.ask} />
           </View>
         )}
 
         {/* Guías de alineación (grilla + líneas de referencia corporal) */}
-        {permission?.granted && guides ? (
+        {camera.granted && guides ? (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <View style={[styles.vLine, { left: '33%' }]} />
             <View style={[styles.vLine, { left: '66%' }]} />
             <View style={[styles.hGuide, { top: '22%' }]}>
               <AppText variant="caps11" color="rgba(255,255,255,0.85)" style={styles.guideLabel}>
-                Ojos
+                {t.progress.cam_eyes}
               </AppText>
             </View>
             <View style={[styles.hGuide, { top: '58%' }]}>
               <AppText variant="caps11" color="rgba(255,255,255,0.85)" style={styles.guideLabel}>
-                Cadera
+                {t.progress.cam_hips}
               </AppText>
             </View>
           </View>
@@ -145,7 +146,7 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
                 <Pressable
                   key={option}
                   accessibilityRole="button"
-                  accessibilityLabel={option === 0 ? 'Sin temporizador' : `Temporizador ${option} segundos`}
+                  accessibilityLabel={option === 0 ? t.progress.cam_no_timer : i18n(t.progress.cam_timer, { n: option })}
                   onPress={() => {
                     hapticSelect();
                     setTimer(option);
@@ -166,20 +167,20 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
           <View style={styles.actionsRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancelar"
+              accessibilityLabel={t.ui.cancel}
               onPress={onClose}
               style={styles.sideAction}
             >
               <AppText variant="body16" color="#fff">
-                Cancelar
+                {t.ui.cancel}
               </AppText>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={countdown !== null ? 'Cancelar cuenta regresiva' : 'Tomar foto'}
+              accessibilityLabel={countdown !== null ? t.progress.cam_stop_timer : t.progress.cam_shoot}
               onPress={onShutter}
-              disabled={!permission?.granted || capturing}
+              disabled={!camera.granted || capturing}
               style={({ pressed }) => [styles.shutter, pressed && { opacity: 0.8 }]}
             >
               <View style={[styles.shutterInner, countdown !== null && { backgroundColor: colors.primary.default }]} />
@@ -188,7 +189,7 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
             <View style={styles.sideButtons}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Cambiar de cámara"
+                accessibilityLabel={t.progress.cam_flip}
                 onPress={() => {
                   hapticSelect();
                   setFacing((f) => (f === 'back' ? 'front' : 'back'));
@@ -199,7 +200,7 @@ export function ProgressCamera({ visible, positionLabel, onClose, onCapture }: P
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={guides ? 'Ocultar guías' : 'Mostrar guías'}
+                accessibilityLabel={guides ? t.progress.cam_hide_guides : t.progress.cam_show_guides}
                 onPress={() => {
                   hapticSelect();
                   setGuides((g) => !g);

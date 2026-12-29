@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
@@ -26,11 +26,13 @@ export function SegmentedTabs({ tabs, activeIndex, onChange }: SegmentedTabsProp
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
+  // Al aparecer ya está en su lugar: solo se desliza cuando cambia la elegida.
   const onLayout = (event: LayoutChangeEvent) => {
-    setWidth(event.nativeEvent.layout.width - spacing.xxs * 2);
+    const next = event.nativeEvent.layout.width - spacing.xxs * 2;
+    offset.value = (activeIndex * next) / Math.max(tabs.length, 1);
+    setWidth(next);
   };
-
-  offset.value = withSpring(activeIndex * tabWidth, TAB_HIGHLIGHT_SPRING);
+  useEffect(() => { offset.value = withSpring(activeIndex * tabWidth, TAB_HIGHLIGHT_SPRING); }, [activeIndex, tabWidth, offset]);
 
   const highlightStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: offset.value }],

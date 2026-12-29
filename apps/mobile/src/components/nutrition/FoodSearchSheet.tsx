@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { matchesSearch } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useThemedStyles, useTheme } from '../../theme';
 import { AppText, CardSkeleton, Input } from '../common';
 import { CatalogFoodRow } from './CatalogFoodRow';
@@ -99,26 +100,13 @@ export function FoodSearchSheet({
       food.source === 'openfoodfacts');
 
   const filteredCatalog = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    let list = trainerFoods;
-    if (query) {
-      list = list.filter(
-        (f) => f.name.toLowerCase().includes(query) || (f.brand ?? '').toLowerCase().includes(query),
-      );
-    }
-    return list;
+    return trainerFoods.filter((f) => matchesSearch(search, f.name, f.brand));
   }, [trainerFoods, search]);
 
   const filteredFoods = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    let list = myFoods;
+    let list = myFoods.filter((f) => matchesSearch(search, f.name, f.brand));
     if (tab === 'favorites') list = list.filter((f) => f.is_favorite);
     if (tab === 'created') list = list.filter(isUserCreated);
-    if (query) {
-      list = list.filter(
-        (f) => f.name.toLowerCase().includes(query) || (f.brand ?? '').toLowerCase().includes(query),
-      );
-    }
     return [...list].sort((a, b) => {
       if (a.is_favorite !== b.is_favorite) return a.is_favorite ? -1 : 1;
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
@@ -169,12 +157,12 @@ export function FoodSearchSheet({
 
   const startCreateScan = () => {
     onClose();
-    navigation.navigate('BarcodeScanner', { mealType, purpose: 'create' });
+    navigation.navigate('BarcodeScanner', { mealType });
   };
 
   const startCreateVoice = () => {
     onClose();
-    navigation.navigate('VoiceLog', { mealType, purpose: 'create' });
+    navigation.navigate('VoiceLog', { mealType });
   };
 
   const confirmDeleteFood = (food: FoodRow) => {

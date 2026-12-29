@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, type TextStyle, type StyleProp } from 'react-native';
+import { decimalText } from '../../lib/number';
 
 interface CountUpProps {
   value: number;
@@ -8,7 +9,7 @@ interface CountUpProps {
   style?: StyleProp<TextStyle>;
   suffix?: string;
   prefix?: string;
-  /** Recorta ceros finales: con decimals=2, 1.50 → "1.5" y 0.25 queda "0.25". */
+  /** Recorta ceros finales: con decimals=2, 1.50 → "1,5" y 3.00 → "3". */
   trimZeros?: boolean;
 }
 
@@ -49,12 +50,8 @@ export function CountUp({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, duration]);
 
-  let formatted = display.toFixed(decimals);
-  if (trimZeros && decimals > 1) {
-    // Deja al menos un decimal: "1.50" → "1.5", "3.00" → "3.0", "0.25" queda igual.
-    formatted = formatted.replace(/0+$/, '');
-    if (formatted.endsWith('.')) formatted += '0';
-  }
+  let formatted = decimalText(display.toFixed(decimals));
+  if (trimZeros && decimals > 0) formatted = formatted.replace(/[.,]?0+$/, '') || '0';
 
   return (
     <Text style={style}>

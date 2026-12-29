@@ -12,67 +12,34 @@ import {
   AppText,
   BottomSheet,
   Button,
-  Card,
   CardSkeleton,
-  Chip,
   EmptyState,
   ErrorState,
   IconButton,
   Input,
   ProgressBar,
-  ProgressRing,
 } from '../../components/common';
+import { GOAL_ICONS, goalProgressText, goalTitle } from '../../components/goals/goalMeta';
 import { useAuthStore } from '../../stores/authStore';
 import { useGoalsStore } from '../../stores/goalsStore';
+import { useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { DailyGoalRow, GoalType } from '../../types/database';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Goals'>;
 
-const GOAL_ICONS: Record<GoalType, keyof typeof Ionicons.glyphMap> = {
-  hydration: 'water-outline',
-  steps: 'walk-outline',
-  training: 'barbell-outline',
-  meals: 'restaurant-outline',
-  custom: 'star-outline',
-};
-
-/** Títulos genéricos por tipo — capa extra sobre el backfill en la base,
- * por si alguna fila vieja quedó con el número incrustado en el texto. */
-const GOAL_TITLES: Partial<Record<GoalType, string>> = {
-  hydration: 'Toma de agua',
-  steps: 'Pasos diarios',
-  meals: 'Registro de comidas',
-};
-
 /** A dónde navega cada tipo de meta al tocar la fila (sin entrada = no navega). */
 const GOAL_NAV: Partial<Record<GoalType, (nav: Props['navigation']) => void>> = {
   hydration: (nav) => nav.navigate('Hydration'),
   training: (nav) => nav.getParent()?.navigate('TrainingTab', { screen: 'Program' }),
-  meals: (nav) => nav.getParent()?.navigate('NutritionTab', { screen: 'LogMeal' }),
+  meals: (nav) => nav.getParent()?.navigate('Nutrition', { screen: 'LogMeal', initial: false }),
 };
-
-function formatGoalProgress(goal: DailyGoalRow): string {
-  const current = goal.current_value ?? 0;
-  const target = goal.target_value ?? 0;
-  switch (goal.target_unit) {
-    case 'ml':
-      return `${(current / 1000).toFixed(1)} / ${(target / 1000).toFixed(1)} L`;
-    case 'steps':
-      return `${current.toLocaleString('es-AR')} / ${target.toLocaleString('es-AR')} pasos`;
-    case 'meals':
-      return `${current} / ${target} comidas`;
-    case 'minutes':
-      return `${current} / ${target} min`;
-    default:
-      return '';
-  }
-}
 
 export function GoalsScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t, i18n } = useTranslation();
 
   const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding();
@@ -106,7 +73,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
   const onToggle = useCallback(
     (goal: DailyGoalRow) => {
       if (goal.auto_track) {
-        useUiStore.getState().showToast('info', 'Esta meta se completa sola con tu actividad');
+        useUiStore.getState().showToast('info', t.goals.auto_done);
         return;
       }
       if (!goal.completed) hapticSuccess();
@@ -133,11 +100,9 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
     setCreating(false);
     if (ok) {
       hapticSuccess();
-      useUiStore.getState().showToast('success', 'Meta creada');
+      useUiStore.getState().showToast('success', t.goals.created);
       setCreateVisible(false);
       setNewText('');
-    } else {
-      useUiStore.getState().showToast('error', 'No pudimos crear la meta.');
     }
   }, [newText, userId, createGoal]);
 
@@ -148,27 +113,23 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
     const ok = await updateGoal(editingGoal.id, { text });
     setSavingEdit(false);
     if (ok) {
-      useUiStore.getState().showToast('success', 'Meta actualizada');
+      useUiStore.getState().showToast('success', t.goals.updated);
       setEditingGoal(null);
-    } else {
-      useUiStore.getState().showToast('error', 'No pudimos actualizar la meta.');
     }
   }, [editText, editingGoal, updateGoal]);
 
   const onDelete = useCallback(() => {
     if (!editingGoal) return;
     const goal = editingGoal;
-    Alert.alert('Eliminar meta', `¿Querés eliminar "${goal.text}"?`, [
-      { text: 'Cancelar', style: 'cancel' },
+    Alert.alert(t.goals.delete, i18n(t.goals.delete_q, { text: goal.text }), [
+      { text: t.ui.cancel, style: 'cancel' },
       {
-        text: 'Eliminar',
+        text: t.ui.delete,
         style: 'destructive',
         onPress: () => {
           setEditingGoal(null);
           void deleteGoal(goal.id).then((ok) => {
-            useUiStore
-              .getState()
-              .showToast(ok ? 'success' : 'error', ok ? 'Meta eliminada' : 'No pudimos eliminar la meta.');
+            if (ok) useUiStore.getState().showToast('success', t.goals.deleted);
           });
         },
       },
@@ -182,7 +143,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
     ({ item }: { item: DailyGoalRow }) => {
       const canEdit = item.goal_type === 'custom' && !item.auto_track;
       const icon = GOAL_ICONS[item.goal_type ?? 'custom'];
-      const title = GOAL_TITLES[item.goal_type ?? 'custom'] ?? item.text;
+      const title = goalTitle(item, t.social);
       const showProgress = item.target_unit !== null && item.target_unit !== 'boolean';
       const target = item.target_value ?? 0;
       const barProgress = target > 0 ? (item.current_value ?? 0) / target : 0;
@@ -200,7 +161,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: item.completed }}
-            accessibilityLabel={item.completed ? 'Marcar como pendiente' : 'Marcar como completada'}
+            accessibilityLabel={item.completed ? t.goals.mark_pending : t.goals.mark_done}
             onPress={() => onToggle(item)}
             hitSlop={8}
             style={[styles.check, item.completed && styles.checkDone]}
@@ -211,7 +172,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
           </Pressable>
 
           <View style={styles.goalIcon}>
-            <Ionicons name={icon} size={18} color={colors.primary.default} />
+            <Ionicons name={icon} size={18} color={colors.primary.text} />
           </View>
 
           <View style={styles.goalBody}>
@@ -226,7 +187,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
               <View style={styles.goalProgress}>
                 <ProgressBar progress={barProgress} height={6} style={styles.goalBar} />
                 <AppText variant="body12Medium" color={colors.text.tertiary} style={styles.goalProgressText}>
-                  {formatGoalProgress(item)}
+                  {goalProgressText(item)}
                 </AppText>
               </View>
             ) : null}
@@ -238,7 +199,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
         </Pressable>
       );
     },
-    [onToggle, openEdit, colors, styles, navigation]
+    [onToggle, openEdit, colors, styles, navigation, t]
   );
 
   let content: React.JSX.Element;
@@ -263,9 +224,9 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
     content = (
       <EmptyState
         pillar="generic"
-        title="Sin metas para hoy"
-        message="Creá tu primera meta del día y empezá a sumar racha."
-        actionLabel="Crear meta"
+        title={t.goals.none}
+        message={t.goals.none_sub}
+        actionLabel={t.goals.create}
         onAction={() => setCreateVisible(true)}
       />
     );
@@ -278,30 +239,12 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.listContent, { paddingBottom: scrollBottom }]}
         ListHeaderComponent={
-          <Card elevated style={styles.summaryCard}>
-            <View style={styles.summaryRow}>
-              <ProgressRing progress={progress} size={96} strokeWidth={9}>
-                <AppText variant="metricSmall" color={colors.text.primary}>
-                  {completed}/{goals.length}
-                </AppText>
-                <AppText variant="caps11" color={colors.text.tertiary}>
-                  Metas
-                </AppText>
-              </ProgressRing>
-              <View style={styles.summaryInfo}>
-                <AppText variant="h3" color={colors.text.primary}>
-                  {progress >= 1 ? '¡Día completo!' : 'Tu progreso de hoy'}
-                </AppText>
-                <AppText variant="body13" color={colors.text.secondary} style={styles.summarySub}>
-                  {progress >= 1
-                    ? 'Cumpliste todas tus metas. Sos imparable.'
-                    : completed > 0
-                      ? 'Buen ritmo, te falta poco para completar el día.'
-                      : 'Completá tus metas para sumar racha.'}
-                </AppText>
-              </View>
-            </View>
-          </Card>
+          <View style={styles.summary}>
+            <AppText variant="body14" color={colors.text.secondary} style={styles.summaryText}>
+              {progress >= 1 ? t.goals.all_done : t.goals.keep_going}
+            </AppText>
+            <AppText variant="body14SemiBold" color={colors.text.primary}>{completed}/{goals.length}</AppText>
+          </View>
         }
       />
     );
@@ -310,16 +253,16 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
   return (
     <View style={styles.flex}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
+        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.back} />
         <View style={styles.headerCenter}>
           <AppText variant="h3" color={colors.text.primary} align="center">
-            Metas de hoy
+            {t.goals.today}
           </AppText>
           <AppText variant="body12" color={colors.text.tertiary} align="center">
             {formatLongDate(todayISO())}
           </AppText>
         </View>
-        <IconButton icon="add" onPress={() => setCreateVisible(true)} accessibilityLabel="Crear meta" />
+        <IconButton icon="add" onPress={() => setCreateVisible(true)} accessibilityLabel={t.goals.create} />
       </View>
 
       {content}
@@ -330,28 +273,22 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
           setCreateVisible(false);
           setNewText('');
         }}
-        title="Nueva meta"
+        title={t.goals.new}
       >
         <Input
-          label="Meta"
-          placeholder="Ej: Estirar 10 minutos"
+          label={t.goals.label}
+          placeholder={t.goals.placeholder}
           value={newText}
           onChangeText={setNewText}
           autoFocus
           returnKeyType="done"
           onSubmitEditing={() => void onCreate()}
         />
-        <AppText variant="caps12" color={colors.text.tertiary} style={styles.sheetLabel}>
-          Tipo
-        </AppText>
-        <View style={styles.chipRow}>
-          <Chip label="Personalizada" active />
-        </View>
         <AppText variant="body13" color={colors.text.tertiary} style={styles.sheetHint}>
-          Se marca como completada con un tap en el círculo.
+          {t.goals.hint}
         </AppText>
         <Button
-          label="Crear meta"
+          label={t.goals.create}
           onPress={() => void onCreate()}
           loading={creating}
           disabled={!newText.trim()}
@@ -359,23 +296,23 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
         />
       </BottomSheet>
 
-      <BottomSheet visible={editingGoal !== null} onClose={() => setEditingGoal(null)} title="Editar meta">
+      <BottomSheet visible={editingGoal !== null} onClose={() => setEditingGoal(null)} title={t.goals.edit}>
         <Input
-          label="Meta"
+          label={t.goals.label}
           value={editText}
           onChangeText={setEditText}
           returnKeyType="done"
           onSubmitEditing={() => void onSaveEdit()}
         />
         <Button
-          label="Guardar cambios"
+          label={t.goals.save}
           onPress={() => void onSaveEdit()}
           loading={savingEdit}
           disabled={!editText.trim()}
           fullWidth
           style={styles.sheetButton}
         />
-        <Button label="Eliminar meta" variant="secondary" onPress={onDelete} fullWidth style={styles.sheetButton} />
+        <Button label={t.goals.delete} variant="secondary" onPress={onDelete} fullWidth style={styles.sheetButton} />
       </BottomSheet>
     </View>
   );
@@ -396,20 +333,16 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   listContent: {
     paddingHorizontal: layout.screenPadding,
   },
-  summaryCard: { marginBottom: spacing.md },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  summaryInfo: { flex: 1 },
-  summarySub: { marginTop: spacing.xxs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.xs },
+  summaryText: { flex: 1 },
   goalCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surface.base,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
+    minHeight: 64,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border.default,
   },
   goalPressed: { opacity: 0.85 },
   check: {
@@ -439,8 +372,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   goalBar: { alignSelf: 'stretch' },
   goalProgressText: { marginTop: spacing.xxs },
   goalChevron: { marginLeft: spacing.xs },
-  sheetLabel: { marginTop: spacing.md, marginBottom: spacing.xs },
-  chipRow: { flexDirection: 'row', gap: spacing.xs },
   sheetHint: { marginTop: spacing.sm, marginBottom: spacing.lg },
   sheetButton: { marginTop: spacing.sm },
 });

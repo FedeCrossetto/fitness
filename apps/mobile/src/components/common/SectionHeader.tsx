@@ -18,7 +18,7 @@ export function SectionHeader({ title, actionLabel, onAction }: SectionHeaderPro
       </AppText>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button">
-          <AppText variant="body13SemiBold" color={colors.primary.dark}>
+          <AppText variant="body13SemiBold" color={colors.primary.text}>
             {actionLabel}
           </AppText>
         </Pressable>

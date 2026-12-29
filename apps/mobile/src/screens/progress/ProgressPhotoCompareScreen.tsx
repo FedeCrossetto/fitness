@@ -2,31 +2,28 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dimensions, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { i } from '@reset-fitness/shared';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { formatLongDate, formatShortDate } from '../../lib/dates';
+import { formatDayMonth } from '../../lib/dates';
 import {
   AppText,
   BottomSheet,
   EmptyState,
-  IconButton,
+  ScreenHeader,
   SegmentedTabs,
   Skeleton,
 } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
 import { useProgressStore } from '../../stores/progressStore';
 import { useTranslation } from '../../stores/i18nStore';
-import { signedUrl } from '../../services/storage';
-import type { PhotoPosition, ProgressPhotoRow } from '../../types/database';
+import { useSignedUrls } from '../../hooks/useSignedUrls';
+import type { ProgressPhotoRow } from '../../types/database';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import type { ProgressStackParamList } from '../../types/navigation';
+import { PHOTO_POSITIONS as POSITIONS } from './ProgressPhotosScreen';
 
 type Props = NativeStackScreenProps<ProgressStackParamList, 'ProgressPhotoCompare'>;
-
-const POSITIONS: PhotoPosition[] = ['frente', 'perfil', 'espalda'];
-const POSITION_LABELS = ['Frente', 'Perfil', 'Espalda'];
 
 const PANE_WIDTH = (Dimensions.get('window').width - layout.screenPadding * 2 - 1) / 2;
 
@@ -41,13 +38,14 @@ function daysBetween(a: string, b: string): number {
 
 interface ComparePaneProps {
   label: string;
+  weekLabel: string;
   photo: ProgressPhotoRow | null;
   url?: string;
   onPress: () => void;
   side: 'left' | 'right';
 }
 
-function ComparePane({ label, photo, url, onPress, side }: ComparePaneProps): React.JSX.Element {
+function ComparePane({ label, weekLabel, photo, url, onPress, side }: ComparePaneProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createPaneStyles);
 
@@ -59,16 +57,16 @@ function ComparePane({ label, photo, url, onPress, side }: ComparePaneProps): Re
       style={[styles.pane, side === 'left' ? styles.paneLeft : styles.paneRight]}
     >
       <View style={styles.paneHeader}>
-        <AppText variant="caps11" color={colors.primary.default}>
+        <AppText variant="caps11" color={colors.primary.text}>
           {label}
         </AppText>
         {photo ? (
           <>
             <AppText variant="body13SemiBold" color={colors.text.primary} numberOfLines={1}>
-              Sem. {photo.week_number}
+              {i(weekLabel, { n: photo.week_number })}
             </AppText>
             <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1}>
-              {formatShortDate(photo.recorded_at)}
+              {formatDayMonth(photo.recorded_at)}
             </AppText>
           </>
         ) : null}
@@ -89,7 +87,6 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding();
 
   const initialPosition = route.params?.position ?? 'frente';
@@ -102,38 +99,17 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
   const loadPhotos = useProgressStore((s) => s.loadPhotos);
 
   const [activeIndex, setActiveIndex] = useState(initialIndex);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [leftId, setLeftId] = useState<string | null>(null);
   const [rightId, setRightId] = useState<string | null>(null);
   const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
 
   const activePosition = POSITIONS[activeIndex]!;
+  const labels = POSITIONS.map((position) => t.progress.photo_positions[position]);
+  const urls = useSignedUrls('progress-photos', photos.map((photo) => photo.photo_url));
 
   useEffect(() => {
     if (userId) void loadPhotos(userId);
   }, [userId, loadPhotos]);
-
-  useEffect(() => {
-    const pending = photos.filter((p) => signedUrls[p.photo_url] === undefined);
-    if (pending.length === 0) return;
-    let cancelled = false;
-    void (async () => {
-      const entries = await Promise.all(
-        pending.map(async (p) => [p.photo_url, await signedUrl('progress-photos', p.photo_url)] as const),
-      );
-      if (cancelled) return;
-      setSignedUrls((prev) => {
-        const next = { ...prev };
-        for (const [path, url] of entries) {
-          if (url) next[path] = url;
-        }
-        return next;
-      });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [photos, signedUrls]);
 
   const positionPhotos = useMemo(
     () => sortPhotosAsc(photos.filter((p) => p.position === activePosition)),
@@ -179,17 +155,11 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
   const canCompare = positionPhotos.length >= 2;
 
   return (
-    <View style={[styles.flex, { paddingTop: insets.top + spacing.md }]}>
-      <View style={styles.header}>
-        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
-        <AppText variant="h3" color={colors.text.primary}>
-          {t.progress.photos_compare_title}
-        </AppText>
-        <View style={styles.headerSpacer} />
-      </View>
+    <View style={styles.flex}>
+      <ScreenHeader title={t.progress.photos_compare_title} />
 
       <View style={styles.tabs}>
-        <SegmentedTabs tabs={POSITION_LABELS} activeIndex={activeIndex} onChange={setActiveIndex} />
+        <SegmentedTabs tabs={labels} activeIndex={activeIndex} onChange={setActiveIndex} />
       </View>
 
       {!canCompare ? (
@@ -198,9 +168,9 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
             compact
             pillar="progress"
             title={t.progress.photos_compare_title}
-            message={i(t.progress.photos_compare_need_two, { position: POSITION_LABELS[activeIndex]! })}
-            actionLabel={t.progress.photos}
-            onAction={() => navigation.goBack()}
+            message={i(t.progress.photos_compare_need_two, { position: labels[activeIndex]!.toLowerCase() })}
+            actionLabel={t.progress.photos_add}
+            onAction={() => navigation.navigate('AddProgressPhotos')}
           />
         </View>
       ) : (
@@ -212,42 +182,28 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
             <ComparePane
               side="left"
               label={t.progress.photos_before}
+              weekLabel={t.progress.photo_week}
               photo={leftPhoto}
-              url={leftPhoto ? signedUrls[leftPhoto.photo_url] : undefined}
+              url={leftPhoto ? urls[leftPhoto.photo_url] : undefined}
               onPress={() => setPickerSide('left')}
             />
             <View style={styles.divider} />
             <ComparePane
               side="right"
               label={t.progress.photos_after}
+              weekLabel={t.progress.photo_week}
               photo={rightPhoto}
-              url={rightPhoto ? signedUrls[rightPhoto.photo_url] : undefined}
+              url={rightPhoto ? urls[rightPhoto.photo_url] : undefined}
               onPress={() => setPickerSide('right')}
             />
           </View>
 
           {spanLabel ? (
             <View style={styles.spanBadge}>
-              <Ionicons name="time-outline" size={14} color={colors.primary.default} />
+              <Ionicons name="time-outline" size={14} color={colors.primary.text} />
               <AppText variant="body13Medium" color={colors.text.secondary}>
                 {spanLabel}
               </AppText>
-            </View>
-          ) : null}
-
-          {leftPhoto && rightPhoto && leftPhoto.id !== rightPhoto.id ? (
-            <View style={styles.metaRow}>
-              <View style={styles.metaCell}>
-                <AppText variant="body12" color={colors.text.tertiary}>
-                  {formatLongDate(leftPhoto.recorded_at)}
-                </AppText>
-              </View>
-              <Ionicons name="arrow-forward" size={14} color={colors.text.tertiary} />
-              <View style={[styles.metaCell, styles.metaCellRight]}>
-                <AppText variant="body12" color={colors.text.tertiary}>
-                  {formatLongDate(rightPhoto.recorded_at)}
-                </AppText>
-              </View>
             </View>
           ) : null}
 
@@ -265,7 +221,7 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
         {positionPhotos.map((photo) => {
           const selected =
             (pickerSide === 'left' && photo.id === leftId) || (pickerSide === 'right' && photo.id === rightId);
-          const url = signedUrls[photo.photo_url];
+          const url = urls[photo.photo_url];
           return (
             <Pressable
               key={photo.id}
@@ -280,13 +236,13 @@ export function ProgressPhotoCompareScreen({ navigation, route }: Props): React.
               )}
               <View style={styles.pickInfo}>
                 <AppText variant="body14SemiBold" color={colors.text.primary}>
-                  Semana {photo.week_number}
+                  {i(t.progress.photo_week, { n: photo.week_number })}
                 </AppText>
                 <AppText variant="body12" color={colors.text.tertiary}>
-                  {formatLongDate(photo.recorded_at)}
+                  {formatDayMonth(photo.recorded_at)}
                 </AppText>
               </View>
-              {selected ? <Ionicons name="checkmark-circle" size={20} color={colors.primary.default} /> : null}
+              {selected ? <Ionicons name="checkmark-circle" size={20} color={colors.primary.text} /> : null}
             </Pressable>
           );
         })}
@@ -322,14 +278,6 @@ const createPaneStyles = (colors: Colors) =>
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
     flex: { flex: 1, backgroundColor: colors.background },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: layout.screenPadding,
-      marginBottom: spacing.md,
-    },
-    headerSpacer: { width: layout.minHitTarget },
     tabs: { paddingHorizontal: layout.screenPadding, marginBottom: spacing.md },
     content: { paddingHorizontal: layout.screenPadding, flex: 1 },
     scroll: { paddingHorizontal: layout.screenPadding },
@@ -353,14 +301,6 @@ const createStyles = (colors: Colors) =>
       borderRadius: radius.pill,
       backgroundColor: colors.primary.muted,
     },
-    metaRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginTop: spacing.md,
-      gap: spacing.sm,
-    },
-    metaCell: { flex: 1 },
-    metaCellRight: { alignItems: 'flex-end' },
     hint: { marginTop: spacing.lg, lineHeight: 18 },
     pickRow: {
       flexDirection: 'row',

@@ -12,10 +12,10 @@ import {
   type WorkoutSessionExercise,
   type WorkoutSessionSet,
 } from '@reset-fitness/shared';
-import { buildSessionComments } from './trainingExercise';
 import { toISODate } from './dates';
 import { localizedExercise } from './exerciseI18n';
 import { useI18nStore } from '../stores/i18nStore';
+import { useWorkoutPrefs } from '../stores/workoutPrefsStore';
 import type { ExerciseRow, WorkoutExerciseRow } from '../types/database';
 
 /** Nombre localizado del ejercicio para guardar en session_detail — se
@@ -40,23 +40,24 @@ export type SessionRestState = {
 };
 
 export type ActiveSession = {
-  workoutId: string;
+  /** null = entrenamiento vacío, que no sale de ninguna rutina. */
+  workoutId: string | null;
   workoutTitle: string;
-  /** true = rutina personalizada del alumno; puede agregar ejercicios. */
+  /** true = rutina que armó el alumno. */
   isCustomWorkout: boolean;
+  /** Ejercicios y series con los que empezó, para ofrecer actualizar la rutina si cambiaron. */
+  baseline?: string;
   startedAt: number;
   exercises: WorkoutSessionExercise[];
   notes: string;
   rpe: number | null;
-  heartRate: number | null;
-  calories: number | null;
   restEnabled: boolean;
   activeRest: SessionRestState | null;
 };
 
 export function sessionDetailFromActive(session: ActiveSession): WorkoutSessionDetail {
   return {
-    workoutId: session.workoutId,
+    workoutId: session.workoutId ?? '',
     exercises: session.exercises,
   };
 }
@@ -187,10 +188,9 @@ export function addExerciseToSession(
   session: ActiveSession,
   exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>,
   previousLogs: { session_detail: WorkoutSessionDetail | null }[],
-  persistedWorkoutExerciseId?: string,
   bestMarks: RecordMarks | null = null,
 ): ActiveSession {
-  const workoutExerciseId = persistedWorkoutExerciseId ?? `adhoc-${exercise.id}-${Date.now()}`;
+  const workoutExerciseId = `adhoc-${exercise.id}-${Date.now()}`;
   const entry: WorkoutSessionExercise = {
     workoutExerciseId,
     exerciseId: exercise.id,
@@ -202,7 +202,7 @@ export function addExerciseToSession(
     targetSets: 3,
     targetReps: '10',
     targetWeightKg: null,
-    restSeconds: 90,
+    restSeconds: useWorkoutPrefs.getState().defaultRest,
     previousLabel: findPreviousExerciseLabel(previousLogs, exercise.id),
     previousSets: findPreviousSetsForExercise(previousLogs, exercise.id),
     bestMarks,
@@ -423,12 +423,10 @@ export function formatRestCountdown(seconds: number): string {
   return `${secs}s`;
 }
 
-function defaultSessionMeta(): Pick<ActiveSession, 'notes' | 'rpe' | 'heartRate' | 'calories' | 'restEnabled' | 'activeRest'> {
+function defaultSessionMeta(): Pick<ActiveSession, 'notes' | 'rpe' | 'restEnabled' | 'activeRest'> {
   return {
     notes: '',
     rpe: null,
-    heartRate: null,
-    calories: null,
     restEnabled: true,
     activeRest: null,
   };
@@ -462,7 +460,7 @@ export function buildFinishPayload(session: ActiveSession, userId: string, elaps
     total_volume_kg: computeSessionVolumeKg(detail),
     completed_sets: countCompletedSets(detail),
     rpe: session.rpe,
-    comments: buildSessionComments(session),
+    comments: session.notes.trim() || null,
     completed: true,
   };
 }
@@ -470,7 +468,7 @@ export function buildFinishPayload(session: ActiveSession, userId: string, elaps
 export function normalizeStoredSession(raw: unknown, detail: WorkoutDetailForSession | null): ActiveSession | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Partial<ActiveSession> & { completedExerciseIds?: string[] };
-  if (!value.workoutId || !value.workoutTitle || !value.startedAt) return null;
+  if (!value.workoutTitle || !value.startedAt) return null;
 
   const migrateExercise = (exercise: WorkoutSessionExercise): WorkoutSessionExercise => ({
     ...exercise,
@@ -478,23 +476,22 @@ export function normalizeStoredSession(raw: unknown, detail: WorkoutDetailForSes
     previousLabel: exercise.previousLabel ?? null,
   });
 
-  if (Array.isArray(value.exercises) && value.exercises.length > 0) {
+  if (Array.isArray(value.exercises) && (value.exercises.length > 0 || !value.workoutId)) {
     return {
-      workoutId: value.workoutId,
+      workoutId: value.workoutId || null,
       workoutTitle: value.workoutTitle,
       isCustomWorkout: value.isCustomWorkout ?? false,
+      baseline: value.baseline,
       startedAt: value.startedAt,
       exercises: value.exercises.map((exercise) => migrateExercise(exercise as WorkoutSessionExercise)),
       notes: value.notes ?? '',
       rpe: value.rpe ?? null,
-      heartRate: value.heartRate ?? null,
-      calories: value.calories ?? null,
       restEnabled: value.restEnabled ?? true,
       activeRest: value.activeRest ?? null,
     };
   }
 
-  if (!detail || detail.id !== value.workoutId) return null;
+  if (!detail || !value.workoutId || detail.id !== value.workoutId) return null;
 
   const exercises = detail.exercises
     .filter((item): item is WorkoutExerciseRow & { exercise: ExerciseRow } => item.exercise != null)
@@ -531,7 +528,5 @@ export function normalizeStoredSession(raw: unknown, detail: WorkoutDetailForSes
     ...defaultSessionMeta(),
     notes: value.notes ?? '',
     rpe: value.rpe ?? null,
-    heartRate: value.heartRate ?? null,
-    calories: value.calories ?? null,
   };
 }

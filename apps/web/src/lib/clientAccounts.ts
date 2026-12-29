@@ -4,20 +4,18 @@ export type DeleteClientResult =
   | { ok: true }
   | { ok: false; message: string };
 
+const MESSAGES: Record<string, string> = {
+  not_authenticated: 'Sesión expirada. Volvé a iniciar sesión.',
+  forbidden: 'No tenés permiso para eliminar este cliente.',
+  client_not_found: 'Cliente no encontrado.',
+  cannot_delete_non_client: 'Solo se pueden eliminar cuentas de alumnos.',
+  cancel_failed: 'No pudimos cancelar su suscripción en Mercado Pago, así que no lo eliminamos. Probá de nuevo en un rato.',
+};
+
+/** Elimina a un alumno con todos sus datos y corta la suscripción que esté pagando. */
 export async function deleteClientAccount(clientId: string): Promise<DeleteClientResult> {
-  const { error } = await supabase.rpc('delete_client_account', {
-    p_client_id: clientId,
-  });
-
-  if (error) {
-    const msg = error.message ?? '';
-    if (msg.includes('not_authenticated')) return { ok: false, message: 'Sesión expirada. Volvé a iniciar sesión.' };
-    if (msg.includes('forbidden')) return { ok: false, message: 'No tenés permiso para eliminar este cliente.' };
-    if (msg.includes('client_not_found')) return { ok: false, message: 'Cliente no encontrado.' };
-    if (msg.includes('cannot_delete_non_client')) return { ok: false, message: 'Solo se pueden eliminar cuentas de alumnos.' };
-    if (msg.includes('cannot_delete_self')) return { ok: false, message: 'No podés eliminar tu propia cuenta desde aquí.' };
-    return { ok: false, message: 'No se pudo eliminar el cliente. Intentá de nuevo.' };
-  }
-
-  return { ok: true };
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean }>('delete-account', { body: { user_id: clientId } });
+  if (!error && data?.ok) return { ok: true };
+  const body = (await (error as { context?: Response } | null)?.context?.clone().json().catch(() => null)) as { error?: string } | null;
+  return { ok: false, message: MESSAGES[body?.error ?? ''] ?? 'No se pudo eliminar el cliente. Intentá de nuevo.' };
 }

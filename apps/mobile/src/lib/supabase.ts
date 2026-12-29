@@ -1,6 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
+import { withOwnChannels } from '@reset-fitness/shared/supabase/client';
 import type { Database } from '../types/database';
 
 const isWeb = Platform.OS === 'web';
@@ -42,15 +43,36 @@ const webStorageAdapter = {
   },
 };
 
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+const authStorage = isWeb ? webStorageAdapter : secureStoreAdapter;
+// La misma clave que usa supabase-js por defecto: cambiarla cerraría la sesión de todos.
+const AUTH_STORAGE_KEY = `sb-${/^https?:\/\/([^.:/]+)/.exec(supabaseUrl)?.[1] ?? 'app'}-auth-token`;
+
+export const supabase = withOwnChannels(createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: isWeb ? webStorageAdapter : secureStoreAdapter,
+    storage: authStorage,
+    storageKey: AUTH_STORAGE_KEY,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: isWeb,
     flowType: 'pkce',
   },
-});
+}));
+
+/** La sesión guardada en el teléfono, aunque esté vencida: sin conexión no se puede renovar. */
+export async function readStoredSession(): Promise<Session | null> {
+  try {
+    const session = JSON.parse((await authStorage.getItem(AUTH_STORAGE_KEY)) ?? 'null') as Session | null;
+    return session?.user?.id ? session : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cierra la sesión también sin conexión: supabase-js la deja guardada si no puede avisarle al servidor. */
+export async function signOutHere(): Promise<void> {
+  const { error } = await supabase.auth.signOut();
+  if (error) await authStorage.removeItem(AUTH_STORAGE_KEY).catch(() => undefined);
+}
 
 // Refrescar token solo con la app activa (recomendación oficial de Supabase para RN)
 if (!isWeb) {

@@ -4,6 +4,7 @@ import { platesPerSide } from '@reset-fitness/shared';
 import { Colors, spacing, useTheme, useThemedStyles } from '../../../theme';
 import { useTranslation } from '../../../stores/i18nStore';
 import { AppText, BottomSheet, Chip, IconButton, Input } from '../../common';
+import { decimalText } from '../../../lib/number';
 
 const BARS = [20, 15, 10, 0];
 /** Colores de los discos olímpicos. */
@@ -16,7 +17,6 @@ const PLATE_STYLE: Record<number, { color: string; height: number; width: number
   2.5: { color: '#52525B', height: 52, width: 14 },
   1.25: { color: '#A1A1AA', height: 42, width: 12 },
 };
-const label = (n: number): string => String(n).replace('.', ',');
 
 interface PlateCalculatorSheetProps {
   visible: boolean;
@@ -34,13 +34,13 @@ export function PlateCalculatorSheet({ visible, initialKg, subtitle, onClose }: 
   const [text, setText] = useState('');
 
   useEffect(() => {
-    if (visible) setText(label(initialKg ?? 60));
+    if (visible) setText(decimalText(initialKg ?? 60));
   }, [visible, initialKg]);
 
   const total = Number.parseFloat(text.replace(',', '.')) || 0;
   const { plates, missing } = platesPerSide(Math.min(total, 500), bar);
-  const step = (delta: number) => setText(label(Math.max(0, total + delta)));
-  const counts = [...new Set(plates)].map((plate) => `${plates.filter((p) => p === plate).length} × ${label(plate)}`);
+  const step = (delta: number) => setText(decimalText(Math.max(0, total + delta)));
+  const counts = [...new Set(plates)].map((plate) => `${plates.filter((p) => p === plate).length} × ${decimalText(plate)}`);
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={t.training.plate_calculator} subtitle={subtitle}>
@@ -78,7 +78,7 @@ export function PlateCalculatorSheet({ visible, initialKg, subtitle, onClose }: 
         {counts.join('  +  ') || t.training.plate_only_bar}
       </AppText>
       {missing > 0 ? (
-        <AppText variant="body13" color={colors.states.warning} align="center">{i18n(t.training.plate_missing, { n: label(missing) })}</AppText>
+        <AppText variant="body13" color={colors.states.warning} align="center">{i18n(t.training.plate_missing, { n: decimalText(missing) })}</AppText>
       ) : null}
     </BottomSheet>
   );

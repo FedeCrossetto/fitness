@@ -1,4 +1,5 @@
 /** Helpers de fechas en hora local (las columnas `date` de la DB usan fecha local del usuario). */
+import { useI18nStore } from '../stores/i18nStore';
 
 export function toISODate(date: Date): string {
   const y = date.getFullYear();
@@ -21,20 +22,44 @@ export function addDays(iso: string, days: number): string {
   return toISODate(d);
 }
 
-const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const MONTH_NAMES = [
-  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
-];
+const NAMES = {
+  es: {
+    days: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+    short: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'],
+    letters: ['D', 'L', 'M', 'M', 'J', 'V', 'S'],
+    months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  },
+  en: {
+    days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    letters: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+    months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  },
+};
+const names = () => NAMES[useI18nStore.getState().language];
 
+/** Nombre del día con 0=Lunes .. 6=Domingo (convención de la DB). */
+export const weekdayName = (index: number): string => names().days[(index + 1) % 7]!;
+/** Inicial del día con 0=Lunes .. 6=Domingo. */
+export const weekdayLetter = (index: number): string => names().letters[(index + 1) % 7]!;
+
+/** "Lunes 29 de diciembre", con el año cuando no es el actual. */
 export function formatLongDate(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return `${DAY_NAMES[d.getDay()]} ${d.getDate()} de ${MONTH_NAMES[d.getMonth()]}`;
+  const day = names().days[new Date(`${iso}T12:00:00`).getDay()];
+  return useI18nStore.getState().language === 'en' ? `${day}, ${formatDayMonth(iso)}` : `${day} ${formatDayMonth(iso)}`;
 }
 
+/** "Hoy", "Ayer" o la fecha. */
+export function dayLabel(iso: string, words: { today: string; yesterday: string }): string {
+  if (isTodayDate(iso)) return words.today;
+  return iso === addDays(todayISO(), -1) ? words.yesterday : formatLongDate(iso);
+}
+
+/** "27/12" ("12/27" en inglés). */
 export function formatShortDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
-  return `${d.getDate()}/${d.getMonth() + 1}`;
+  const [day, month] = [d.getDate(), d.getMonth() + 1];
+  return useI18nStore.getState().language === 'en' ? `${month}/${day}` : `${day}/${month}`;
 }
 
 export function formatTime(isoTimestamp: string): string {
@@ -50,30 +75,10 @@ export function formatDuration(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function greetingForNow(): string {
-  const h = new Date().getHours();
-  if (h < 12) return 'Buen día';
-  if (h < 19) return 'Buenas tardes';
-  return 'Buenas noches';
-}
-
-const DAY_ABBR = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const;
-const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const;
-
 /** Info de un día para el strip de calendario. */
-export function getDayInfo(iso: string): {
-  dayNum: number;
-  dayAbbr: string;
-  monthShort: string;
-  year: number;
-} {
+export function getDayInfo(iso: string): { dayNum: number; dayAbbr: string } {
   const d = new Date(`${iso}T12:00:00`);
-  return {
-    dayNum: d.getDate(),
-    dayAbbr: DAY_ABBR[d.getDay()]!,
-    monthShort: MONTH_SHORT[d.getMonth()]!,
-    year: d.getFullYear(),
-  };
+  return { dayNum: d.getDate(), dayAbbr: names().short[d.getDay()]! };
 }
 
 /** Genera un array de ISO dates de [start..end] días desde hoy. */
@@ -88,8 +93,11 @@ export function buildDateRange(before: number, after: number): string[] {
   return result;
 }
 
-/** Formatea "17 de junio" desde un ISO date. */
+/** "29 de diciembre", con el año cuando no es el actual. */
 export function formatDayMonth(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
-  return `${d.getDate()} de ${MONTH_NAMES[d.getMonth()]}`;
+  const month = names().months[d.getMonth()];
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  if (useI18nStore.getState().language === 'en') return `${month} ${d.getDate()}${thisYear ? '' : `, ${d.getFullYear()}`}`;
+  return `${d.getDate()} de ${month}${thisYear ? '' : ` de ${d.getFullYear()}`}`;
 }

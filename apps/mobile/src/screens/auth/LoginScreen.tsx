@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -57,7 +56,7 @@ export function LoginScreen({ navigation, route }: Props): React.JSX.Element {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}
@@ -132,7 +131,7 @@ export function LoginScreen({ navigation, route }: Props): React.JSX.Element {
           {/* Forgot password */}
           <View style={styles.forgotRow}>
             <Pressable
-              onPress={() => navigation.navigate('ForgotPassword')}
+              onPress={() => navigation.navigate('ForgotPassword', { email })}
               accessibilityRole="button"
               hitSlop={8}
             >
@@ -163,8 +162,8 @@ export function LoginScreen({ navigation, route }: Props): React.JSX.Element {
           </View>
 
           <AuthSocialLoginCard
-            onGoogle={() => void signInWithOAuth('google', trainerCode, 'login')}
-            onApple={() => void signInWithOAuth('apple', trainerCode, 'login')}
+            onGoogle={() => void signInWithOAuth('google', trainerCode)}
+            onApple={() => void signInWithOAuth('apple', trainerCode)}
             loadingProvider={oauthProvider}
             disabled={loading && !oauthProvider}
           />

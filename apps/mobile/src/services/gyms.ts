@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import * as Location from 'expo-location';
 
 /**
@@ -31,6 +32,14 @@ export async function hasLocationPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** El sistema pregunta una sola vez: si ya dijo que no, se cambia desde Ajustes. true = se puede volver a preguntar. */
+export async function canAskForLocation(): Promise<boolean> {
+  const { status, canAskAgain } = await Location.getForegroundPermissionsAsync();
+  if (status === 'granted' || canAskAgain) return true;
+  await Linking.openSettings();
+  return false;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

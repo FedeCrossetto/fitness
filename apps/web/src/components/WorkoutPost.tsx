@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutLogRow } from '@reset-fitness/shared/types/database';
 import {
-  CARDIO_KIND_COLOR, cardioKindLabel, formatCardioDuration, formatCardioTarget, formatCardioTime, formatLogDistance, formatPace,
-  countSessionRecords, formatWorkoutVolume, sessionRecords, summarizeWorkoutForFeed, type CardioSessionResult,
+  CARDIO_KIND_COLOR, cardioKindLabel, formatCardioDuration, formatCardioTarget, formatCardioTime, formatLogDistance, averagePace,
+  countSessionRecords, formatWorkoutVolume, sessionRecords, summarizeWorkoutForFeed, type CardioSessionResult, formatWorkoutDuration, workoutSeconds,
 } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
 import { Spinner } from '@/components/ui';
@@ -106,15 +106,6 @@ function relativeEs(iso: string): string {
   if (days < 7) return `Hace ${days} días`;
   if (days < 30) return `Hace ${Math.floor(days / 7)} sem`;
   return `Hace ${Math.floor(days / 30)} meses`;
-}
-
-function fmtDuration(w: WorkoutLogRow): string {
-  const secs = w.duration_seconds ?? (w.elapsed_seconds ?? 0);
-  const mins = secs > 0 ? Math.round(secs / 60) : (w.duration_min ?? 0);
-  if (mins <= 0) return '—';
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h > 0 ? `${h}h ${m}min` : `${m}min`;
 }
 
 /** Fecha + hora real de la sesión (performed_at) o la fecha del log como fallback. */
@@ -228,8 +219,7 @@ export function WorkoutPost({
 
   const isCardio = w.workout_type === 'cardio';
   const cardio = w.session_detail?.cardio ?? null;
-  const cardioSeconds = w.duration_seconds ?? w.elapsed_seconds ?? 0;
-  const pace = isCardio && w.distance && w.distance > 0 && w.distance_unit !== 'mi' && cardioSeconds > 0 ? cardioSeconds / w.distance : null;
+  const pace = isCardio ? averagePace(workoutSeconds(w), w.distance, w.distance_unit, w.cardio_activity) : null;
 
   const submit = async () => {
     if (!draft.trim() || posting) return;
@@ -245,7 +235,7 @@ export function WorkoutPost({
         <Avatar name={author.name} url={author.avatarUrl} />
         <div style={{ minWidth: 0 }}>
           <div className="wp-author">{author.name}</div>
-          <div className="wp-date">{fmtDateTime(w)}</div>
+          <div className="wp-date date-label">{fmtDateTime(w)}</div>
         </div>
         <span className="wp-when">{relativeEs(w.date)}</span>
       </header>
@@ -260,11 +250,11 @@ export function WorkoutPost({
       )}
 
       <div className="wp-stats">
-        <div><span className="wp-stat-v">{fmtDuration(w)}</span><span className="wp-stat-l">Duración</span></div>
+        <div><span className="wp-stat-v">{formatWorkoutDuration(workoutSeconds(w))}</span><span className="wp-stat-l">Duración</span></div>
         {isCardio ? (
           <>
             <div><span className="wp-stat-v">{w.distance ? formatLogDistance(w.distance, w.distance_unit) : '—'}</span><span className="wp-stat-l">Distancia</span></div>
-            <div><span className="wp-stat-v">{pace ? `${formatPace(pace)} /km` : '—'}</span><span className="wp-stat-l">Ritmo</span></div>
+            <div><span className="wp-stat-v">{pace ?? '—'}</span><span className="wp-stat-l">Ritmo</span></div>
           </>
         ) : (
           <>
@@ -372,7 +362,7 @@ export function WorkoutPost({
         .wp-avatar img { width: 100%; height: 100%; object-fit: cover; }
         .wp-avatar--initial { background: var(--accent-soft); color: var(--accent-text); }
         .wp-author { font-weight: 650; font-size: 14px; }
-        .wp-date { font-size: 12px; color: var(--text-tertiary); text-transform: capitalize; }
+        .wp-date { font-size: 12px; color: var(--text-tertiary); }
         .wp-when { margin-left: auto; font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
         .wp-title { font-size: 16px; font-weight: 700; margin: 12px 0 0; letter-spacing: -0.01em; }
         .wp-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

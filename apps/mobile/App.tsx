@@ -11,6 +11,7 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { StyleSheet, View } from 'react-native';
 import { useTheme } from './src/theme';
 import { RootNavigator } from './src/navigation/RootNavigator';
@@ -21,6 +22,7 @@ import {
   navigateToSubscription,
   navigateToAchievements,
   navigateToProgress,
+  navigateToSocial,
 } from './src/navigation/navigationRef';
 import { listenToNotificationTaps } from './src/services/notifications';
 import { AuthLoadingOverlay, BiometricLockScreen, NetworkBanner, ToastHost } from './src/components/common';
@@ -36,11 +38,12 @@ export default function App(): React.JSX.Element {
   const { locked, authenticate } = useBiometricLock();
 
   useEffect(() => listenToNotificationTaps({
-    onMessage:     () => navigateToCoachChat(),
+    onMessage:     ({ clientId, name }) => navigateToCoachChat(clientId ? { clientId, name: name ?? null } : undefined),
     onPlan:        () => navigateToTraining(),
     onPayment:     () => navigateToSubscription(),
     onAchievement: () => navigateToAchievements(),
     onProgress:    () => navigateToProgress(),
+    onSocial:      () => navigateToSocial(),
   }), []);
 
   useEffect(() => {
@@ -52,6 +55,7 @@ export default function App(): React.JSX.Element {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    SpaceGrotesk_700Bold,
   });
 
   const navigationTheme: Theme = useMemo(() => {

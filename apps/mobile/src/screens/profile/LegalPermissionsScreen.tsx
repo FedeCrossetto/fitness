@@ -9,7 +9,7 @@ import { SignaturePreview, deserializeStrokes } from '../../components/waiver/Si
 import { anyClient, supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
-import { formatLongDate } from '../../lib/dates';
+import { formatDayMonth, toISODate } from '../../lib/dates';
 import type { HomeStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'LegalPermissions'>;
@@ -89,10 +89,11 @@ export function LegalPermissionsScreen({ navigation }: Props): React.JSX.Element
     return () => { active = false; };
   }, [profile?.id, profile?.trainer_id]);
 
+  const respondedOn = imageConsent.respondedAt ? formatDayMonth(toISODate(new Date(imageConsent.respondedAt))) : '';
   const imageConsentCaption = imageConsent.status === 'accepted'
-    ? i18n(t.profile.legal_image_accepted, { date: formatLongDate((imageConsent.respondedAt ?? '').slice(0, 10)) })
+    ? i18n(t.profile.legal_image_accepted, { date: respondedOn })
     : imageConsent.status === 'declined'
-    ? i18n(t.profile.legal_image_declined, { date: formatLongDate((imageConsent.respondedAt ?? '').slice(0, 10)) })
+    ? i18n(t.profile.legal_image_declined, { date: respondedOn })
     : t.profile.legal_image_pending;
 
   return (
@@ -120,17 +121,17 @@ export function LegalPermissionsScreen({ navigation }: Props): React.JSX.Element
                 <Card style={styles.card}>
                   <View style={styles.row}>
                     <View style={styles.rowIcon}>
-                      <Ionicons name="document-text-outline" size={18} color={colors.primary.default} />
+                      <Ionicons name="document-text-outline" size={18} color={colors.primary.text} />
                     </View>
                     <View style={styles.rowLabel}>
                       <AppText variant="body16Medium" color={colors.text.primary}>
                         {waiver.documentTitle}
                       </AppText>
                       <AppText variant="body12" color={colors.text.tertiary}>
-                        {i18n(t.profile.legal_waiver_signed, { date: formatLongDate(waiver.signedAt.slice(0, 10)) })}
+                        {i18n(t.profile.legal_waiver_signed, { date: formatDayMonth(toISODate(new Date(waiver.signedAt))) })}
                       </AppText>
                     </View>
-                    <Ionicons name="checkmark-circle" size={20} color={colors.states.success} />
+                    <Ionicons name="checkmark-circle" size={20} color={colors.primary.text} />
                   </View>
 
                   <Pressable
@@ -138,13 +139,13 @@ export function LegalPermissionsScreen({ navigation }: Props): React.JSX.Element
                     onPress={() => setWaiverExpanded((v) => !v)}
                     style={styles.expandRow}
                   >
-                    <AppText variant="body13SemiBold" color={colors.primary.default}>
+                    <AppText variant="body13SemiBold" color={colors.primary.text}>
                       {waiverExpanded ? t.profile.legal_waiver_hide : t.profile.legal_waiver_view}
                     </AppText>
                     <Ionicons
                       name={waiverExpanded ? 'chevron-up' : 'chevron-down'}
                       size={16}
-                      color={colors.primary.default}
+                      color={colors.primary.text}
                     />
                   </Pressable>
 
@@ -175,7 +176,7 @@ export function LegalPermissionsScreen({ navigation }: Props): React.JSX.Element
                     style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                   >
                     <View style={styles.rowIcon}>
-                      <Ionicons name="images-outline" size={18} color={colors.primary.default} />
+                      <Ionicons name="images-outline" size={18} color={colors.primary.text} />
                     </View>
                     <View style={styles.rowLabel}>
                       <AppText variant="body16Medium" color={colors.text.primary}>

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Accelerometer } from 'expo-sensors';
+import { watchMotion } from '../../lib/motion';
 import { radius, spacing } from '../../theme';
 
 function withAlpha(hex: string, alpha: number): string {
@@ -199,8 +199,7 @@ export function WaterLevelBox({
     let smoothEnergy = 1;
     let prevX = 0;
 
-    Accelerometer.setUpdateInterval(50);
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const stopWatching = watchMotion(50, ({ x, y, z }) => {
       target = -Math.max(-0.6, Math.min(0.6, Math.atan2(x, Math.max(Math.abs(y), 0.25))));
       // Jerk lateral (cambio brusco de aceleración) = impulso angular, como
       // cuando sacudís un vaso: el agua recibe la energía y sigue oscilando.
@@ -234,7 +233,7 @@ export function WaterLevelBox({
     }, 1000 / 30);
 
     return () => {
-      sub.remove();
+      stopWatching();
       clearInterval(loop);
       tilt.setValue(0);
       energy.setValue(1);

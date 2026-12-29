@@ -68,5 +68,8 @@ describe('describeSetTargets', () => {
     expect(describeSetTargets([s, s, s])).toBe('3 × 10 · 20 kg');
     expect(describeSetTargets([{ reps: '10', kg: 20, rpe: 7 }, { reps: '8', kg: 22.5, rpe: 8 }])).toBe('10 / 8 reps · 20 / 22,5 kg · RPE 7 / 8');
     expect(describeSetTargets([{ reps: '', kg: null }, { reps: null, kg: null }])).toBe('2 series');
+    expect(describeSetTargets([{ reps: '10', kg: 20, type: 'warmup' }, { reps: '8', kg: 22.5 }], 'en')).toBe('1 warm-up + 1 × 8 · 22.5 kg');
+    expect(describeSetTargets([{ reps: '5', kg: 80 }, { reps: '', kg: null }, { reps: null, kg: 85 }])).toBe('3 × 5 · 80 / 80 / 85 kg');
+    expect(describeSetTargets([{ reps: null, kg: null, rpe: 7 }, { reps: '8', kg: null }])).toBe('– / 8 reps · RPE 7 / –');
   });
 });

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ProfileRow, ProgramRow, WorkoutLogRow, MealLogRow, ProgressPhotoRow, BodyMeasurementRow } from '@reset-fitness/shared/types/database';
-import { formatMacroDisplay, DEFAULT_KCAL_GOAL, formatLogDistance, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed } from '@reset-fitness/shared';
-import { supabase } from '@/lib/supabase';
+import { formatMacroDisplay, DEFAULT_KCAL_GOAL, formatLogDistance, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed, workoutSeconds } from '@reset-fitness/shared';
+import { anyClient, supabase } from '@/lib/supabase';
+import { whatsappLink } from '@/lib/whatsapp';
+import { isoDay } from '@/lib/timestamps';
 import { resolveActiveProgramKey } from '@/lib/activeProgram';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/hooks/useTranslation';
+import { UserReports } from '@/components/UserReports';
 import { TrophyIcon, UsersIcon, CheckIcon, DumbbellIcon } from '@/components/icons';
 import { AreaChart } from '@/components/charts';
 import { brand } from '@/theme/brand';
@@ -159,6 +162,7 @@ function buildActivities(
     | 'created_at'
     | 'duration_min'
     | 'elapsed_seconds'
+    | 'duration_seconds'
     | 'total_volume_kg'
     | 'session_detail'
     | 'distance'
@@ -182,7 +186,7 @@ function buildActivities(
       (line) => `${line.completedSets} series · ${line.name}`,
     );
     const statsParts = [
-      formatWorkoutDuration(w.duration_min, w.elapsed_seconds),
+      formatWorkoutDuration(workoutSeconds(w)),
       w.distance ? formatLogDistance(w.distance, w.distance_unit) : null,
       w.total_volume_kg ? formatWorkoutVolume(w.total_volume_kg) : null,
     ].filter(Boolean);
@@ -280,13 +284,6 @@ function weekStartIso(): string {
   return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
 }
 
-/** Normaliza un teléfono a formato wa.me (solo dígitos). */
-function waLink(phone: string | null): string | null {
-  if (!phone) return null;
-  const digits = phone.replace(/\D/g, '');
-  return digits.length >= 8 ? `https://wa.me/${digits}` : null;
-}
-
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export function DashboardPage(): React.JSX.Element {
@@ -352,6 +349,7 @@ export function DashboardPage(): React.JSX.Element {
   const [clients, setClients]         = useState<ClientMin[]>([]);
   const [clientCount, setClientCount] = useState<number | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [requestCount, setRequestCount] = useState(0);
   // Adherencia semanal + actividad real (login) de cada alumno.
   const [roster, setRoster]             = useState<RosterClient[]>([]);
   const [rosterLoading, setRosterLoading] = useState(true);
@@ -418,25 +416,29 @@ export function DashboardPage(): React.JSX.Element {
       const since90 = new Date();
       since90.setDate(since90.getDate() - 90);
 
-      const [{ count: sc }, { count: pending }, { data: clientsData }, { data: wl }] = await Promise.all([
-        supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('trainer_id', userId).eq('client_status', 'active'),
-        supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('trainer_id', userId).eq('client_status', 'pending'),
+      const [{ count: sc }, { data: pending }, { data: requests }, { data: clientsData }, { data: wl }] = await Promise.all([
+        supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('trainer_id', userId).eq('client_status', 'active').is('free_since', null),
+        supabase.from('profiles').select('id').eq('trainer_id', userId).eq('client_status', 'pending').is('free_since', null),
+        anyClient.from('evaluation_requests').select('client_id').eq('trainer_id', userId).eq('status', 'pending'),
         supabase
           .from('profiles')
           .select('id, full_name, avatar_url, goal, created_at')
           .eq('trainer_id', userId)
           .eq('client_status', 'active')
+          .is('free_since', null)
           .order('created_at', { ascending: false })
           .limit(20),
         supabase
           .from('workout_logs')
           .select('date, completed')
-          .gte('date', since90.toISOString().slice(0, 10)),
+          .gte('date', isoDay(since90)),
       ]);
 
       if (!active) return;
       setClientCount(sc ?? 0);
-      setPendingCount(pending ?? 0);
+      const asking = new Set(((requests ?? []) as { client_id: string }[]).map((r) => r.client_id));
+      setRequestCount(asking.size);
+      setPendingCount(((pending ?? []) as { id: string }[]).filter((p) => !asking.has(p.id)).length);
       setClients((clientsData as ClientMin[] | null) ?? []);
       setWorkouts((wl as Pick<WorkoutLogRow, 'date' | 'completed'>[] | null) ?? []);
 
@@ -444,7 +446,8 @@ export function DashboardPage(): React.JSX.Element {
         .from('profiles')
         .select('id, full_name, avatar_url, goal')
         .eq('trainer_id', userId)
-        .eq('client_status', 'active');
+        .eq('client_status', 'active')
+        .is('free_since', null);
 
       const activeClients = allActive ?? [];
       const activeIds = activeClients.map((p) => p.id);
@@ -479,7 +482,7 @@ export function DashboardPage(): React.JSX.Element {
       const since7 = new Date();
       since7.setDate(since7.getDate() - 7);
       const since7Iso = since7.toISOString();
-      const since7Date = since7.toISOString().slice(0, 10);
+      const since7Date = isoDay(since7);
 
       const [
         { data: wLogs },
@@ -489,7 +492,7 @@ export function DashboardPage(): React.JSX.Element {
       ] = await Promise.all([
         supabase
           .from('workout_logs')
-          .select('id, user_id, workout_name, workout_type, completed, created_at, duration_min, elapsed_seconds, total_volume_kg, session_detail, distance, distance_unit')
+          .select('id, user_id, workout_name, workout_type, completed, created_at, duration_min, duration_seconds, elapsed_seconds, total_volume_kg, session_detail, distance, distance_unit')
           .in('user_id', ids)
           .gte('created_at', since7Iso)
           .order('created_at', { ascending: false })
@@ -549,7 +552,8 @@ export function DashboardPage(): React.JSX.Element {
       .from('profiles')
       .select('id, full_name, avatar_url, phone, last_login_at, assigned_program_key')
       .eq('trainer_id', userId)
-      .eq('client_status', 'active');
+      .eq('client_status', 'active')
+      .is('free_since', null);
 
     const people = (rows ?? []) as {
       id: string; full_name: string | null; avatar_url: string | null;
@@ -559,7 +563,7 @@ export function DashboardPage(): React.JSX.Element {
 
     // El programa vigente se resuelve por fecha: `assigned_program_key` solo se
     // recalcula al escribir, y queda viejo cuando un programa agendado arranca.
-    const { data: programRows } = await supabase.from('programs').select('*').in('client_id', people.map((p) => p.id));
+    const { data: programRows } = await supabase.from('programs').select('*').eq('purchased', false).in('client_id', people.map((p) => p.id));
     const programsByClient = new Map<string, ProgramRow[]>();
     for (const p of (programRows ?? []) as ProgramRow[]) {
       programsByClient.set(p.client_id!, [...(programsByClient.get(p.client_id!) ?? []), p]);
@@ -724,6 +728,15 @@ export function DashboardPage(): React.JSX.Element {
             {profile?.full_name?.split(' ')[0] ?? 'Panel'}
           </h1>
         </div>
+
+        {requestCount > 0 ? (
+          <button type="button" className="dash-pending-banner" onClick={() => navigate('/clients?tab=mentoria')}>
+            <span>{i18n(t.dashboard.request_banner, { count: requestCount })}</span>
+            <span className="dash-pending-banner-link">{t.dashboard.request_review} →</span>
+          </button>
+        ) : null}
+
+        <UserReports />
 
         {pendingCount > 0 ? (
           <button
@@ -973,7 +986,7 @@ function PeopleModal({
         ) : (
           <ul className="pm-list">
             {filtered.map((p) => {
-              const wa = waLink(p.phone);
+              const wa = whatsappLink(p.phone);
               return (
                 <li key={p.id} className="pm-row">
                   <UserAvatar name={p.full_name ?? '?'} url={p.avatar_url} size="md" />

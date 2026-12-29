@@ -105,7 +105,7 @@ export function FlowGradientBanner({ icon, title, body }: FlowGradientBannerProp
     <View style={[styles.banner, { backgroundColor: colors.surface.elevated, borderColor: colors.border.subtle }]}>
       <View style={[styles.bannerIcon, { backgroundColor: colors.primary.muted }]}>{icon}</View>
       <View style={styles.bannerText}>
-        <AppText variant="caps11" color={colors.primary.default} style={styles.bannerEyebrow}>
+        <AppText variant="caps11" color={colors.primary.text} style={styles.bannerEyebrow}>
           {title}
         </AppText>
         <AppText variant="body13" color={colors.text.secondary} style={styles.bannerSub}>

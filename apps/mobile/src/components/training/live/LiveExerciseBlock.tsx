@@ -33,8 +33,8 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
   onSetOptions,
   onToggleSet,
 }: LiveExerciseBlockProps): React.JSX.Element {
-  const { colors, isDark } = useTheme();
-  const { t, i18n } = useTranslation();
+  const { colors } = useTheme();
+  const { t, i18n, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
   const updateSet = useTrainingStore((s) => s.updateSet);
   const addSet = useTrainingStore((s) => s.addSet);
@@ -43,9 +43,9 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
   const [notesOpen, setNotesOpen] = useState(false);
 
   // El lima sobre blanco no se lee: en modo claro usamos el tono profundo.
-  const accent = isDark ? colors.primary.default : colors.primary.deep;
+  const accent = colors.primary.text;
   const restOn = restEnabled && Boolean(exercise.restSeconds);
-  const badges = setBadges(exercise.sets);
+  const badges = setBadges(exercise.sets, language);
   const records = sessionRecords(exercise);
   const showNotes = notesOpen || exercise.notes.length > 0;
 
@@ -83,7 +83,7 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
       {exercise.setTargets || exercise.coachNotes ? (
         <View style={styles.coach}>
           {exercise.setTargets ? (
-            <AppText variant="body14Medium" color={colors.text.primary}>{describeSetTargets(exercise.setTargets)}</AppText>
+            <AppText variant="body14Medium" color={colors.text.primary}>{describeSetTargets(exercise.setTargets, language)}</AppText>
           ) : null}
           {exercise.coachNotes ? <AppText variant="body14" color={colors.text.secondary}>{exercise.coachNotes}</AppText> : null}
         </View>

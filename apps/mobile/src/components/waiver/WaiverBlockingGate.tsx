@@ -10,7 +10,6 @@ import { authColors } from '../../screens/auth/authScreenTheme';
 interface WaiverConfig {
   title: string;
   body: string;
-  require_before_start: boolean;
 }
 
 interface Props {

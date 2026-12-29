@@ -1,8 +1,7 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   PanResponder,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,10 +28,12 @@ import {
   OptionRow,
   PhoneField,
   SectionLabel,
+  useScrollToError,
   formStyles,
   toggleInList,
 } from './formFields';
 import {
+  ALONE_ONBOARDING_STEPS,
   EQUIPMENT_OPTIONS,
   EXERCISE_HABITS,
   ONBOARDING_GENDERS,
@@ -42,6 +43,7 @@ import {
   TRAINING_DAYS,
   WEEKLY_FREQUENCY,
 } from './onboardingConstants';
+import { loadEvaluationAnswers } from './evaluationAnswers';
 import { EMPTY_ONBOARDING, type OnboardingFormData } from './onboardingTypes';
 
 /** Valida el teléfono completo (código de país + número) con awesome-phonenumber. */
@@ -70,15 +72,17 @@ interface StepProps {
   form: OnboardingFormData;
   setForm: React.Dispatch<React.SetStateAction<OnboardingFormData>>;
   fieldErrors: Partial<Record<keyof OnboardingFormData, string>>;
+  mark: (...fields: (keyof OnboardingFormData)[]) => React.JSX.Element;
   /** Solo lo usa ProfileStep (país/ciudad/código de país), pero viaja en el prop compartido. */
   onDropdownOpenChange?: (open: boolean) => void;
   /** Idem: sube el ScrollView para que el dropdown no quede tapado por el teclado. */
   scrollFieldAboveKeyboard?: (nodeHandle: number, extraRoom?: number) => void;
 }
 
-function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollFieldAboveKeyboard }: StepProps): React.JSX.Element {
+function NameFields({ form, setForm, fieldErrors, mark }: StepProps): React.JSX.Element {
   return (
     <>
+      {mark('firstName', 'lastName')}
       <AuthInput
         label="NOMBRE"
         placeholder="Ej: Sebastián"
@@ -99,11 +103,98 @@ function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollF
         error={fieldErrors.lastName}
         containerStyle={formStyles.field}
       />
+    </>
+  );
+}
+
+function GenderFields({ form, setForm, fieldErrors, mark }: StepProps): React.JSX.Element {
+  return (
+    <>
+      {mark('gender')}
+      <SectionLabel>SEXO</SectionLabel>
+      <View style={formStyles.optionGroup}>
+        {ONBOARDING_GENDERS.map(({ label, value }) => (
+          <OptionRow
+            key={value}
+            label={label}
+            mode="radio"
+            selected={form.gender === value}
+            onPress={() => setForm((p) => ({ ...p, gender: p.gender === value ? null : value }))}
+          />
+        ))}
+      </View>
+      <FieldError message={fieldErrors.gender} />
+    </>
+  );
+}
+
+function GoalFields({ form, setForm, fieldErrors, mark }: StepProps): React.JSX.Element {
+  return (
+    <>
+      {mark('goals')}
+      <SectionLabel>OBJETIVOS (ELEGÍ UNO O MÁS)</SectionLabel>
+      <View style={formStyles.chips}>
+        {ONBOARDING_GOALS.map((goal) => (
+          <Chip
+            key={goal}
+            label={goal}
+            active={form.goals.includes(goal)}
+            onPress={() => setForm((p) => ({ ...p, goals: toggleInList(p.goals, goal) }))}
+          />
+        ))}
+      </View>
+      <FieldError message={fieldErrors.goals} />
+
+      {mark('level')}
+      <SectionLabel>NIVEL DE EXPERIENCIA</SectionLabel>
+      <View style={formStyles.chips}>
+        {ONBOARDING_LEVELS.map((level) => (
+          <Chip
+            key={level}
+            label={level}
+            active={form.level === level}
+            onPress={() => setForm((p) => ({ ...p, level: p.level === level ? null : level }))}
+          />
+        ))}
+      </View>
+      <FieldError message={fieldErrors.level} />
+    </>
+  );
+}
+
+/** Encuesta corta: el sexo adapta el cuerpo de la app, y el peso es opcional. */
+function AboutStep(props: StepProps): React.JSX.Element {
+  const { form, setForm, fieldErrors, mark } = props;
+  return (
+    <>
+      <NameFields {...props} />
+      <GenderFields {...props} />
+      {mark('weightKg')}
+      <AuthInput
+        label="PESO EN KG (OPCIONAL)"
+        placeholder="Ej: 72"
+        keyboardType="decimal-pad"
+        value={form.weightKg}
+        onChangeText={(weightKg) => setForm((p) => ({ ...p, weightKg }))}
+        error={fieldErrors.weightKg}
+        containerStyle={[formStyles.field, styles.detailsField]}
+      />
+    </>
+  );
+}
+
+function ProfileStep(props: StepProps): React.JSX.Element {
+  const { form, setForm, fieldErrors, mark, onDropdownOpenChange, scrollFieldAboveKeyboard } = props;
+  return (
+    <>
+      <NameFields {...props} />
+      {mark('birthDate')}
       <BirthDateField
         value={form.birthDate}
         onChange={(birthDate) => setForm((p) => ({ ...p, birthDate }))}
         error={fieldErrors.birthDate}
       />
+      {mark('country', 'city')}
       <CountryField
         value={form.country}
         onChange={(country) => {
@@ -132,6 +223,7 @@ function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollF
         onDropdownOpenChange={onDropdownOpenChange}
         scrollFieldAboveKeyboard={scrollFieldAboveKeyboard}
       />
+      {mark('postalCode', 'street', 'streetNumber')}
       <AuthInput
         label="CÓDIGO POSTAL"
         placeholder="Ej: 1414"
@@ -170,6 +262,7 @@ function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollF
         containerStyle={formStyles.field}
       />
 
+      {mark('phone')}
       <View style={formStyles.field}>
         <PhoneField
           code={form.phoneCode}
@@ -184,19 +277,7 @@ function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollF
         />
       </View>
 
-      <SectionLabel>SEXO</SectionLabel>
-      <View style={formStyles.optionGroup}>
-        {ONBOARDING_GENDERS.map(({ label, value }) => (
-          <OptionRow
-            key={value}
-            label={label}
-            mode="radio"
-            selected={form.gender === value}
-            onPress={() => setForm((p) => ({ ...p, gender: p.gender === value ? null : value }))}
-          />
-        ))}
-      </View>
-      <FieldError message={fieldErrors.gender} />
+      <GenderFields {...props} />
 
       {form.gender === 'other' ? (
         <AuthInput
@@ -212,10 +293,11 @@ function ProfileStep({ form, setForm, fieldErrors, onDropdownOpenChange, scrollF
   );
 }
 
-function BodyStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Element {
+function BodyStep({ form, setForm, fieldErrors, mark }: StepProps): React.JSX.Element {
   const later = form.shareBodyLater;
   return (
     <>
+      {mark('weightKg', 'heightCm')}
       <View style={styles.bodyRow}>
         <AuthInput
           label="PESO (KG)"
@@ -258,35 +340,13 @@ function BodyStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Element 
   );
 }
 
-function TrainingStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Element {
+function TrainingStep(props: StepProps): React.JSX.Element {
+  const { form, setForm, fieldErrors, mark } = props;
   return (
     <>
-      <SectionLabel>OBJETIVOS (ELEGÍ UNO O MÁS)</SectionLabel>
-      <View style={formStyles.chips}>
-        {ONBOARDING_GOALS.map((goal) => (
-          <Chip
-            key={goal}
-            label={goal}
-            active={form.goals.includes(goal)}
-            onPress={() => setForm((p) => ({ ...p, goals: toggleInList(p.goals, goal) }))}
-          />
-        ))}
-      </View>
-      <FieldError message={fieldErrors.goals} />
+      <GoalFields {...props} />
 
-      <SectionLabel>NIVEL DE EXPERIENCIA</SectionLabel>
-      <View style={formStyles.chips}>
-        {ONBOARDING_LEVELS.map((level) => (
-          <Chip
-            key={level}
-            label={level}
-            active={form.level === level}
-            onPress={() => setForm((p) => ({ ...p, level: p.level === level ? null : level }))}
-          />
-        ))}
-      </View>
-      <FieldError message={fieldErrors.level} />
-
+      {mark('exerciseHabit')}
       <SectionLabel>¿HACÉS EJERCICIO REGULARMENTE?</SectionLabel>
       <View style={formStyles.optionGroup}>
         {EXERCISE_HABITS.map((habit) => (
@@ -301,6 +361,7 @@ function TrainingStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Elem
       </View>
       <FieldError message={fieldErrors.exerciseHabit} />
 
+      {mark('weeklyFrequency')}
       <SectionLabel>FRECUENCIA SEMANAL</SectionLabel>
       <View style={formStyles.optionGroup}>
         {WEEKLY_FREQUENCY.map((freq) => (
@@ -318,9 +379,10 @@ function TrainingStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Elem
   );
 }
 
-function DetailsStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Element {
+function DetailsStep({ form, setForm, fieldErrors, mark }: StepProps): React.JSX.Element {
   return (
     <>
+      {mark('availableDays')}
       <SectionLabel>DÍAS DISPONIBLES</SectionLabel>
       <View style={formStyles.chips}>
         {TRAINING_DAYS.map((day) => (
@@ -334,6 +396,7 @@ function DetailsStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Eleme
       </View>
       <FieldError message={fieldErrors.availableDays} />
 
+      {mark('equipment')}
       <SectionLabel>EQUIPAMIENTO DISPONIBLE</SectionLabel>
       <View style={formStyles.chips}>
         {EQUIPMENT_OPTIONS.map((item) => (
@@ -379,7 +442,8 @@ function DetailsStep({ form, setForm, fieldErrors }: StepProps): React.JSX.Eleme
 export function OnboardingScreen(): React.JSX.Element {
   const clientConfig = useClientConfig();
   const insets = useSafeAreaInsets();
-  const { profile, completeOnboarding, loading, error } = useAuthStore();
+  const { profile, userProfile, completeOnboarding, loading, error } = useAuthStore();
+  const [steps] = useState(profile?.free_since ? ALONE_ONBOARDING_STEPS : ONBOARDING_STEPS);
 
   const [step, setStep] = useState(0);
   const [form, setFormRaw] = useState<OnboardingFormData>(() => {
@@ -387,7 +451,14 @@ export function OnboardingScreen(): React.JSX.Element {
     // full_name armado) — el alumno lo puede corregir acá, es la primera
     // vez que puede editarlo campo por campo en vez de un solo input.
     const [prefillFirst = '', ...prefillRest] = (profile?.full_name ?? '').trim().split(/\s+/).filter(Boolean);
-    return { ...EMPTY_ONBOARDING, firstName: prefillFirst, lastName: prefillRest.join(' ') };
+    const goals = ONBOARDING_GOALS.filter((g) => profile?.goal?.split(', ').includes(g));
+    return {
+      ...EMPTY_ONBOARDING,
+      firstName: prefillFirst,
+      lastName: prefillRest.join(' '),
+      goals,
+      level: goals.length ? ONBOARDING_LEVELS.find((l) => l === userProfile?.level) ?? null : null,
+    };
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof OnboardingFormData, string>>>({});
   const fieldErrorsRef = useRef(fieldErrors);
@@ -413,10 +484,19 @@ export function OnboardingScreen(): React.JSX.Element {
     });
   }, []);
 
+  // Quien viene de pedir la Mentoría ya contestó parte de esto: no se lo volvemos a preguntar.
+  const userId = profile?.id;
+  useEffect(() => {
+    if (!userId) return;
+    void loadEvaluationAnswers(userId).then((answers) => {
+      if (answers) setFormRaw((prev) => ({ ...prev, ...answers }));
+    });
+  }, [userId]);
+
   const firstName = profile?.full_name?.split(' ')[0] ?? '';
-  const currentStep = ONBOARDING_STEPS[step]!;
-  const isLastStep = step === ONBOARDING_STEPS.length - 1;
-  const progress = (step + 1) / ONBOARDING_STEPS.length;
+  const currentStep = steps[step]!;
+  const isLastStep = step === steps.length - 1;
+  const progress = (step + 1) / steps.length;
 
   // Mientras el dropdown de país/ciudad está abierto, se desactiva el scroll
   // de la pantalla entera, para que no compita por el gesto con el ScrollView
@@ -428,26 +508,34 @@ export function OnboardingScreen(): React.JSX.Element {
   // país) no quede con una sola fila visible arriba del teclado. Es el mecanismo
   // estándar de RN para esto: "úsese como callback de onFocus" (ver tipo de ScrollView).
   const scrollRef = useRef<ScrollView>(null);
+  const { mark, scrollToError } = useScrollToError(scrollRef);
   const scrollFieldAboveKeyboard = useCallback((nodeHandle: number, extraRoom = 0) => {
     scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(nodeHandle, extraRoom, true);
   }, []);
 
   const stepContent = useMemo(() => {
-    const props = { form, setForm, fieldErrors, onDropdownOpenChange: setDropdownOpen, scrollFieldAboveKeyboard };
-    switch (step) {
-      case 0:  return <ProfileStep {...props} />;
-      case 1:  return <BodyStep {...props} />;
-      case 2:  return <TrainingStep {...props} />;
-      default: return <DetailsStep {...props} />;
+    const props = { form, setForm, fieldErrors, mark, onDropdownOpenChange: setDropdownOpen, scrollFieldAboveKeyboard };
+    switch (currentStep.key) {
+      case 'about':    return <AboutStep {...props} />;
+      case 'goal':     return <GoalFields {...props} />;
+      case 'profile':  return <ProfileStep {...props} />;
+      case 'body':     return <BodyStep {...props} />;
+      case 'training': return <TrainingStep {...props} />;
+      default:         return <DetailsStep {...props} />;
     }
-  }, [step, form, fieldErrors, setForm, scrollFieldAboveKeyboard]);
+  }, [currentStep.key, form, fieldErrors, setForm, mark, scrollFieldAboveKeyboard]);
 
   const validateStep = (): boolean => {
     const errors: Partial<Record<keyof OnboardingFormData, string>> = {};
+    const { key } = currentStep;
 
-    if (step === 0) {
+    if (key === 'profile' || key === 'about') {
       if (form.firstName.trim().length < 2)   errors.firstName = 'Ingresá tu nombre.';
       if (form.lastName.trim().length < 2)    errors.lastName = 'Ingresá tu apellido.';
+      if (!form.gender) errors.gender = 'Seleccioná una opción.';
+    }
+
+    if (key === 'profile') {
       if (form.country.trim().length < 2)     errors.country = 'Ingresá tu país.';
       if (form.city.trim().length < 2)        errors.city = 'Ingresá tu ciudad.';
       if (form.postalCode.trim().length < 3)  errors.postalCode = 'Ingresá tu código postal.';
@@ -455,33 +543,39 @@ export function OnboardingScreen(): React.JSX.Element {
       if (form.streetNumber.trim().length < 1) errors.streetNumber = 'Ingresá el número.';
       if (!isValidBirthDate(form.birthDate))  errors.birthDate = 'Ingresá una fecha válida.';
       if (!isValidOnboardingPhone(form.phoneCode, form.phone)) errors.phone = 'Ingresá un teléfono válido.';
-      if (!form.gender) errors.gender = 'Seleccioná una opción.';
     }
 
-    if (step === 1 && !form.shareBodyLater) {
+    if ((key === 'about' && form.weightKg.trim()) || (key === 'body' && !form.shareBodyLater)) {
       const weight = Number.parseFloat(form.weightKg.replace(',', '.'));
-      const height = Number.parseFloat(form.heightCm.replace(',', '.'));
       if (!Number.isFinite(weight) || weight < 30 || weight > 300) {
         errors.weightKg = 'Peso inválido (30–300).';
       }
+    }
+
+    if (key === 'body' && !form.shareBodyLater) {
+      const height = Number.parseFloat(form.heightCm.replace(',', '.'));
       if (!Number.isFinite(height) || height < 120 || height > 230) {
         errors.heightCm = 'Altura inválida (120–230).';
       }
     }
 
-    if (step === 2) {
+    if (key === 'training' || key === 'goal') {
       if (form.goals.length === 0) errors.goals = 'Elegí al menos un objetivo.';
       if (!form.level) errors.level = 'Seleccioná tu nivel.';
+    }
+
+    if (key === 'training') {
       if (!form.exerciseHabit) errors.exerciseHabit = 'Seleccioná una opción.';
       if (!form.weeklyFrequency) errors.weeklyFrequency = 'Seleccioná una frecuencia.';
     }
 
-    if (step === 3) {
+    if (key === 'details') {
       if (form.availableDays.length === 0) errors.availableDays = 'Elegí al menos un día.';
       if (form.equipment.length === 0) errors.equipment = 'Elegí al menos una opción.';
     }
 
     setFieldErrors(errors);
+    scrollToError(Object.keys(errors));
     return Object.keys(errors).length === 0;
   };
 
@@ -489,6 +583,7 @@ export function OnboardingScreen(): React.JSX.Element {
     if (!validateStep()) return;
     if (!isLastStep) {
       setStep((s) => s + 1);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
       return;
     }
     const ok = await completeOnboarding(form);
@@ -517,7 +612,7 @@ export function OnboardingScreen(): React.JSX.Element {
 
   return (
     <View style={styles.flex} {...panResponder.panHandlers}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[
@@ -555,7 +650,7 @@ export function OnboardingScreen(): React.JSX.Element {
               <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
             </View>
             <AppText variant="caps11" color={authColors.textTertiary}>
-              {step + 1}/{ONBOARDING_STEPS.length}
+              {step + 1}/{steps.length}
             </AppText>
           </View>
 
@@ -564,7 +659,7 @@ export function OnboardingScreen(): React.JSX.Element {
           {error ? <AuthErrorBox message={error} /> : null}
 
           <AuthButton
-            label={isLastStep ? clientConfig.copy.onboardingCta : 'CONTINUAR'}
+            label={!isLastStep ? 'CONTINUAR' : profile?.free_since ? 'ENTRAR A LA APP' : clientConfig.copy.onboardingCta}
             onPress={() => void handleNext()}
             loading={loading}
             fullWidth
@@ -606,13 +701,13 @@ const styles = StyleSheet.create({
   progressFill: { height: 4, borderRadius: 99, backgroundColor: LIMA },
 
   addressRow:    { flexDirection: 'row', gap: spacing.sm },
-  addressStreet: { flex: 2 },
-  addressNumber: { flex: 1 },
+  addressStreet: { flex: 2, minWidth: 0 },
+  addressNumber: { flex: 1, minWidth: 0 },
   genderOther:  { marginTop: spacing.sm },
   detailsField: { marginTop: spacing.lg },
 
   bodyRow:   { flexDirection: 'row', gap: spacing.md },
-  bodyInput: { flex: 1 },
+  bodyInput: { flex: 1, minWidth: 0 },
   laterRow: {
     flexDirection: 'row',
     alignItems: 'center',

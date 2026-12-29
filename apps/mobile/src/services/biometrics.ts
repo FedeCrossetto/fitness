@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { currentTexts } from '../stores/i18nStore';
 
 // Lazy import — el módulo nativo solo existe en dev builds que incluyan expo-local-authentication.
 // Si no está disponible (Expo Go o build sin rebuild), se degrada silenciosamente.
@@ -53,9 +54,9 @@ export async function markSetupDecided(userId: string): Promise<void> {
 export async function authenticate(): Promise<boolean> {
   if (!LocalAuthentication) return true; // sin módulo nativo, no bloqueamos
   const result = await LocalAuthentication.authenticateAsync({
-    promptMessage: 'Verificá tu identidad para continuar',
-    fallbackLabel: 'Usar código',
-    cancelLabel: 'Cancelar',
+    promptMessage: currentTexts().ui.locked_sub,
+    fallbackLabel: currentTexts().ui.use_code,
+    cancelLabel: currentTexts().ui.cancel,
   });
   return result.success;
 }

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -28,13 +27,18 @@ function checkRequirements(pw: string): Req[] {
 
 export function UpdatePasswordScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { updatePassword } = useAuthStore();
+  const { updatePassword, resetPassword } = useAuthStore();
+  const link = useAuthStore((s) => s.pendingPasswordReset);
 
   const [password, setPassword]   = useState('');
   const [confirm, setConfirm]     = useState('');
   const [loading, setLoading]     = useState(false);
   const [error, setError]         = useState<string | null>(null);
   const [done, setDone]           = useState(false);
+  // Con el link vencido se ofrece mandar otro; al abrir el nuevo, el formulario vuelve a servir.
+  const [expiredToken, setExpiredToken] = useState<string | null>(null);
+  const [resent, setResent]       = useState(false);
+  const expired = link !== null && link.token === expiredToken;
 
   const reqs = checkRequirements(password);
   const allMet = reqs.every((r) => r.met);
@@ -45,19 +49,28 @@ export function UpdatePasswordScreen(): React.JSX.Element {
     if (!canSubmit) return;
     setError(null);
     setLoading(true);
-    const ok = await updatePassword(password);
+    const token = link?.token ?? null;
+    const result = await updatePassword(password);
     setLoading(false);
-    if (ok) {
-      setDone(true);
-    } else {
-      setError('NO PUDIMOS ACTUALIZAR TU CONTRASEÑA. INTENTÁ DE NUEVO.');
-    }
+    if (result === 'ok') setDone(true);
+    else if (result === 'expired') setExpiredToken(token);
+    else setError('NO PUDIMOS ACTUALIZAR TU CONTRASEÑA. INTENTÁ DE NUEVO.');
+  };
+
+  const handleResend = async () => {
+    if (!link) return;
+    setError(null);
+    setLoading(true);
+    const result = await resetPassword(link.email);
+    setLoading(false);
+    if (result.status === 'sent') setResent(true);
+    else setError('NO PUDIMOS ENVIARTE EL EMAIL. INTENTÁ DE NUEVO.');
   };
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <ScrollView
         contentContainerStyle={[
@@ -166,12 +179,18 @@ export function UpdatePasswordScreen(): React.JSX.Element {
             </View>
 
             {error ? <AuthErrorBox message={error} /> : null}
+            {expired && !resent ? <AuthErrorBox message="ESTE LINK YA SE USÓ O VENCIÓ. PEDÍ UNO NUEVO." /> : null}
+            {expired && resent ? (
+              <AppText variant="caps11" color={authColors.lima} style={styles.resent}>
+                TE ENVIAMOS OTRO LINK A {link.email.toUpperCase()}. ABRILO DESDE ESTE TELÉFONO.
+              </AppText>
+            ) : null}
 
             <AuthButton
-              label="ACTUALIZAR CONTRASEÑA"
-              onPress={() => void handleUpdate()}
+              label={expired ? 'ENVIARME OTRO LINK' : 'ACTUALIZAR CONTRASEÑA'}
+              onPress={() => void (expired ? handleResend() : handleUpdate())}
               loading={loading}
-              disabled={!canSubmit}
+              disabled={expired ? resent : !canSubmit}
               fullWidth
               style={styles.cta}
             />
@@ -198,6 +217,7 @@ const styles = StyleSheet.create({
 
   field: { marginBottom: spacing.md },
   cta:   { marginTop: spacing.md, marginBottom: spacing.xl },
+  resent: { lineHeight: 18, letterSpacing: 0.8, textAlign: 'center' },
 
   reqBox: {
     backgroundColor: authColors.surface,

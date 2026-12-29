@@ -21,11 +21,23 @@ export interface CreateClientOptions {
 }
 
 /**
+ * Le da un nombre propio a cada canal de avisos en vivo. Si el nombre se repite, supabase-js
+ * devuelve el canal anterior, y agregarle filtros a uno ya suscripto tira un error que cierra
+ * la pantalla: pasa al reabrirla enseguida o si dos pantallas escuchan lo mismo.
+ */
+export function withOwnChannels(client: ResetFitnessClient): ResetFitnessClient {
+  const open = client.channel.bind(client);
+  let count = 0;
+  client.channel = (name, options) => open(`${name}:${++count}`, options);
+  return client;
+}
+
+/**
  * Fábrica de cliente Supabase tipada y compartida entre mobile y web.
  * Cada app provee su url/anonKey desde sus propias variables de entorno.
  */
 export function createResetFitnessClient({ url, anonKey, storage, detectSessionInUrl, flowType }: CreateClientOptions): ResetFitnessClient {
-  return createClient<Database>(url, anonKey, {
+  return withOwnChannels(createClient<Database>(url, anonKey, {
     auth: {
       ...(storage ? { storage } : {}),
       autoRefreshToken: true,
@@ -33,5 +45,5 @@ export function createResetFitnessClient({ url, anonKey, storage, detectSessionI
       detectSessionInUrl: detectSessionInUrl ?? false,
       flowType: flowType ?? 'pkce',
     },
-  });
+  }));
 }

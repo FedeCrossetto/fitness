@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppActive } from '../../hooks/useAppActive';
 import { AppText } from './AppText';
+import { useTranslation } from '../../stores/i18nStore';
 
-const HEALTH_URL = 'https://lddadlaqvvqelbftvgpd.supabase.co/health';
+const HEALTH_URL = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/health`;
 const CHECK_TIMEOUT = 8000;
 
 async function isOnline(): Promise<boolean> {
@@ -25,6 +26,7 @@ async function isOnline(): Promise<boolean> {
 export function NetworkBanner(): React.JSX.Element | null {
   const [offline, setOffline] = useState(false);
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const opacity = useRef(new Animated.Value(0)).current;
   const checkingRef = useRef(false);
   const initialCheckDone = useRef(false);
@@ -68,7 +70,7 @@ export function NetworkBanner(): React.JSX.Element | null {
       <View style={styles.row}>
         <Ionicons name="cloud-offline-outline" size={14} color="#fff" />
         <AppText variant="body12SemiBold" color="#fff">
-          Sin conexión — revisá tu internet
+          {t.ui.offline}
         </AppText>
       </View>
     </Animated.View>

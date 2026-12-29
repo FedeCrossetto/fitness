@@ -42,6 +42,9 @@ export const useI18nStore = create<I18nState>()(
   ),
 );
 
+/** Los textos del idioma elegido, para usar fuera de un componente. */
+export const currentTexts = (): Translations => TRANSLATIONS[useI18nStore.getState().language];
+
 /**
  * Shorthand hook for translations + interpolation helper.
  * `t` is derived from the persisted `language` primitive — any change

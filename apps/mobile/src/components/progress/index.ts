@@ -1,5 +1,3 @@
-export { BodyAvatar, hasBodyMeasures, type BodyGender } from './BodyAvatar';
-export { MeasurementHistoryList } from './MeasurementHistoryList';
-export { ProgressToolsMenu } from './ProgressToolsMenu';
-export { WeightTrendChart } from './WeightTrendChart';
+export { BodyAvatar, type BodyGender } from './BodyAvatar';
+export { MeasureChart } from './MeasureChart';
 export { WeeklyNutritionCard } from './WeeklyNutritionCard';

@@ -1316,6 +1316,7 @@ tbody tr:hover td:last-child { border-top-right-radius: 11px; border-bottom-righ
   background: rgba(255,115,74,0.12);
   color: #c44e26;
 }
+.plan-badge.free { background: var(--surface-elevated); color: var(--text-secondary); }
 button.plan-badge { cursor: pointer; transition: filter 120ms ease; }
 button.plan-badge:hover { filter: brightness(0.94); }
 
@@ -1900,6 +1901,11 @@ tr.row-clickable.dragging { opacity: 0.55; }
   padding: 22px;
   box-shadow: var(--shadow);
 }
+/* Lista de datos: etiqueta arriba, valor abajo. */
+.facts { margin: 0; display: grid; gap: 12px; }
+.facts dt { font-size: 12px; color: var(--text-tertiary); }
+.facts dd { margin: 2px 0 0; font-size: 14px; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts a { color: var(--hevy-blue); }
 .confirm-backdrop {
   align-items: center;
   padding: 24px;
@@ -2296,6 +2302,7 @@ tr.row-clickable.dragging { opacity: 0.55; }
 @media (max-width: 1060px) {
   .dash-with-panel {
     grid-template-columns: 1fr;
+    padding-right: 40px;
   }
   .dash-left {
     padding-right: 0;
@@ -2310,10 +2317,7 @@ tr.row-clickable.dragging { opacity: 0.55; }
   }
 }
 
-/* Responsive: stats strip wraps on very narrow screens */
 @media (max-width: 700px) {
-  .stats-strip { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .dash-chart-row { grid-template-columns: 1fr; }
   .auto-msg-thead { display: none; }
   .auto-msg-row { grid-template-columns: 1fr; gap: 8px; padding: 12px 16px; }
   .auto-msg-col-actions { justify-content: flex-start; }
@@ -2509,11 +2513,13 @@ tr.row-clickable.dragging { opacity: 0.55; }
   display: block;
   font-size: 12px;
   font-weight: 500;
-  text-transform: capitalize;
   letter-spacing: 0.04em;
   color: var(--text-tertiary);
   margin-bottom: 5px;
 }
+/* Fechas en español: "Martes, 29 de diciembre", no "Martes, 29 De Diciembre". */
+.date-label { display: inline-block; }
+.date-label::first-letter, .dash-date::first-letter { text-transform: uppercase; }
 .dash-title {
   font-size: 24px;
   font-weight: 650;
@@ -2553,6 +2559,9 @@ tr.row-clickable.dragging { opacity: 0.55; }
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   margin-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .stats-strip { grid-template-columns: 1fr 1fr; gap: 12px; }
 }
 .stat-block {
   position: relative;
@@ -2630,6 +2639,9 @@ tr.row-clickable.dragging { opacity: 0.55; }
   grid-template-columns: 1fr 264px;
   gap: 14px;
   align-items: stretch;
+}
+@media (max-width: 700px) {
+  .dash-chart-row { grid-template-columns: 1fr; }
 }
 .dash-chart-card {
   padding: 20px 20px 12px;
@@ -3057,6 +3069,7 @@ tr.row-clickable.dragging { opacity: 0.55; }
   margin-bottom: 6px;
 }
 .pay-modal-field select,
+.pay-modal-field textarea,
 .pay-modal-field input {
   width: 100%;
   padding: 10px 12px;
@@ -3067,9 +3080,10 @@ tr.row-clickable.dragging { opacity: 0.55; }
   font-size: 14px;
   cursor: pointer;
 }
-.pay-modal-field input { cursor: text; }
+.pay-modal-field input, .pay-modal-field textarea { cursor: text; }
+.pay-modal-field textarea { font-family: inherit; line-height: 1.45; resize: vertical; }
 .pay-modal-field input:disabled { opacity: 0.6; cursor: not-allowed; }
-.pay-modal-field select:focus, .pay-modal-field input:focus { outline: none; border-color: var(--text-tertiary); }
+.pay-modal-field select:focus, .pay-modal-field textarea:focus, .pay-modal-field input:focus { outline: none; border-color: var(--text-tertiary); }
 .pay-modal-fixed-client {
   padding: 10px 12px;
   border-radius: var(--radius-sm);

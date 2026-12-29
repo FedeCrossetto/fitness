@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import { spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { AppText, Card, CardSkeleton } from '../common';
+import { AppText } from '../common';
+import { useTranslation } from '../../stores/i18nStore';
+import { addDays, todayISO, weekdayLetter } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
 
 interface DayMacros {
@@ -18,26 +19,16 @@ interface Props {
   userId: string;
 }
 
-const DAY_LABELS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 
-function last7Days(): string[] {
-  const days: string[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  return days;
-}
+const last7Days = (): string[] => [6, 5, 4, 3, 2, 1, 0].map((ago) => addDays(todayISO(), -ago));
 
 export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t, i18n } = useTranslation();
   const [data, setData] = useState<DayMacros[] | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     const dates = last7Days();
     const { data: rows, error } = await supabase
       .from('meal_logs')
@@ -45,7 +36,7 @@ export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null
       .eq('user_id', userId)
       .in('date', dates);
 
-    if (error || !rows) { setLoading(false); return; }
+    if (error || !rows) return;
 
     const byDate = new Map<string, DayMacros>();
     for (const iso of dates) {
@@ -61,13 +52,10 @@ export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null
       entry.fat += row.fat_g ?? 0;
     }
     setData(Array.from(byDate.values()));
-    setLoading(false);
   }, [userId]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  useEffect(() => { void load(); }, [load]);
 
-  if (loading) return <CardSkeleton />;
   if (!data) return null;
 
   const daysWithData = data.filter((d) => d.kcal > 0);
@@ -81,20 +69,15 @@ export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null
   const maxKcal = Math.max(...data.map((d) => d.kcal), 1);
 
   return (
-    <Card elevated style={styles.card}>
-      <View style={styles.titleRow}>
-        <Ionicons name="nutrition-outline" size={16} color={colors.pillars.nutrition} />
-        <AppText variant="caps12" color={colors.text.secondary} style={styles.title}>
-          Nutrición — últimos 7 días
-        </AppText>
-      </View>
+    <View>
+      <AppText variant="body17SemiBold" color={colors.text.primary} style={styles.title}>{t.progress.stats_nutrition}</AppText>
 
       {/* Mini bar chart por día */}
       <View style={styles.bars}>
         {data.map((day) => {
           const ratio = day.kcal / maxKcal;
           const dayOfWeek = new Date(day.date + 'T12:00:00').getDay();
-          const isToday = day.date === new Date().toISOString().slice(0, 10);
+          const isToday = day.date === todayISO();
           return (
             <View key={day.date} style={styles.barCol}>
               <View style={styles.barTrack}>
@@ -112,7 +95,7 @@ export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null
                 variant="caps11"
                 color={isToday ? colors.text.primary : colors.text.tertiary}
               >
-                {DAY_LABELS[dayOfWeek]}
+                {weekdayLetter((dayOfWeek + 6) % 7)}
               </AppText>
             </View>
           );
@@ -126,10 +109,10 @@ export function WeeklyNutritionCard({ userId }: Props): React.JSX.Element | null
         <MacroAvg label="carbs" value={`${avgCarbs}g`} color="#f59e0b" />
         <MacroAvg label="grasa" value={`${avgFat}g`} color="#ef4444" />
       </View>
-      <AppText variant="caps11" color={colors.text.tertiary} style={styles.subtitle}>
-        Promedio de {daysWithData.length} {daysWithData.length === 1 ? 'día' : 'días'} registrados
+      <AppText variant="body12" color={colors.text.tertiary} align="center">
+        {daysWithData.length === 1 ? t.progress.stats_nutrition_day : i18n(t.progress.stats_nutrition_days, { n: daysWithData.length })}
       </AppText>
-    </Card>
+    </View>
   );
 }
 
@@ -143,9 +126,7 @@ function MacroAvg({ label, value, color }: { label: string; value: string; color
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
-  card: { marginBottom: spacing.md },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.md },
-  title: { flex: 1 },
+  title: { marginTop: spacing.xl, marginBottom: spacing.md },
   bars: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -170,5 +151,4 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderTopColor: colors.border.subtle,
     marginBottom: spacing.xs,
   },
-  subtitle: { textAlign: 'center', marginTop: 2 },
 });

@@ -43,10 +43,7 @@ export type WorkedZoneEntry = {
   completedSets: number;
 };
 
-type MuscleInput = Pick<
-  WorkoutSessionExercise,
-  'bodyPart' | 'targetMuscles' | 'secondaryMuscles' | 'sets'
->;
+type MuscleInput = Pick<WorkoutSessionExercise, 'bodyPart' | 'targetMuscles'>;
 
 /** Mapea nombres de catálogo (wger / ExerciseDB, EN o ES) → zona visual. */
 export function muscleLabelToBodyZone(label: string): BodyZoneId | null {
@@ -64,7 +61,7 @@ export function muscleLabelToBodyZone(label: string): BodyZoneId | null {
   if (/spine|lumbar|erector|lower back/.test(h)) return 'lumbar';
   if (/quad|cuadricep|cuádricep|thigh|upper leg/.test(h)) return 'cuadriceps';
   if (/hamstring|isquio/.test(h)) return 'isquiotibiales';
-  if (/glute|glúteo/.test(h)) return 'gluteos';
+  if (/glute|glúteo|abduct/.test(h)) return 'gluteos';
   if (/calf|gemelo|soleus|lower leg/.test(h)) return 'gemelos';
 
   return null;
@@ -85,12 +82,16 @@ export function bodyPartToBodyZone(bodyPart: string | null | undefined): BodyZon
   return muscleLabelToBodyZone(bodyPart);
 }
 
+/** Los grupos grandes, para los ejercicios de cuerpo completo (burpee, cargada, thruster…). */
+const FULL_BODY: BodyZoneId[] = ['cuadriceps', 'gluteos', 'pecho', 'dorsales', 'deltoides', 'abdominales'];
+
 export function zonesFromExercise(exercise: MuscleInput): BodyZoneId[] {
   const zones = new Set<BodyZoneId>();
 
   for (const muscle of exercise.targetMuscles ?? []) {
     const zone = muscleLabelToBodyZone(muscle);
     if (zone) zones.add(zone);
+    else if (/cuerpo completo|full ?body/i.test(muscle)) FULL_BODY.forEach((id) => zones.add(id));
   }
 
   if (zones.size === 0) {
@@ -101,33 +102,31 @@ export function zonesFromExercise(exercise: MuscleInput): BodyZoneId[] {
   return [...zones];
 }
 
-export function collectWorkedZones(
-  detail: WorkoutSessionDetail | null | undefined,
-  options?: { includeSecondary?: boolean },
-): WorkedZoneEntry[] {
-  if (!detail) return [];
-
-  const includeSecondary = options?.includeSecondary ?? false;
+/** Series por zona según cuántas se hicieron de cada ejercicio, de la más trabajada a la menos. */
+export function zonesFromSetCounts(exercises: (MuscleInput & { sets: number })[]): WorkedZoneEntry[] {
   const totals = new Map<BodyZoneId, number>();
-
-  for (const exercise of detail.exercises) {
-    const completedSets = exercise.sets.filter((set) => set.completed).length;
-    if (completedSets <= 0) continue;
-
-    const zoneIds = zonesFromExercise(exercise);
-    if (includeSecondary) {
-      for (const muscle of exercise.secondaryMuscles ?? []) {
-        const zone = muscleLabelToBodyZone(muscle);
-        if (zone && !zoneIds.includes(zone)) zoneIds.push(zone);
-      }
-    }
-
-    for (const zoneId of zoneIds) {
-      totals.set(zoneId, (totals.get(zoneId) ?? 0) + completedSets);
-    }
+  for (const exercise of exercises) {
+    if (exercise.sets <= 0) continue;
+    for (const zone of zonesFromExercise(exercise)) totals.set(zone, (totals.get(zone) ?? 0) + exercise.sets);
   }
-
-  return [...totals.entries()]
+  return [...totals]
     .map(([id, completedSets]) => ({ id, completedSets }))
     .sort((a, b) => b.completedSets - a.completedSets || a.id.localeCompare(b.id));
+}
+
+export function collectWorkedZones(detail: WorkoutSessionDetail | null | undefined): WorkedZoneEntry[] {
+  return zonesFromSetCounts((detail?.exercises ?? []).map((exercise) => ({
+    bodyPart: exercise.bodyPart,
+    targetMuscles: exercise.targetMuscles,
+    sets: exercise.sets.filter((set) => set.completed).length,
+  })));
+}
+
+/** Lo entrenado en un período, como lo devuelve my_training_stats. */
+export interface TrainingStats {
+  workouts: number;
+  seconds: number;
+  volume_kg: number;
+  /** De la más a la menos entrenada. */
+  exercises: (MuscleInput & { id: string; name: string; image_url: string | null; sets: number; workouts: number })[];
 }

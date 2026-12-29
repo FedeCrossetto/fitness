@@ -398,6 +398,19 @@ export function formatPace(secondsPerKm: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * Ritmo medio de un cardio guardado, en la unidad de cada deporte: km/h en bici,
+ * por 100 m en natación y por kilómetro (o milla) en el resto.
+ * `activity` es el nombre que quedó en el registro.
+ */
+export function averagePace(seconds: number, distance: number | null, unit: string | null, activity: string | null, lang: Lang = 'es'): string | null {
+  if (!distance || distance <= 0 || seconds <= 0) return null;
+  const length = unit ?? 'km';
+  if (activity === cardioSportLabel('bike')) return `${decimal(Math.round((distance / seconds) * 36000) / 10, lang)} ${length}/h`;
+  if (activity === cardioSportLabel('swim') && length === 'km') return `${formatPace(seconds / distance / 10)} /100 m`;
+  return `${formatPace(seconds / distance)} /${length}`;
+}
+
 export function parsePace(text: string): number | null {
   const m = /^\s*(\d{1,2}):([0-5]\d)\s*$/.exec(text);
   if (!m) return null;

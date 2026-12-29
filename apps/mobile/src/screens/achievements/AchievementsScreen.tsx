@@ -1,23 +1,18 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { HomeStackParamList } from '../../types/navigation';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { computeAchievements, type Achievement } from '../../services/streaks';
 import { getTrophyStats, type TrophyStats } from '../../services/trophies';
-import { AppText, CardSkeleton, ErrorState, IconButton } from '../../components/common';
+import { AppText, CardSkeleton, ErrorState, IconButton, ScreenHeader } from '../../components/common';
 import { TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { RotatableBadge3D } from '../../components/achievements/RotatableBadge3D';
 import { hapticSelect } from '../../lib/haptics';
+import { weekdayLetter } from '../../lib/dates';
 import { useAuthStore } from '../../stores/authStore';
+import { currentTexts, useTranslation } from '../../stores/i18nStore';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
-
-type Props = NativeStackScreenProps<HomeStackParamList, 'Achievements'>;
-
-const WEEK_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 /** Íconos que se muestran como insignia dorada (trofeo real), a diferencia
  * de los logros genéricos que quedan con el ícono simple de siempre. */
@@ -27,11 +22,12 @@ function isTrophyIcon(icon: string): boolean {
   return TROPHY_ICONS.has(icon);
 }
 
-export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
+export function AchievementsScreen(): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t, i18n } = useTranslation();
+  const a = t.achievements;
 
-  const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding();
   const session = useAuthStore((s) => s.session);
   const userId = session?.user.id;
@@ -54,7 +50,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
       setTrophies(trophyStats);
       setAchievements(achievementList);
     } catch {
-      setError('No pudimos cargar tus logros.');
+      setError(currentTexts().achievements.load_error);
     } finally {
       setLoading(false);
     }
@@ -67,8 +63,8 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
   );
 
   const { trophyItems, streakItems } = useMemo(() => {
-    const trophyItems = achievements.filter((a) => isTrophyIcon(a.icon));
-    const streakItems = achievements.filter((a) => !isTrophyIcon(a.icon));
+    const trophyItems = achievements.filter((item) => isTrophyIcon(item.icon));
+    const streakItems = achievements.filter((item) => !isTrophyIcon(item.icon));
     return { trophyItems, streakItems };
   }, [achievements]);
 
@@ -84,7 +80,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
       <Pressable
         key={item.key}
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}. ${item.achieved ? 'Logrado' : 'Bloqueado'}`}
+        accessibilityLabel={`${item.title}. ${item.achieved ? a.done : a.pending}`}
         onPress={() => openDetail(item)}
         style={({ pressed }) => [
           styles.achievementCard,
@@ -103,7 +99,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
           </View>
         ) : (
           <View style={[styles.achievementIcon, item.achieved && styles.achievementIconDone]}>
-            <Ionicons name={iconName} size={22} color={item.achieved ? colors.primary.default : colors.text.tertiary} />
+            <Ionicons name={iconName} size={22} color={item.achieved ? colors.primary.text : colors.text.tertiary} />
           </View>
         )}
         <AppText variant="body14SemiBold" color={colors.text.primary} style={styles.achievementTitle}>
@@ -114,7 +110,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
         </AppText>
       </Pressable>
     );
-  }, [colors, styles, openDetail]);
+  }, [colors, styles, openDetail, a]);
 
   let content: React.JSX.Element;
   if (loading && achievements.length === 0) {
@@ -141,13 +137,13 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
                 {trophies?.total ?? 0}
               </AppText>
               <AppText variant="caps12" color={colors.text.tertiary}>
-                {trophies?.total === 1 ? 'trofeo' : 'trofeos'}
+                {trophies?.total === 1 ? a.trophy : a.trophies}
               </AppText>
               {(trophies?.currentStreak ?? 0) > 1 ? (
                 <View style={styles.streakPill}>
-                  <Ionicons name="flame" size={13} color={colors.primary.default} />
-                  <AppText variant="caps11" color={colors.primary.default}>
-                    {trophies?.currentStreak} días seguidos
+                  <Ionicons name="flame" size={13} color={colors.primary.text} />
+                  <AppText variant="caps11" color={colors.primary.text}>
+                    {i18n(a.in_a_row, { n: trophies?.currentStreak ?? 0 })}
                   </AppText>
                 </View>
               ) : null}
@@ -155,14 +151,14 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
           </View>
           <View style={styles.weekRow}>
             {(trophies?.lastWeek ?? Array.from({ length: 7 }, () => false)).map((earned, i) => (
-              <View key={`${WEEK_LABELS[i]}-${i}`} style={styles.weekDayWrap}>
+              <View key={i} style={styles.weekDayWrap}>
                 {earned ? (
                   <TrophyBadge size={32} icon="trophy" />
                 ) : (
                   <View style={styles.weekEmpty} />
                 )}
                 <AppText variant="body12" color={colors.text.disabled}>
-                  {WEEK_LABELS[i]}
+                  {weekdayLetter(i)}
                 </AppText>
               </View>
             ))}
@@ -172,7 +168,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
         {trophyItems.length > 0 ? (
           <>
             <AppText variant="caps13" color={colors.text.tertiary} style={styles.sectionTitle}>
-              Trofeos
+              {a.section_trophies}
             </AppText>
             <View style={styles.grid}>{trophyItems.map(renderCard)}</View>
           </>
@@ -181,7 +177,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
         {streakItems.length > 0 ? (
           <>
             <AppText variant="caps13" color={colors.text.tertiary} style={styles.sectionTitle}>
-              Racha y logros
+              {a.section_streak}
             </AppText>
             <View style={styles.grid}>{streakItems.map(renderCard)}</View>
           </>
@@ -192,24 +188,18 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
 
   return (
     <View style={styles.flex}>
-      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
-        <AppText variant="h3" color={colors.text.primary} style={styles.headerTitle}>
-          Trofeos y racha
-        </AppText>
-        <View style={styles.headerSpacer} />
-      </View>
+      <ScreenHeader title={a.title} />
 
       {content}
 
       <Modal visible={detail !== null} transparent animationType="fade" onRequestClose={() => setDetail(null)}>
         <View style={styles.detailBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setDetail(null)} accessibilityLabel="Cerrar" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setDetail(null)} accessibilityLabel={t.ui.close} />
           <View style={styles.detailCard}>
             <IconButton
               icon="close"
               onPress={() => setDetail(null)}
-              accessibilityLabel="Cerrar"
+              accessibilityLabel={t.ui.close}
               style={styles.detailClose}
             />
             {detail ? (
@@ -220,7 +210,7 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
                   locked={!detail.achieved}
                 />
                 <AppText variant="body12" color={colors.text.tertiary} align="center" style={styles.detailHint}>
-                  Arrastrá para girarlo
+                  {a.spin}
                 </AppText>
                 <AppText variant="h3" color={colors.text.primary} align="center" style={styles.detailTitle}>
                   {detail.title}
@@ -232,10 +222,10 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
                   <Ionicons
                     name={detail.achieved ? 'checkmark-circle' : 'lock-closed'}
                     size={14}
-                    color={detail.achieved ? colors.primary.default : colors.text.tertiary}
+                    color={detail.achieved ? colors.primary.text : colors.text.tertiary}
                   />
-                  <AppText variant="caps12" color={detail.achieved ? colors.primary.default : colors.text.tertiary}>
-                    {detail.achieved ? 'Logrado' : 'Todavía no'}
+                  <AppText variant="caps12" color={detail.achieved ? colors.primary.text : colors.text.tertiary}>
+                    {detail.achieved ? a.done : a.pending}
                   </AppText>
                 </View>
               </>
@@ -249,15 +239,6 @@ export function AchievementsScreen({ navigation }: Props): React.JSX.Element {
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
-  },
-  headerTitle: { flex: 1, textAlign: 'center' },
-  headerSpacer: { width: layout.minHitTarget },
   statePad: { paddingHorizontal: layout.screenPadding },
   listContent: {
     paddingHorizontal: layout.screenPadding,

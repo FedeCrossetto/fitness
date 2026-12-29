@@ -96,7 +96,7 @@ export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.El
             return (
               <div key={date} className="card nut-day-card">
                 <div className="nut-day-head">
-                  <div style={{ textTransform: 'capitalize', fontWeight: 700, fontSize: 14.5 }}>{fmtLong(date)}</div>
+                  <div className="date-label" style={{ fontWeight: 700, fontSize: 14.5 }}>{fmtLong(date)}</div>
                   <div className="nut-day-totals">
                     <span><b>{Math.round(totals.kcal)}</b> kcal</span>
                     <span className="muted">P {Math.round(totals.protein)}g · C {Math.round(totals.carbs)}g · G {Math.round(totals.fat)}g</span>

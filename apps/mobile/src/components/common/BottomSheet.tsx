@@ -1,9 +1,10 @@
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText } from './AppText';
 import { IconButton } from './IconButton';
+import { useTranslation } from '../../stores/i18nStore';
 
 interface BottomSheetProps {
   visible: boolean;
@@ -17,12 +18,13 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Bot
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdropContainer}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t.ui.close} />
+        <KeyboardAvoidingView behavior="padding">
           <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
             <View style={styles.handle} />
             {title ? (
@@ -37,7 +39,7 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Bot
                     </AppText>
                   ) : null}
                 </View>
-                <IconButton icon="close" onPress={onClose} accessibilityLabel="Cerrar" size={18} />
+                <IconButton icon="close" onPress={onClose} accessibilityLabel={t.ui.close} size={18} />
               </View>
             ) : null}
             {children}

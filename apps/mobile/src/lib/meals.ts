@@ -27,4 +27,5 @@ export function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 
   }
 }
 
-export const MEAL_TYPES: MealType[] = ['PRE', 'DES', 'COL', 'ALM', 'MER', 'CEN'];
+/** El orden en que se muestran en toda la app. */
+export const MEAL_TYPES: MealType[] = ['DES', 'ALM', 'MER', 'CEN', 'COL', 'PRE'];

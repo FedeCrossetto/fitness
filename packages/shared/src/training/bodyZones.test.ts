@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyPartToBodyZone, collectWorkedZones, muscleLabelToBodyZone, zonesFromExercise } from './bodyZones';
+import { bodyPartToBodyZone, collectWorkedZones, muscleLabelToBodyZone, zonesFromExercise, zonesFromSetCounts } from './bodyZones';
 import type { WorkoutSessionDetail } from './workoutSession';
 
 describe('muscleLabelToBodyZone', () => {
@@ -84,8 +84,29 @@ describe('zonesFromExercise', () => {
     expect(
       zonesFromExercise({
         bodyPart: 'hombros',
-        sets: [],
       }),
     ).toEqual(['deltoides']);
+  });
+
+  it('un ejercicio de cuerpo completo pinta los grupos grandes', () => {
+    expect(zonesFromExercise({ targetMuscles: ['Cuerpo completo'] })).toEqual(
+      ['cuadriceps', 'gluteos', 'pecho', 'dorsales', 'deltoides', 'abdominales'],
+    );
+  });
+});
+
+describe('zonesFromSetCounts', () => {
+  it('suma las series de los ejercicios que comparten músculo', () => {
+    expect(
+      zonesFromSetCounts([
+        { bodyPart: null, targetMuscles: ['Cuadriceps'], sets: 5 },
+        { bodyPart: 'piernas', targetMuscles: ['cuádriceps', 'glúteos'], sets: 3 },
+        { bodyPart: null, targetMuscles: ['Pecho'], sets: 0 },
+        { bodyPart: null, targetMuscles: ['Cardio'], sets: 4 },
+      ]),
+    ).toEqual([
+      { id: 'cuadriceps', completedSets: 8 },
+      { id: 'gluteos', completedSets: 3 },
+    ]);
   });
 });

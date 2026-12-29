@@ -1,4 +1,5 @@
-import { getExercise3dModel, type Exercise3dModel, type Language } from '@reset-fitness/shared';
+import { createDefaultSets, getExercise3dModel, i as fill, type Exercise3dModel, type Language, type WorkoutSessionDetail } from '@reset-fitness/shared';
+import { currentTexts } from '../stores/i18nStore';
 import { localizedExercise } from './exerciseI18n';
 import type { ExerciseRow, WorkoutExerciseRow } from '../types/database';
 
@@ -11,7 +12,7 @@ export interface IntervalSegment {
   seconds: number;
   imageUrl: string | null;
   model3d: Exercise3dModel | null;
-  /** "RONDA 2/4" para los ejercicios de un circuito; null si no aplica. */
+  /** "Ronda 2/4" para los ejercicios de un circuito; null si no aplica. */
   roundLabel: string | null;
   /** null en descansos; usado para registrar qué ejercicios se completaron. */
   exerciseId: string | null;
@@ -23,7 +24,8 @@ const DEFAULT_SEGMENT_SECONDS = 30;
 
 function segmentFrom(item: IntervalItem, roundLabel: string | null, suffix: string, language: Language): IntervalSegment {
   const isRest = item.kind === 'rest';
-  const name = isRest ? 'Descanso' : (item.exercise ? (localizedExercise(item.exercise, language).name ?? item.exercise.name) : 'Ejercicio');
+  const t = currentTexts().training;
+  const name = isRest ? t.type_descanso : (item.exercise ? (localizedExercise(item.exercise, language).name ?? item.exercise.name) : t.exercise_word);
   return {
     key: `${item.id}-${suffix}`,
     kind: isRest ? 'rest' : 'exercise',
@@ -52,7 +54,7 @@ export function buildIntervalTimeline(items: IntervalItem[], language: Language)
       const rounds = Math.max(1, run[0].circuit_rounds ?? 1);
       for (let r = 1; r <= rounds; r++) {
         for (const member of run) {
-          segments.push(segmentFrom(member, `RONDA ${r}/${rounds}`, `r${r}`, language));
+          segments.push(segmentFrom(member, fill(currentTexts().training.interval_round, { n: r, total: rounds }), `r${r}`, language));
         }
       }
     } else {
@@ -61,6 +63,38 @@ export function buildIntervalTimeline(items: IntervalItem[], language: Language)
     }
   }
   return segments;
+}
+
+/** Lo que se hizo, con la forma de un entrenamiento de gimnasio: cada vuelta de un ejercicio cuenta como una serie. */
+export function intervalSessionDetail(workoutId: string, items: IntervalItem[], done: IntervalSegment[]): WorkoutSessionDetail {
+  const rounds = new Map<string, IntervalSegment[]>();
+  for (const segment of done) {
+    if (segment.exerciseId) rounds.set(segment.exerciseId, [...(rounds.get(segment.exerciseId) ?? []), segment]);
+  }
+  return {
+    workoutId,
+    exercises: [...rounds].map(([exerciseId, segments]) => {
+      const item = items.find((i) => i.exercise_id === exerciseId);
+      const id = item?.id ?? exerciseId;
+      return {
+        workoutExerciseId: id,
+        exerciseId,
+        exerciseName: segments[0]!.name,
+        imageUrl: segments[0]!.imageUrl,
+        bodyPart: item?.exercise?.body_part,
+        targetMuscles: item?.exercise?.target_muscles,
+        secondaryMuscles: item?.exercise?.secondary_muscles,
+        targetSets: segments.length,
+        targetReps: '',
+        targetWeightKg: null,
+        restSeconds: null,
+        previousLabel: null,
+        previousSets: [],
+        notes: '',
+        sets: createDefaultSets(id, segments.length, null, '').map((set) => ({ ...set, completed: true })),
+      };
+    }),
+  };
 }
 
 /** mm:ss (o h:mm:ss) a partir de segundos. */

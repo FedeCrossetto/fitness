@@ -4,13 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { BlurView } from 'expo-blur';
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
-import { Accelerometer } from 'expo-sensors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { clientConfig } from '../../config/clientConfig';
 import { hapticMedium, hapticSelect, hapticSuccess } from '../../lib/haptics';
 import { addDays, getDayInfo, todayISO } from '../../lib/dates';
+import { watchMotion } from '../../lib/motion';
+import { decimal } from '../../lib/number';
 import {
   AppText,
   BottomSheet,
@@ -23,7 +23,7 @@ import {
   WaterLevelBox,
 } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
-import { useGoalsStore } from '../../stores/goalsStore';
+import { useGoalsStore, waterGoalMl } from '../../stores/goalsStore';
 import { useProgressStore } from '../../stores/progressStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -38,22 +38,18 @@ function GlassSphereOverlay({ size }: { size: number }): React.JSX.Element {
   const r = size / 2;
   const shift = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
 
-  useEffect(() => {
-    Accelerometer.setUpdateInterval(80);
-    const sub = Accelerometer.addListener(({ x, z }) => {
-      // El reflejo se corre opuesto al tilt, como una fuente de luz fija.
-      Animated.spring(shift, {
-        toValue: {
-          x: Math.max(-1, Math.min(1, -x)) * size * 0.12,
-          y: Math.max(-1, Math.min(1, z)) * size * 0.08,
-        },
-        useNativeDriver: true,
-        damping: 12,
-        stiffness: 50,
-      }).start();
-    });
-    return () => sub.remove();
-  }, [shift, size]);
+  useEffect(() => watchMotion(80, ({ x, z }) => {
+    // El reflejo se corre opuesto al tilt, como una fuente de luz fija.
+    Animated.spring(shift, {
+      toValue: {
+        x: Math.max(-1, Math.min(1, -x)) * size * 0.12,
+        y: Math.max(-1, Math.min(1, z)) * size * 0.08,
+      },
+      useNativeDriver: true,
+      damping: 12,
+      stiffness: 50,
+    }).start();
+  }), [shift, size]);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -150,7 +146,7 @@ export function HydrationScreen(): React.JSX.Element {
   const ringSize = Math.min(screenW - layout.screenPadding * 2 - spacing.xl * 2, 280);
 
   const totalMl = hydration?.total_ml ?? 0;
-  const goalMl = hydration?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
+  const goalMl = useGoalsStore(waterGoalMl);
   const progress = Math.min(totalMl / Math.max(goalMl, 1), 1);
 
   // Últimos 7 días (termina hoy) mapeados desde el store.
@@ -178,8 +174,8 @@ export function HydrationScreen(): React.JSX.Element {
   // Evita repetir la celebración: si ya arrancó cumplida, no vuelve a sonar
   const celebratedRef = useRef(false);
   useEffect(() => {
-    if (hydration && hydration.total_ml >= hydration.goal_ml) celebratedRef.current = true;
-  }, [hydration]);
+    if (hydration && hydration.total_ml >= goalMl) celebratedRef.current = true;
+  }, [hydration, goalMl]);
 
   useEffect(() => {
     if (userId) {
@@ -191,7 +187,7 @@ export function HydrationScreen(): React.JSX.Element {
   const onAddWater = useCallback(
     async (ml: number) => {
       if (!userId) return;
-      const newTotal = await addWater(userId, ml);
+      const newTotal = await addWater(userId, ml, goalMl);
       if (newTotal === null) {
         useUiStore.getState().showToast('error', t.hydration.add_error);
         return;
@@ -202,14 +198,13 @@ export function HydrationScreen(): React.JSX.Element {
         hapticSelect();
       }
       void useGoalsStore.getState().syncAutoGoal(userId, 'hydration', newTotal);
-      const goal = useProgressStore.getState().hydrationToday?.goal_ml ?? clientConfig.defaultHydrationGoalMl;
-      if (newTotal >= goal && !celebratedRef.current) {
+      if (newTotal >= goalMl && !celebratedRef.current) {
         celebratedRef.current = true;
         hapticSuccess();
         useUiStore.getState().showToast('success', t.hydration.met_toast);
       }
     },
-    [userId, addWater, t]
+    [userId, addWater, goalMl, t]
   );
 
   // Mantener apretado "Corregir" resta de a 250 en forma continua y acelerando:
@@ -256,7 +251,7 @@ export function HydrationScreen(): React.JSX.Element {
   return (
     <View style={[styles.flex, { paddingTop: insets.top + spacing.md }]}>
       <View style={styles.header}>
-        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
+        <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.back} />
         <AppText variant="h3" color={colors.text.primary}>
           {t.hydration.title}
         </AppText>
@@ -295,7 +290,7 @@ export function HydrationScreen(): React.JSX.Element {
                       style={{ fontFamily: 'Inter_700Bold', fontSize: 52, lineHeight: 58, letterSpacing: -1.4, color: colors.text.primary }}
                     />
                     <AppText variant="h3" color={colors.text.tertiary}>
-                      / {(goalMl / 1000).toFixed(1)}
+                      / {decimal(goalMl / 1000, 2)}
                     </AppText>
                   </View>
                   <AppText variant="caps12" color={colors.water} style={styles.litrosLabel}>
@@ -323,15 +318,15 @@ export function HydrationScreen(): React.JSX.Element {
               {progress >= 1 ? (
                 <>
                   {t.hydration.goal_met_pre}
-                  <AppText variant="body14" color={colors.primary.default}>
+                  <AppText variant="body14" color={colors.primary.text}>
                     {t.hydration.goal_word}
                   </AppText>
                   {t.hydration.goal_met_post}
                 </>
               ) : (
                 <>
-                  {t.hydration.remaining_pre.replace('{{amount}}', ((goalMl - totalMl) / 1000).toFixed(1))}
-                  <AppText variant="body14" color={colors.primary.default}>
+                  {t.hydration.remaining_pre.replace('{{amount}}', decimal((goalMl - totalMl) / 1000, 2))}
+                  <AppText variant="body14" color={colors.primary.text}>
                     {t.hydration.remaining_word}
                   </AppText>
                 </>
@@ -397,7 +392,7 @@ export function HydrationScreen(): React.JSX.Element {
               </AppText>
               <View style={styles.avgBadge}>
                 <AppText variant="caps11" color={colors.water}>
-                  {t.hydration.average}: {avgLiters.toFixed(1)}L
+                  {t.hydration.average}: {decimal(avgLiters)} L
                 </AppText>
               </View>
             </View>

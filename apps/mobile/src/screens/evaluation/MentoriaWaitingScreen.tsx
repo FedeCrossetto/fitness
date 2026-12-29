@@ -1,13 +1,18 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MentoriaWaitStackParamList } from '../../types/navigation';
 import { spacing } from '../../theme';
 import { AppText, Avatar } from '../../components/common';
 import { authColors } from '../auth/authScreenTheme';
+import { AuthButton } from '../auth/authUi';
+import { readCache } from '../../lib/cache';
 import { useAuthStore } from '../../stores/authStore';
+import { useTranslation } from '../../stores/i18nStore';
 import { EvaluationProcessCard } from './EvaluationProcessCard';
+import { EvaluationScheduleScreen, scheduledCallKey } from './EvaluationScheduleScreen';
 
 type Props = NativeStackScreenProps<MentoriaWaitStackParamList, 'Waiting'>;
 
@@ -21,7 +26,15 @@ type Props = NativeStackScreenProps<MentoriaWaitStackParamList, 'Waiting'>;
  */
 export function MentoriaWaitingScreen({ navigation }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const profile = useAuthStore((s) => s.profile);
+  // Si la agendó por otro lado no nos enteramos: por las dudas, el botón sigue estando.
+  const [scheduled, setScheduled] = useState(true);
+  const userId = profile?.id;
+  useFocusEffect(useCallback(() => {
+    if (userId) void readCache<boolean>(scheduledCallKey(userId)).then((done) => setScheduled(done === true));
+  }, [userId]));
+  const toPlans = () => navigation.navigate('Plans');
 
   return (
     <View style={[styles.flex, { paddingTop: insets.top }]}>
@@ -46,8 +59,14 @@ export function MentoriaWaitingScreen({ navigation }: Props): React.JSX.Element 
           intro="Recibí tu solicitud correctamente. Estoy muy contento de que hayas dado este paso."
         />
         <AppText variant="body13" color={authColors.textTertiary} align="center" style={styles.note}>
-          Te vamos a avisar ni bien tu coach confirme la reunión — mientras tanto, la app queda en este estado.
+          Te avisamos ni bien tu entrenador confirme la reunión.
         </AppText>
+        {scheduled ? null : <AuthButton label={t.plans.schedule_call} onPress={() => navigation.navigate('Schedule')} fullWidth style={styles.meanwhile} />}
+        {scheduled ? <AuthButton label={t.plans.use_meanwhile} onPress={toPlans} fullWidth style={styles.meanwhile} /> : (
+          <Pressable accessibilityRole="button" onPress={toPlans} style={styles.secondary}>
+            <AppText variant="body14SemiBold" color={authColors.textSecondary}>{t.plans.use_meanwhile}</AppText>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -64,4 +83,10 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: spacing.xl, alignItems: 'center' },
   note: { lineHeight: 18, paddingHorizontal: spacing.sm },
+  meanwhile: { alignSelf: 'stretch', marginTop: spacing.lg },
+  secondary: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
 });
+
+export function WaitScheduleScreen({ navigation }: NativeStackScreenProps<MentoriaWaitStackParamList, 'Schedule'>): React.JSX.Element {
+  return <EvaluationScheduleScreen onDone={() => navigation.goBack()} />;
+}

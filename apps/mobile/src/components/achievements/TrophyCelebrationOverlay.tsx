@@ -3,6 +3,7 @@ import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-nati
 import { spacing, useTheme } from '../../theme';
 import { AppText, Button } from '../common';
 import { hapticMedium, hapticSuccess } from '../../lib/haptics';
+import { useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
 import { TrophyBadge } from './TrophyBadge';
 
@@ -23,6 +24,7 @@ interface Particle {
  */
 export function TrophyCelebrationOverlay(): React.JSX.Element {
   const { colors } = useTheme();
+  const { t, i18n } = useTranslation();
   const visible = useUiStore((s) => s.celebrateTrophy);
   const goalCount = useUiStore((s) => s.celebrateGoalCount);
   const dismiss = useUiStore((s) => s.dismissTrophyCelebration);
@@ -139,7 +141,7 @@ export function TrophyCelebrationOverlay(): React.JSX.Element {
       <View style={[styles.backdrop, { backgroundColor: 'rgba(6,8,4,0.92)' }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Repetir celebración"
+          accessibilityLabel={t.achievements.celebrate_again}
           onPress={() => {
             hapticMedium();
             play();
@@ -184,12 +186,12 @@ export function TrophyCelebrationOverlay(): React.JSX.Element {
 
         <Animated.View style={{ opacity: textFade, alignItems: 'center' }}>
           <AppText variant="h1" color="#fff" align="center" style={styles.title}>
-            ¡TROFEO DEL DÍA!
+            {t.achievements.celebrate_title}
           </AppText>
           <AppText variant="body14" color="rgba(255,255,255,0.75)" align="center" style={styles.subtitle}>
-            {goalCount > 0 ? `Cumpliste las ${goalCount} metas de hoy` : 'Cumpliste todas tus metas de hoy'}
+            {goalCount > 1 ? i18n(t.achievements.celebrate_n, { n: goalCount }) : t.achievements.celebrate_all}
           </AppText>
-          <Button label="Genial" onPress={dismiss} style={styles.cta} />
+          <Button label={t.achievements.celebrate_ok} onPress={dismiss} style={styles.cta} />
         </Animated.View>
       </View>
     </Modal>

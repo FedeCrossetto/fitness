@@ -3,6 +3,7 @@ import {
   cardioDepth, cardioTotals, createCardioRepeat, createCardioStep, createDefaultCardioPlan, describeCardioNode,
   expandCardioPlan, formatCardioTime, moveCardioNode, parseCardioPlan, parsePace, relocateCardioNode, summarizeCardioPlan,
   type CardioPlan,
+  averagePace,
 } from './cardioPlan';
 import {
   buildCardioResult, cardioSessionElapsedMs, completedCardioMeters, createCardioSession, lapCardioSession, pauseCardioSession,
@@ -98,6 +99,16 @@ describe('plan de cardio', () => {
     expect(parsePace('5:30')).toBe(330);
     expect(parsePace('5:75')).toBeNull();
     expect(describeCardioNode(speedDay().steps[2]!, 'run')).toBe('4 × (6 × (100 m Correr Z5 + 1\'30" Descanso) + 4\' Descanso)');
+  });
+});
+
+describe('ritmo medio', () => {
+  it('usa la unidad de cada deporte', () => {
+    expect(averagePace(1500, 5, 'km', 'Correr')).toBe('5:00 /km');
+    expect(averagePace(4800, 32.5, 'km', 'Bici')).toBe('24,4 km/h');
+    expect(averagePace(1200, 1, 'km', 'Natación')).toBe('2:00 /100 m');
+    expect(averagePace(1440, 3, 'mi', 'Correr')).toBe('8:00 /mi');
+    expect(averagePace(1500, 0, 'km', 'Correr')).toBeNull();
   });
 });
 

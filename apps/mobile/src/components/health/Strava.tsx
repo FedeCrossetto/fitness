@@ -23,15 +23,14 @@ export function stravaSport(type: string): CardioSport {
   return 'other';
 }
 
-/** Conexión con Strava, en Perfil. No aparece hasta que el servidor la tenga habilitada. */
-export function StravaCard(): React.JSX.Element | null {
+/** Conexión con Strava, en Ajustes → Integraciones. */
+export function StravaCard(): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
   const { available, connected, busy, load, connect, disconnect } = useStravaStore();
 
   useEffect(() => { void load(); }, [load]);
-  if (!available) return null;
 
   const toast = useUiStore.getState().showToast;
   const onConnect = async () => {
@@ -65,7 +64,7 @@ export function StravaCard(): React.JSX.Element | null {
         <View style={styles.icon}><Ionicons name="bicycle-outline" size={18} color={STRAVA_ORANGE} /></View>
         <View style={styles.flex}>
           <AppText variant="body16Medium" color={colors.text.primary}>{t.strava.title}</AppText>
-          <AppText variant="body12" color={colors.text.tertiary}>{connected ? t.strava.sub_on : t.strava.sub_off}</AppText>
+          <AppText variant="body12" color={colors.text.tertiary}>{connected ? t.strava.sub_on : available ? t.strava.sub_off : t.settings.strava_off}</AppText>
         </View>
         {connected ? (
           <Pressable accessibilityRole="button" onPress={onDisconnect} disabled={busy} hitSlop={10}>
@@ -73,7 +72,7 @@ export function StravaCard(): React.JSX.Element | null {
           </Pressable>
         ) : null}
       </View>
-      {connected ? null : (
+      {connected || !available ? null : (
         <Pressable accessibilityRole="button" onPress={() => void onConnect()} disabled={busy} style={({ pressed }) => [styles.connect, (pressed || busy) && { opacity: 0.8 }]}>
           {busy ? <ActivityIndicator color="#fff" /> : <AppText variant="body16SemiBold" color="#fff">{t.strava.connect}</AppText>}
         </Pressable>

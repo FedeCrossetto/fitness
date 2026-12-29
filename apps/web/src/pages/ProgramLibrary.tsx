@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { ProgramFolderRow, ProgramRow, TrainingDayRow, TrainingPhaseRow } from '@reset-fitness/shared/types/database';
+import type { ProgramFolderRow, ProgramListingRow, ProgramRow, TrainingDayRow, TrainingPhaseRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -8,10 +8,14 @@ import { useSupabaseQuery } from '@/hooks/useSupabaseQuery';
 import { ErrorState, LoadingRows, EmptyState, ConfirmDialog } from '@/components/ui';
 import { DumbbellIcon, PlusIcon, SearchIcon, FolderIcon, ChevronDownIcon, GripIcon } from '@/components/icons';
 import { AssignProgramModal } from '@/components/AssignProgramModal';
+import { PublishProgramModal } from '@/components/PublishProgramModal';
 import { CardMenu } from '@/components/CardMenu';
 import { createDragGhost } from '@/lib/dragGhost';
+import { formatMoney } from '@/lib/planPricing';
 
 type ProgramWithPreview = ProgramRow & { dayTitles: string[] };
+/** Publicación en Explorar y cuánta gente ya tiene el programa. */
+type Listing = ProgramListingRow & { owners: number };
 
 function newProgramKey(): string {
   return `program_${crypto.randomUUID()}`;
@@ -32,6 +36,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
   const [deleteTarget, setDeleteTarget] = useState<ProgramRow | null>(null);
   const [moveTarget, setMoveTarget] = useState<ProgramRow | null>(null);
   const [assignTarget, setAssignTarget] = useState<ProgramRow | null>(null);
+  const [publishTarget, setPublishTarget] = useState<ProgramWithPreview | null>(null);
   const [folderMenuOpenId, setFolderMenuOpenId] = useState<string | null>(null);
   const [renameFolderTarget, setRenameFolderTarget] = useState<ProgramFolderRow | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');
@@ -54,6 +59,8 @@ export function ProgramLibraryPage(): React.JSX.Element {
         .from('programs')
         .select('*')
         .eq('trainer_id', userId!)
+        // Las copias que compró cada persona son suyas: se ven en su ficha.
+        .eq('purchased', false)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: false });
       if (pErr) throw pErr;
@@ -108,6 +115,29 @@ export function ProgramLibraryPage(): React.JSX.Element {
       setFolders((folderRows as ProgramFolderRow[] | null) ?? []);
     })();
   }, [userId]);
+
+  const { data: listings, refetch: refetchListings } = useSupabaseQuery<Map<string, Listing>>(
+    async () => {
+      const { data: rows, error: listError } = await supabase.from('program_listings').select('*').eq('trainer_id', userId!);
+      if (listError) throw listError;
+      const withOwners = await Promise.all(((rows as ProgramListingRow[] | null) ?? []).map(async (listing) => {
+        const { count } = await supabase
+          .from('program_purchases')
+          .select('id', { count: 'exact', head: true })
+          .eq('program_id', listing.program_id)
+          .eq('status', 'approved');
+        return { ...listing, owners: count ?? 0 };
+      }));
+      return new Map(withOwners.map((listing) => [listing.program_id, listing]));
+    },
+    [userId],
+    { enabled: !!userId },
+  );
+  const listingBadge = ({ price_ars, owners }: Listing): string => [
+    'En Explorar',
+    price_ars > 0 ? formatMoney(price_ars, 'es') : 'Gratis',
+    ...(owners > 0 ? [price_ars > 0 ? `${owners} venta${owners === 1 ? '' : 's'}` : `lo tiene${owners === 1 ? '' : 'n'} ${owners}`] : []),
+  ].join(' · ');
 
   const templates = useMemo(() => programs.filter((p) => !p.client_id), [programs]);
   const customized = useMemo(() => programs.filter((p) => !!p.client_id), [programs]);
@@ -399,6 +429,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
         )}
       </div>
       <div className="prog-row-side">
+        {listings?.get(p.id)?.published ? <span className="badge solid green">{listingBadge(listings.get(p.id)!)}</span> : null}
         {p.duration_weeks ? <span className="prog-row-duration">Duración {p.duration_weeks} semanas</span> : null}
         <CardMenu
           open={menuOpenId === p.id}
@@ -406,6 +437,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
           items={[
             { label: 'Asignar a clientes', onClick: () => setAssignTarget(p) },
             { label: 'Editar programa', onClick: () => navigate(`/programs/${p.id}`) },
+            { label: listings?.get(p.id)?.published ? 'Editar publicación' : 'Publicar en Explorar', onClick: () => setPublishTarget(p) },
             { label: 'Duplicar programa', onClick: () => void duplicateProgram(p) },
             { label: 'Mover a carpeta', onClick: () => setMoveTarget(p) },
             { label: 'Eliminar programa', onClick: () => setDeleteTarget(p), danger: true },
@@ -601,10 +633,20 @@ export function ProgramLibraryPage(): React.JSX.Element {
 
       {assignTarget && <AssignProgramModal program={assignTarget} onClose={() => setAssignTarget(null)} />}
 
+      {publishTarget && (
+        <PublishProgramModal
+          program={publishTarget}
+          listing={listings?.get(publishTarget.id)}
+          hasRoutines={publishTarget.dayTitles.length > 0}
+          onClose={() => setPublishTarget(null)}
+          onSaved={() => void refetchListings()}
+        />
+      )}
+
       <ConfirmDialog
         open={!!deleteTarget}
         title="Eliminar programa"
-        message={`¿Eliminar "${deleteTarget?.name}"? Esta acción no se puede deshacer.`}
+        message={`¿Eliminar "${deleteTarget?.name}"?${deleteTarget && listings?.get(deleteTarget.id)?.published ? ' Deja de verse en Explorar; quienes ya lo tienen lo conservan.' : ''} Esta acción no se puede deshacer.`}
         confirmLabel="Eliminar"
         cancelLabel="Cancelar"
         onConfirm={() => void confirmDelete()}

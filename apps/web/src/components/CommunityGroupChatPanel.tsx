@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CommunityMessageRow, ProfileRow } from '@reset-fitness/shared/types/database';
+import { addIncomingMessage, confirmSentMessage, pendingMessageId } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -98,7 +99,7 @@ export function CommunityGroupChatPanel({
         { event: 'INSERT', schema: 'public', table: 'community_messages', filter: `community_id=eq.${communityId}` },
         async (payload) => {
           const msg = payload.new as CommunityMessageRow;
-          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+          setMessages((prev) => addIncomingMessage(prev, msg, msg.sender_id === userId));
           if (msg.sender_id && !senders.has(msg.sender_id)) {
             const { data } = await supabase
               .from('profiles')
@@ -114,7 +115,7 @@ export function CommunityGroupChatPanel({
       )
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [communityId, markRead]);
+  }, [communityId, markRead, userId]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -125,7 +126,7 @@ export function CommunityGroupChatPanel({
     if (!content || sending || !userId) return;
     setSending(true);
     const temp: CommunityMessageRow = {
-      id: `temp-${Date.now()}`,
+      id: pendingMessageId(),
       community_id: communityId,
       sender_id: userId,
       content,
@@ -144,7 +145,7 @@ export function CommunityGroupChatPanel({
       setDraft(content);
       showToast('error', 'No se pudo enviar el mensaje.');
     } else {
-      setMessages((prev) => prev.map((m) => (m.id === temp.id ? (data as CommunityMessageRow) : m)));
+      setMessages((prev) => confirmSentMessage(prev, temp.id, data as CommunityMessageRow));
     }
     setSending(false);
   }, [draft, communityId, sending, userId, showToast]);

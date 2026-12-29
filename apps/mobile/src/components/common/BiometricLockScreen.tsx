@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from './AppText';
+import { useTranslation } from '../../stores/i18nStore';
 
 interface Props {
   onAuthenticate: () => Promise<boolean>;
@@ -10,6 +11,7 @@ interface Props {
 
 export function BiometricLockScreen({ onAuthenticate }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   // Intenta autenticar automáticamente al montar
   useEffect(() => {
@@ -22,20 +24,20 @@ export function BiometricLockScreen({ onAuthenticate }: Props): React.JSX.Elemen
         <Ionicons name="lock-closed" size={48} color="#fff" />
       </View>
       <AppText variant="h2" color="#fff" style={styles.title}>
-        App bloqueada
+        {t.ui.locked}
       </AppText>
       <AppText variant="body14" color="rgba(255,255,255,0.7)" style={styles.sub}>
-        Verificá tu identidad para continuar
+        {t.ui.locked_sub}
       </AppText>
       <Pressable
         onPress={() => void onAuthenticate()}
         accessibilityRole="button"
-        accessibilityLabel="Desbloquear con biometría"
+        accessibilityLabel={t.ui.unlock}
         style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]}
       >
         <Ionicons name="finger-print" size={22} color="#fff" />
         <AppText variant="body14SemiBold" color="#fff">
-          Desbloquear
+          {t.ui.unlock}
         </AppText>
       </Pressable>
     </View>
