@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../../components/common';
 import { hapticSelect } from '../../lib/haptics';
-import { formatUsd, planMonths, savingPercent } from '../../lib/plans';
+import { formatUsd, planMonths, savedMonths } from '../../lib/plans';
 import { useTranslation } from '../../stores/i18nStore';
 import type { StoreProduct } from '../../services/applePro';
 import type { PlanRow } from '../../types/database';
@@ -18,13 +18,15 @@ interface ProPlansProps {
   onSelect: (planId: string) => void;
 }
 
-/** R3SET Pro: anual o mensual, y qué cambia con respecto a la versión gratis. */
+/** Reset Pro: anual o mensual, y qué cambia con respecto a la versión gratis. */
 export function ProPlans({ plans, prices, selected, onSelect }: ProPlansProps): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const monthly = plans?.find((p) => planMonths(p) === 1);
   // El que más conviene, primero.
   const options = plans ? [...plans].sort((a, b) => b.duration_days - a.duration_days) : [];
+  const yearly = plans?.find((p) => planMonths(p) > 1);
   const amount = (p: PlanRow) => prices?.get(p.id)?.amount ?? p.price_usd ?? 0;
+  const saved = monthly && yearly ? savedMonths(amount(monthly), { price: amount(yearly), months: planMonths(yearly) }) : 0;
 
   return (
     <View style={styles.root}>
@@ -37,11 +39,15 @@ export function ProPlans({ plans, prices, selected, onSelect }: ProPlansProps): 
       {plans === null ? <ActivityIndicator color={plan.lime} /> : null}
       {plans?.length === 0 ? <AppText variant="body14" color={plan.soft}>{t.plans.load_error}</AppText> : null}
       <View style={styles.options}>
+        {saved > 0 ? (
+          <View style={styles.saving}>
+            <AppText variant="body13SemiBold" color={plan.background}>{i18n(t.plans.save, { n: saved })}</AppText>
+          </View>
+        ) : null}
         {options.map((p) => {
           const months = planMonths(p);
           const on = p.id === selected?.id;
           const store = prices?.get(p.id);
-          const saving = monthly && months > 1 ? savingPercent({ price: amount(monthly), months: 1 }, { price: amount(p), months }) : 0;
           return (
             <Pressable
               key={p.id}
@@ -54,14 +60,7 @@ export function ProPlans({ plans, prices, selected, onSelect }: ProPlansProps): 
                 {on ? <Ionicons name="checkmark" size={14} color={plan.background} /> : null}
               </View>
               <View style={styles.flex}>
-                <View style={styles.optionTitle}>
-                  <AppText variant="body16SemiBold" color={plan.text}>{months > 1 ? t.plans.yearly : t.plans.monthly}</AppText>
-                  {saving > 0 ? (
-                    <View style={styles.saving}>
-                      <AppText variant="body12SemiBold" color={plan.background}>{i18n(t.plans.save, { n: saving })}</AppText>
-                    </View>
-                  ) : null}
-                </View>
+                <AppText variant="body16SemiBold" color={plan.text}>{months > 1 ? t.plans.yearly : t.plans.monthly}</AppText>
                 <AppText variant="body13" color={plan.soft}>{months > 1 ? i18n(t.plans.yearly_sub, { price: store?.perMonth ?? formatUsd(amount(p) / months) }) : t.plans.monthly_sub}</AppText>
               </View>
               <View style={styles.optionPrice}>
@@ -109,11 +108,10 @@ const styles = StyleSheet.create({
   options: { gap: 10 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: plan.line, padding: 16 },
   optionOn: { borderColor: plan.lime, backgroundColor: 'rgba(193,237,0,0.06)' },
-  optionTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   optionPrice: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
   radioOn: { backgroundColor: plan.lime, borderColor: plan.lime },
-  saving: { backgroundColor: plan.lime, paddingHorizontal: 7, paddingVertical: 1 },
+  saving: { alignSelf: 'flex-start', backgroundColor: plan.lime, paddingHorizontal: 10, paddingVertical: 4 },
   amount: { fontFamily: plan.display, fontSize: 20, lineHeight: 26, letterSpacing: -0.4 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 42 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: plan.line },

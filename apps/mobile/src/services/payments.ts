@@ -54,7 +54,8 @@ export async function fetchPlans(userId: string): Promise<PlanCatalog> {
 
   const onSale = ((plans as PlanRow[] | null) ?? [])
     .map((plan) => {
-      const override = overrides.get(plan.id);
+      // Pro lo vende la app, no el entrenador.
+      const override = plan.plan_type === 'pro' ? undefined : overrides.get(plan.id);
       return {
         ...plan,
         price_ars: override ? Number(override.price_ars) : Number(plan.price_ars),
@@ -101,7 +102,7 @@ export async function paysProTwice(userId: string): Promise<boolean> {
 
 /** Lo que se está pagando. */
 export type CheckoutItem =
-  | { kind: 'plan'; id: string; pro: boolean; /** Lo cobra Apple. */ apple?: boolean }
+  | { kind: 'plan'; id: string; /** Lo cobra Apple; los demás, Mercado Pago. */ pro: boolean }
   | { kind: 'program'; id: string; title: string };
 
 const START_ERROR = 'No pudimos iniciar el pago. Intentá de nuevo.';

@@ -54,7 +54,7 @@ export type MentoriaWaitStackParamList = {
 
 export type PlansView = 'coach' | 'pro';
 /** Límite de la versión gratis que llevó a la pantalla de planes. */
-export type PlansReason = 'routines' | 'charts' | 'measurements' | 'photos' | 'chat';
+export type PlansReason = 'routines' | 'charts' | 'measurements' | 'photos' | 'nutrition' | 'chat';
 
 type RoutineEditorParams = { workoutId?: string; draft?: RoutineDraft } | undefined;
 
@@ -113,7 +113,6 @@ export type ProfileStackParamList = Omit<HomeStackParamList, 'HomeMain'> & Progr
   IntegrationSettings: undefined;
   AppearanceSettings: undefined;
   ExportData: undefined;
-  Help: undefined;
 };
 
 export type ProgressStackParamList = {

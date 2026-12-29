@@ -1,5 +1,5 @@
 /**
- * Branding de la webapp R3SET (panel del entrenador) — fuente única de verdad
+ * Branding de la webapp Reset (panel del entrenador) — fuente única de verdad
  * de la identidad visual: paleta, tipografía, radios, sombras y espaciado.
  *
  * Espeja el sistema de `apps/mobile/src/theme/colors.ts` pero para la web.

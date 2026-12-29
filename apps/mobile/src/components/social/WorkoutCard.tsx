@@ -75,7 +75,7 @@ export function WorkoutActions({ item, onLike, onComment }: { item: FeedWorkout;
     `💪 ${item.title}`,
     formatWorkoutDuration(item.seconds),
     item.volume_kg ? kilos(item.volume_kg) : null,
-  ].filter(Boolean).join(' · ') + ' — Reset Fit');
+  ].filter(Boolean).join(' · ') + ' — Reset');
   const action = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, count = 0, active = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} hitSlop={6} onPress={() => { hapticSelect(); onPress(); }} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
       <Ionicons name={icon} size={22} color={active ? colors.primary.text : colors.text.primary} />

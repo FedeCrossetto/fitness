@@ -15,7 +15,7 @@ import { kilos } from '../../lib/number';
 
 const HEIGHT = 110;
 /** Semanas. La primera es la de la versión gratis. */
-const RANGES = [12, 26, 52] as const;
+const RANGES = [4, 12, 26, 52] as const;
 type Metric = 'seconds' | 'volume_kg' | 'reps';
 
 /** Barras por semana: horas, volumen o repeticiones. Tocar una muestra su valor. */
@@ -24,7 +24,8 @@ export function WeeklyChart({ userId, controls = true }: { userId: string; contr
   const styles = useThemedStyles(createStyles);
   const { t, i18n } = useTranslation();
   const free = useIsFree();
-  const [range, setRange] = useState<(typeof RANGES)[number]>(12);
+  const [chosen, setRange] = useState<(typeof RANGES)[number]>(12);
+  const range = free ? RANGES[0] : chosen;
   const [metric, setMetric] = useState<Metric>('seconds');
   const [weeks, setWeeks] = useState<WeekTotals[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);

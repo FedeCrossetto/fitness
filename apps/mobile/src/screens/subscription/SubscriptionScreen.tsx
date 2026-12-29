@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { spacing, useTheme } from '../../theme';
-import { Accordion, AppText, Button, Card, CardSkeleton, ErrorState, ListLabel, PaysProTwice } from '../../components/common';
+import { AppText, Button, Card, CardSkeleton, ErrorState, PaysProTwice } from '../../components/common';
 import { useAppActive } from '../../hooks/useAppActive';
 import { formatDayMonth, toISODate } from '../../lib/dates';
 import { openPlans } from '../../navigation/navigationRef';
@@ -80,8 +80,6 @@ export function SubscriptionScreen(): React.JSX.Element {
         </Card>
       )}
       <PaysProTwice />
-      <ListLabel>{t.settings.help}</ListLabel>
-      <Accordion items={p.faq} />
     </SettingsPage>
   );
 }

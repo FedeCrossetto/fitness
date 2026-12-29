@@ -8,6 +8,7 @@ import { ListLabel, ListRow } from '../../components/common';
 import {
   cancelReminder, disablePushMessages, enablePushMessages, getNotificationPermissionStatus, isPushMessagesEnabled, openNotificationSettings, scheduleDailyReminder,
 } from '../../services/notifications';
+import { useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useSocialStore } from '../../stores/socialStore';
@@ -27,6 +28,8 @@ export function NotificationSettingsScreen(): React.JSX.Element {
   const userId = useAuthStore((state) => state.session?.user.id);
   const { me, loadMe, save } = useSocialStore();
   const prefs = useWorkoutPrefs();
+  // Las comidas son de Pro. Si el aviso quedó prendido, se tiene que poder apagar.
+  const free = useIsFree();
   const [push, setPush] = useState<boolean | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [reminders, setReminders] = useState<Record<string, boolean>>({});
@@ -86,7 +89,7 @@ export function NotificationSettingsScreen(): React.JSX.Element {
         </>
       ) : null}
       <ListLabel>{s.push_reminders}</ListLabel>
-      {REMINDERS.map((reminder) => (
+      {REMINDERS.filter(({ key, text }) => text !== 'food' || !free || reminders[key]).map((reminder) => (
         <ListRow
           key={reminder.key}
           label={t.profile[`reminder_${reminder.text}_lbl`]}

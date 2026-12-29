@@ -30,7 +30,7 @@ export function AuthLoadingOverlay(): React.JSX.Element {
   return (
     <View style={styles.root}>
       <View style={styles.logoBox}>
-        <Image source={LOGO} style={[styles.logo, styles.faint]} contentFit="contain" accessibilityLabel="Reset Fit" />
+        <Image source={LOGO} style={[styles.logo, styles.faint]} contentFit="contain" accessibilityLabel="Reset" />
         <Animated.View style={[styles.fill, { height: fillHeight }]}>
           <Image source={LOGO} style={styles.logo} contentFit="contain" accessibilityLabel="" />
         </Animated.View>

@@ -248,7 +248,7 @@ const CODE_REF = [
 
 const cfTable = () => supabase.from('consultation_form_configs');
 
-/** R3SET Pro no lleva formulario: no hay un entrenador que arme el plan. */
+/** Reset Pro no lleva formulario: no hay un entrenador que arme el plan. */
 type FormPlan = Exclude<PlanType, 'pro'>;
 const PLAN_TITLES: Record<FormPlan, string> = {
   mentoria: 'Mentoría 1 a 1',

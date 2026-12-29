@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { Colors, spacing, radius, layout, useTheme, useThemedStyles } from '../theme';
+import { needsPro } from '../lib/freeLimits';
 import { hapticSelect, hapticTap } from '../lib/haptics';
 import { AppText } from '../components/common';
 import { useTranslation } from '../stores/i18nStore';
@@ -164,7 +165,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     hapticSelect();
     if (route.name === 'NutritionTab') {
       pos.value = withSpring(state.index, HL_SPRING);
-      navigation.navigate('Nutrition');
+      if (!needsPro('nutrition')) navigation.navigate('Nutrition');
       return;
     }
     const isFocused = state.index === index;

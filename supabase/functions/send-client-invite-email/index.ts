@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
 
   const inviteLink = `${PRODUCTION_APP_URL}/unirse?code=${encodeURIComponent(branding.invite_code)}`;
   const trainerName = trainerProfile.full_name ?? 'tu entrenador';
-  const appName = branding.app_name ?? 'R3SET';
+  const appName = branding.app_name ?? 'Reset';
 
   const { ok, error } = await sendResendEmail({
     to: cleanEmail,

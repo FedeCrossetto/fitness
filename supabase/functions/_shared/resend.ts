@@ -2,7 +2,7 @@
 // funciones de auth "custom" (reset de contraseña, código de verificación) que
 // bypasean el mailer de Supabase (Custom SMTP pide plan Pro en este proyecto).
 //
-// Secrets requeridos: RESEND_API_KEY, RESEND_FROM_EMAIL (ej. "R3SET <noreply@alegerezcoach.com>")
+// Secrets requeridos: RESEND_API_KEY, RESEND_FROM_EMAIL (ej. "Reset <noreply@alegerezcoach.com>")
 
 export async function sendResendEmail(opts: {
   to: string;
@@ -22,7 +22,8 @@ export async function sendResendEmail(opts: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [opts.to], subject: opts.subject, html: opts.html }),
+    // El nombre visible es siempre el de la app, diga lo que diga el secreto.
+    body: JSON.stringify({ from: `Reset <${/<(.+)>/.exec(from)?.[1] ?? from.trim()}>`, to: [opts.to], subject: opts.subject, html: opts.html }),
   });
 
   if (!resp.ok) {

@@ -29,7 +29,7 @@ interface CheckoutState {
   orderId: string | null;
   /** Página de Mercado Pago de este pago, para volver a abrirla. */
   url: string | null;
-  /** Inicia (o reintenta) un pago: abre Mercado Pago en el navegador o la compra de Apple. */
+  /** Inicia (o reintenta) un pago: la suscripción de Apple para Pro, Mercado Pago en el navegador para el resto. */
   start: (item: CheckoutItem) => Promise<void>;
   setPhase: (phase: CheckoutPhase) => void;
   reset: () => void;
@@ -42,7 +42,7 @@ export const useCheckoutStore = create<CheckoutState>((set) => ({
   url: null,
 
   start: async (item) => {
-    if (item.kind === 'plan' && item.apple) {
+    if (item.kind === 'plan' && item.pro) {
       set({ phase: 'apple', item, orderId: null, url: null });
       set(await payWithApple(item.id) ? { phase: 'approved' } : { phase: 'idle', item: null });
       return;

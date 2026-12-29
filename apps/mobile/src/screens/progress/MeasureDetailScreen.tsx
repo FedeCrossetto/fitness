@@ -10,7 +10,9 @@ import { hapticSuccess, hapticWarning } from '../../lib/haptics';
 import { formatMeasure, formatMeasureChange, measureHistory, measureUnit, parseMeasure, type MeasureEntry } from '../../lib/measures';
 import { decimal } from '../../lib/number';
 import { AppText, BottomSheet, Button, IconButton, Input, ListRow, ScreenHeader, SegmentedTabs } from '../../components/common';
-import { MeasureChart } from '../../components/progress';
+import { MeasureChart, MeasureFigure } from '../../components/progress';
+import { useBodySex } from '../../hooks/useBodySex';
+import { MEASURE_IMAGES } from '../../theme/measureAssets';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -35,8 +37,9 @@ export function MeasureDetailScreen({ route }: Props): React.JSX.Element {
   const loadMeasurements = useProgressStore((s) => s.loadMeasurements);
   const saveMeasurement = useProgressStore((s) => s.saveMeasurement);
   const free = useIsFree();
+  const sex = useBodySex();
   const [picked, setPicked] = useState(1);
-  const range = free ? Math.min(picked, ALL - 1) : picked;
+  const range = free ? 0 : picked;
   /** Fecha de la carga abierta en la hoja. */
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -47,7 +50,7 @@ export function MeasureDetailScreen({ route }: Props): React.JSX.Element {
 
   const name = t.progress.measure_names[measure];
   const all = measureHistory(measurements, measure);
-  const since = range === ALL ? '' : addDays(todayISO(), range === 0 ? -30 : -FREE_CHART_DAYS);
+  const since = range === ALL ? '' : addDays(todayISO(), range === 0 ? -FREE_CHART_DAYS : -92);
   const history = all.filter((entry) => entry.date >= since);
   const exists = all.some((entry) => entry.date === editing);
 
@@ -98,7 +101,7 @@ export function MeasureDetailScreen({ route }: Props): React.JSX.Element {
                 <AppText variant="body14" color={colors.text.tertiary}>{formatDayMonth(all[0].date)}</AppText>
               </View>
             ) : null}
-            <SegmentedTabs tabs={t.progress.measure_ranges} activeIndex={range} onChange={(index) => { if (index !== ALL || !needsPro('charts')) setPicked(index); }} />
+            <SegmentedTabs tabs={t.progress.measure_ranges} activeIndex={range} onChange={(index) => { if (index === 0 || !needsPro('charts')) setPicked(index); }} />
             {history.length > 0 ? <MeasureChart measure={measure} history={history} /> : null}
           </View>
         }
@@ -116,6 +119,7 @@ export function MeasureDetailScreen({ route }: Props): React.JSX.Element {
         }}
       />
       <BottomSheet visible={editing !== null} onClose={() => setEditing(null)} title={name} subtitle={editing ? (editing === todayISO() ? t.ui.today : formatDayMonth(editing)) : undefined}>
+        {measure in MEASURE_IMAGES[sex] ? <View style={styles.figure}><MeasureFigure height={200} gender={sex} marks={[measure]} /></View> : null}
         <Input
           keyboardType="decimal-pad"
           value={text}
@@ -140,6 +144,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   content: { paddingHorizontal: layout.screenPadding },
   head: { gap: spacing.md, marginBottom: spacing.md },
   current: { alignItems: 'center', gap: 2 },
+  figure: { marginBottom: spacing.md },
   input: { marginBottom: spacing.md },
   delete: { marginTop: spacing.xs },
 });

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Reset Fit",
+    "name": "Reset",
     "slug": "habito",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,15 +19,15 @@
       "bundleIdentifier": "com.fedecrossetto.resetfitness",
       "appleTeamId": "29B57YZZG3",
       "infoPlist": {
-        "NSCameraUsageDescription": "Reset Fit usa la cámara para escanear códigos de barras de alimentos y tomar fotos de progreso.",
-        "NSPhotoLibraryUsageDescription": "Reset Fit accede a tus fotos para que elijas tu avatar y fotos de progreso.",
-        "NSMicrophoneUsageDescription": "Reset Fit usa el micrófono para registrar comidas por voz.",
-        "NSSpeechRecognitionUsageDescription": "Reset Fit convierte tu voz en texto para registrar comidas.",
-        "NSMotionUsageDescription": "Reset Fit usa el sensor de movimiento para contar tus pasos diarios.",
-        "NSHealthShareUsageDescription": "Reset Fit lee peso, pasos, frecuencia cardíaca y sueño de Apple Health para completar tu progreso.",
-        "NSHealthUpdateUsageDescription": "Reset Fit puede guardar tu peso y entrenamientos en Apple Health.",
+        "NSCameraUsageDescription": "Reset usa la cámara para escanear códigos de barras de alimentos y tomar fotos de progreso.",
+        "NSPhotoLibraryUsageDescription": "Reset accede a tus fotos para que elijas tu avatar y fotos de progreso.",
+        "NSMicrophoneUsageDescription": "Reset usa el micrófono para registrar comidas por voz.",
+        "NSSpeechRecognitionUsageDescription": "Reset convierte tu voz en texto para registrar comidas.",
+        "NSMotionUsageDescription": "Reset usa el sensor de movimiento para contar tus pasos diarios.",
+        "NSHealthShareUsageDescription": "Reset lee peso, pasos, frecuencia cardíaca y sueño de Apple Health para completar tu progreso.",
+        "NSHealthUpdateUsageDescription": "Reset puede guardar tu peso y entrenamientos en Apple Health.",
         "NSSupportsLiveActivities": true,
-        "NSLocalNetworkUsageDescription": "Reset Fit necesita acceder a la red local para conectarse al servidor de desarrollo (Metro) en tu computadora.",
+        "NSLocalNetworkUsageDescription": "Reset necesita acceder a la red local para conectarse al servidor de desarrollo (Metro) en tu computadora.",
         "NSBonjourServices": [
           "_expo._tcp",
           "_react-native._tcp"
@@ -64,13 +64,13 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Reset Fit usa la cámara para escanear códigos de barras y tomar fotos de progreso."
+          "cameraPermission": "Reset usa la cámara para escanear códigos de barras y tomar fotos de progreso."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Reset Fit accede a tus fotos para tu avatar y fotos de progreso."
+          "photosPermission": "Reset accede a tus fotos para tu avatar y fotos de progreso."
         }
       ],
       [
@@ -84,20 +84,20 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Reset Fit usa tu ubicación para sugerir gimnasios cercanos al guardar un entrenamiento."
+          "locationWhenInUsePermission": "Reset usa tu ubicación para sugerir gimnasios cercanos al guardar un entrenamiento."
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "Reset Fit cuenta tus pasos diarios con el sensor de movimiento."
+          "motionPermission": "Reset cuenta tus pasos diarios con el sensor de movimiento."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Reset Fit usa el micrófono para registrar comidas por voz.",
-          "speechRecognitionPermission": "Reset Fit convierte tu voz en texto para registrar comidas."
+          "microphonePermission": "Reset usa el micrófono para registrar comidas por voz.",
+          "speechRecognitionPermission": "Reset convierte tu voz en texto para registrar comidas."
         }
       ],
       "expo-web-browser",
@@ -105,7 +105,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Reset Fit usa tus contactos para mostrarte quiénes ya tienen la app. No se guardan."
+          "contactsPermission": "Reset usa tus contactos para mostrarte quiénes ya tienen la app. No se guardan."
         }
       ],
       "@bacons/apple-targets",

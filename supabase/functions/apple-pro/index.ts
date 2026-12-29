@@ -1,5 +1,5 @@
 // Edge Function: apple-pro
-// R3SET Pro pagado en el iPhone con la compra dentro de la app.
+// Reset Pro pagado en el iPhone con la compra dentro de la app.
 // No se confía en lo que manda el teléfono ni en el aviso que llega: con el id de la
 // transacción se le pregunta a Apple y se guarda lo que Apple responde.
 //
@@ -33,7 +33,7 @@ interface Transaction {
   originalTransactionId: string;
   originalPurchaseDate: number;
   expiresDate: number;
-  /** La cuenta de R3SET desde la que se compró. */
+  /** La cuenta de Reset desde la que se compró. */
   appAccountToken?: string;
 }
 interface Renewal { autoRenewStatus: number; gracePeriodExpiresDate?: number }

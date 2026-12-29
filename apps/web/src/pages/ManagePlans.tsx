@@ -18,7 +18,7 @@ type PlanGroup = {
   groupActive: boolean;
 };
 
-const BUILT_IN_TYPES: PlanType[] = ['base', 'mentoria', 'pro'];
+const BUILT_IN_TYPES: PlanType[] = ['base', 'mentoria'];
 
 const MAX_MONTHS = 12;
 const STANDARD_MONTHS = [1, 3, 6, 12];
@@ -62,7 +62,7 @@ export function ManagePlansPage(): React.JSX.Element {
       // RLS ya filtra a los planes built-in (trainer_id null) + los custom
       // del propio entrenador.
       const [{ data: planRows, error: plansError }, { data: overrideRows, error: overridesError }, { data: groupRows, error: groupError }] = await Promise.all([
-        supabase.from('plans').select('*').is('deleted_at', null).order('plan_type').order('duration_days'),
+        supabase.from('plans').select('*').neq('plan_type', 'pro').is('deleted_at', null).order('plan_type').order('duration_days'),
         supabase.from('trainer_plan_prices').select('plan_id, price_ars, active, deleted_at').eq('trainer_id', userId!),
         supabase.from('trainer_plan_group_settings').select('*').eq('trainer_id', userId!),
       ]);
@@ -134,7 +134,6 @@ export function ManagePlansPage(): React.JSX.Element {
     const builtInLabel: Record<string, string> = {
       base: t.payments.manage_plans_group_base,
       mentoria: t.payments.manage_plans_group_mentoria,
-      pro: t.payments.manage_plans_group_pro,
     };
     const builtInIcon: Record<string, React.ReactNode> = {
       base: <BookOpenIcon size={18} />,
@@ -153,7 +152,7 @@ export function ManagePlansPage(): React.JSX.Element {
         items: byType(type),
         groupActive: groupSettings.get(type)?.active ?? true,
       }));
-  }, [plans, groupSettings, t.payments.manage_plans_group_base, t.payments.manage_plans_group_mentoria, t.payments.manage_plans_group_pro]);
+  }, [plans, groupSettings, t.payments.manage_plans_group_base, t.payments.manage_plans_group_mentoria]);
 
   const openGroup = groups.find((g) => g.type === openType) ?? null;
 
@@ -539,20 +538,18 @@ export function ManagePlansPage(): React.JSX.Element {
                 <h2 className="payments-panel-title">{openGroup.label}</h2>
               )}
               <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                {renamingType !== openGroup.type && openGroup.type !== 'pro' ? (
+                {renamingType !== openGroup.type ? (
                   <button type="button" className="btn secondary sm" onClick={() => openRename(openGroup)}>
                     {t.payments.manage_plans_rename}
                   </button>
                 ) : null}
-                {openGroup.type !== 'pro' ? (
-                  <button
-                    type="button"
-                    className="btn secondary sm"
-                    onClick={() => setGroupToggleTarget(openGroup.type)}
-                  >
-                    {openGroup.groupActive ? t.payments.manage_plans_group_hide : t.payments.manage_plans_group_show}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="btn secondary sm"
+                  onClick={() => setGroupToggleTarget(openGroup.type)}
+                >
+                  {openGroup.groupActive ? t.payments.manage_plans_group_hide : t.payments.manage_plans_group_show}
+                </button>
                 {!(BUILT_IN_TYPES as string[]).includes(openGroup.type) ? (
                   <button type="button" className="btn danger-outline sm" onClick={() => setGroupDeleteTarget(openGroup.type)}>
                     {t.payments.manage_plans_group_delete}
@@ -564,11 +561,6 @@ export function ManagePlansPage(): React.JSX.Element {
               </div>
             </div>
 
-            {openGroup.type === 'pro' ? (
-              <p className="muted" style={{ margin: '0 0 16px', fontSize: 13 }}>
-                {i18n(t.payments.manage_plans_pro_note, { usd: openGroup.items.map((p) => `USD ${p.price_usd}`).join(' / ') })}
-              </p>
-            ) : null}
             <div className="payments-plans-row">
               {openGroup.items.map((plan) => {
                 const months = Math.max(1, Math.round(plan.duration_days / 30));
@@ -745,7 +737,7 @@ export function ManagePlansPage(): React.JSX.Element {
                     </button>
                   </div>
                 </div>
-              ) : openGroup.type === 'pro' ? null : availableMonths.length > 0 ? (
+              ) : availableMonths.length > 0 ? (
                 <button type="button" className="payments-plan-cell manage-plans-add-tile" onClick={openAddForm}>
                   <PlusIcon size={20} />
                   <span>{t.payments.manage_plans_add_freq}</span>

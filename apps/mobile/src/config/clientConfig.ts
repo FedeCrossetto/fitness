@@ -68,7 +68,7 @@ export const defaultClientConfig: ClientConfig = {
     healthKit: true,
   },
   copy: {
-    welcomeTitle: 'BIENVENIDO A RESET FIT',
+    welcomeTitle: 'BIENVENIDO A RESET',
     welcomeSubtitle: 'Entrená, comé mejor y medí tu progreso. Todo en un solo lugar.',
     onboardingCta: 'Empezar ahora',
   },

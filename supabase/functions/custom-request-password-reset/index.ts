@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
 
   const { ok, error: sendError } = await sendResendEmail({
     to: normalizedEmail,
-    subject: 'Restablecé tu contraseña — R3SET',
+    subject: 'Restablecé tu contraseña — Reset',
     html: `
       <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto;">
         <h2 style="color:#111;">Restablecé tu contraseña</h2>

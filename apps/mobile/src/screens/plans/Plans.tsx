@@ -9,9 +9,8 @@ import { useAppActive } from '../../hooks/useAppActive';
 import { usePlans } from '../../hooks/usePlans';
 import { useStorePrices } from '../../hooks/useStorePrices';
 import { openPrivacyPolicy, openTermsAndConditions } from '../../lib/legalLinks';
-import { formatPesos } from '../../lib/plans';
 import { supabase } from '../../lib/supabase';
-import { restoreApplePurchases } from '../../services/applePro';
+import { hasAppStore, restoreApplePurchases } from '../../services/applePro';
 import { hasPendingMentoriaEvaluation } from '../../services/evaluationGate';
 import { fetchSubscription, isLive, syncSubscription } from '../../services/payments';
 import { useAccessStore } from '../../stores/accessStore';
@@ -34,10 +33,10 @@ interface PlansProps {
   onClose?: () => void;
 }
 
-/** Primero los planes con entrenador; si no quiere, R3SET Pro o seguir gratis. */
+/** Primero los planes con entrenador; si no quiere, Reset Pro o seguir gratis. */
 export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const userId = useAuthStore((s) => s.session?.user.id);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const signOut = useAuthStore((s) => s.signOut);
@@ -138,7 +137,7 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
         {gate && isPro ? (
           <IconButton icon="chevron-back" onPress={() => show('coach')} accessibilityLabel={t.plans.keep} color={plan.text} backgroundColor="transparent" />
         ) : <View style={styles.barSide} />}
-        <AppText style={styles.brand} color={plan.text}>R<AppText style={styles.brand} color={plan.lime}>3</AppText>SET</AppText>
+        <AppText style={styles.brand} color={plan.text}>Reset</AppText>
         {onClose ? (
           <IconButton icon="close" onPress={onClose} accessibilityLabel={t.plans.keep} color={plan.text} backgroundColor="transparent" />
         ) : <View style={styles.barSide} />}
@@ -178,8 +177,8 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
               <AppText variant="body13SemiBold" color={plan.lime} onPress={() => show('coach')}>{t.plans.want_coach_link}</AppText>
             </AppText>
           ) : null}
-          <PlanLink label={t.settings.help} onPress={() => setFaq(true)} />
-          {isPro && prices ? <PlanLink label={t.plans.apple.restore} loading={restoring} onPress={() => void restore()} /> : null}
+          <PlanLink label={t.plans.faq_link} onPress={() => setFaq(true)} />
+          {isPro && hasAppStore ? <PlanLink label={t.plans.apple.restore} loading={restoring} onPress={() => void restore()} /> : null}
           <AppText variant="body12" color={plan.faint} align="center">
             {t.plans.terms_note}{' '}
             <AppText variant="body12" color={plan.faint} style={styles.underline} onPress={openTermsAndConditions} suppressHighlighting>{t.plans.terms}</AppText>
@@ -198,10 +197,10 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
             label={pro && current?.id === pro.id ? t.plans.current : t.plans.pro_cta}
             color={plan.lime}
             loading={paying || prices === undefined}
-            disabled={!pro || current?.id === pro.id || enteringFree}
-            onPress={() => { if (pro) void startCheckout({ kind: 'plan', id: pro.id, pro: true, apple: !!prices }); }}
+            disabled={!pro || prices === null || current?.id === pro.id || enteringFree}
+            onPress={() => { if (pro) void startCheckout({ kind: 'plan', id: pro.id, pro: true }); }}
           />
-          <AppText variant="body12" color={plan.faint} align="center">{prices ? t.plans.apple.note : i18n(t.plans.pro_note, { price: pro ? formatPesos(pro.price_ars) : '' })}</AppText>
+          <AppText variant="body12" color={plan.faint} align="center">{prices !== null ? t.plans.apple.note : hasAppStore ? t.plans.apple.offline : t.plans.apple.only}</AppText>
           {gate ? <PlanLink label={t.plans.free_cta} loading={enteringFree} onPress={() => void continueFree()} /> : null}
         </View>
       ) : null}

@@ -12,12 +12,13 @@ interface NumberRowProps {
   error?: string | null;
   decimals?: boolean;
   autoFocus?: boolean;
+  onFocus?: () => void;
   /** Con esto la unidad se puede tocar para cambiarla. */
   onUnitPress?: () => void;
 }
 
 /** Fila de formulario: el nombre a la izquierda y un número con su unidad a la derecha. */
-export function NumberRow({ label, unit, value, onChangeText, placeholder = '–', error, decimals = true, autoFocus, onUnitPress }: NumberRowProps): React.JSX.Element {
+export function NumberRow({ label, unit, value, onChangeText, placeholder = '–', error, decimals = true, autoFocus, onFocus, onUnitPress }: NumberRowProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   return (
@@ -34,6 +35,7 @@ export function NumberRow({ label, unit, value, onChangeText, placeholder = '–
           maxLength={6}
           selectTextOnFocus
           autoFocus={autoFocus}
+          onFocus={onFocus}
           accessibilityLabel={`${label} (${unit})`}
           style={styles.input}
         />

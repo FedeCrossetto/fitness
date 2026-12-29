@@ -63,6 +63,10 @@ Deno.serve(async (req) => {
   if (planError || !plan || plan.deleted_at) {
     return new Response(JSON.stringify({ error: 'Plan inválido' }), { status: 400 });
   }
+  // Pro es una suscripción de Apple: la activa `apple-pro`, no Mercado Pago.
+  if (plan.plan_type === 'pro') {
+    return new Response(JSON.stringify({ error: 'pro_is_apple_only' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  }
 
   const { data: profile } = await admin
     .from('profiles')
@@ -175,7 +179,7 @@ Deno.serve(async (req) => {
     items: [
       {
         id: plan.id,
-        title: `Reset Fit — ${plan.name}`,
+        title: `Reset — ${plan.name}`,
         description: plan.description ?? '',
         quantity: 1,
         currency_id: 'ARS',

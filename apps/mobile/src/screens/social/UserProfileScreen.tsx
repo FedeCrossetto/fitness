@@ -140,7 +140,7 @@ export function UserProfileScreen({ navigation, route }: Props): React.JSX.Eleme
         title={`@${profile.username}`}
         right={(
           <>
-            <IconButton icon="share-outline" onPress={() => shareText(`${name} (@${profile.username}) — Reset Fit`)} accessibilityLabel={t.social.share} />
+            <IconButton icon="share-outline" onPress={() => shareText(`${name} (@${profile.username}) — Reset`)} accessibilityLabel={t.social.share} />
             <IconButton icon="ellipsis-horizontal" onPress={() => setMenu('options')} accessibilityLabel={t.ui.more_options} />
           </>
         )}

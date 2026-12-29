@@ -17,6 +17,7 @@ import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
 import { useBodySex } from '../../hooks/useBodySex';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { readHealthSnapshot, type HealthSnapshot } from '../../services/health';
+import { useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useProgressStore } from '../../stores/progressStore';
@@ -25,7 +26,7 @@ import type { ProfileStackParamList } from '../../types/navigation';
 type Props = NativeStackScreenProps<ProfileStackParamList, 'Dashboard'>;
 type TopExercise = TrainingStats['exercises'][number];
 
-const RANGES = [7, 30, FREE_CHART_DAYS, 365];
+const RANGES = [7, FREE_CHART_DAYS, 92, 365];
 const TOP = 5;
 
 /** Qué se entrenó en un período y, abajo, peso, salud y alimentación. */
@@ -63,7 +64,9 @@ export function StatisticsScreen({ navigation }: Props): React.JSX.Element {
   }, [userId, loadMeasurements, healthConnected]));
 
   const p = t.progress;
-  const weight = measureHistory(measurements, 'weight_kg').filter((entry) => entry.date >= addDays(todayISO(), -FREE_CHART_DAYS));
+  const free = useIsFree();
+  const weight = measureHistory(measurements, 'weight_kg');
+  const recent = weight.filter((entry) => entry.date >= addDays(todayISO(), -(free ? FREE_CHART_DAYS : 92)));
   const zones = zonesFromSetCounts(stats?.exercises ?? []);
   const total = (value: string, label: string) => (
     <View style={styles.total}>
@@ -117,7 +120,7 @@ export function StatisticsScreen({ navigation }: Props): React.JSX.Element {
         {weight[0] ? (
           <Pressable accessibilityRole="button" onPress={() => navigation.navigate('MeasureDetail')} style={({ pressed }) => pressed && styles.pressed}>
             <AppText variant="metricLarge" color={colors.text.primary}>{formatMeasure('weight_kg', weight[0].value)}</AppText>
-            <MeasureChart measure="weight_kg" history={weight} height={120} />
+            {recent.length > 0 ? <MeasureChart measure="weight_kg" history={recent} height={120} /> : null}
           </Pressable>
         ) : <ListRow icon="scale-outline" label={p.add_weight} onPress={() => navigation.navigate('AddMeasurements')} />}
 
@@ -137,7 +140,7 @@ export function StatisticsScreen({ navigation }: Props): React.JSX.Element {
           />
         )}
 
-        {userId ? <WeeklyNutritionCard userId={userId} /> : null}
+        {userId && !free ? <WeeklyNutritionCard userId={userId} /> : null}
       </ScrollView>
       <ExerciseDetail
         visible={open !== null}

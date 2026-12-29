@@ -315,7 +315,7 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
       {/* Header overlay — brand label + X (sits above FlatList) */}
       <SafeAreaView style={styles.headerOverlay} pointerEvents="box-none">
         <View style={styles.headerRow}>
-          <Text style={styles.brandLabel}>MÉTODO R3SET</Text>
+          <Text style={styles.brandLabel}>RESET</Text>
           <Pressable onPress={() => onDone('login')} hitSlop={16} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Cerrar">
             <Text style={styles.closeText}>✕</Text>
           </Pressable>

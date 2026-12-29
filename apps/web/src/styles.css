@@ -22,7 +22,7 @@
   --on-ink-faint: rgba(255, 255, 255, 0.40);
   --on-ink-line: rgba(255, 255, 255, 0.09);
 
-  /* Acento de marca R3SET: azul profundo tipo Linear/Stripe. Se usa como FILL
+  /* Acento de marca Reset: azul profundo tipo Linear/Stripe. Se usa como FILL
      (botones, estados activos) con texto blanco, y --accent-text (el mismo
      azul) para realces de texto/íconos sobre superficies claras. */
   --accent: #1D4ED8;          /* azul (fills: botones primarios, activos, toggles) */

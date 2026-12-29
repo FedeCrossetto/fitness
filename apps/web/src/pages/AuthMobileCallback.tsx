@@ -96,7 +96,7 @@ export function AuthMobileCallbackPage(): React.JSX.Element {
 
   return (
     <div className="center-screen">
-      <p className="muted">Abriendo Reset Fit…</p>
+      <p className="muted">Abriendo Reset…</p>
     </div>
   );
 }

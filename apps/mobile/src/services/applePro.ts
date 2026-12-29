@@ -2,7 +2,7 @@ import { appStore, type StoreProduct } from '../../modules/reset-store';
 import { supabase } from '../lib/supabase';
 
 /**
- * R3SET Pro con la compra dentro de la app de Apple: cobra Apple, a la tarjeta de la cuenta de la
+ * Reset Pro es una suscripción de Apple y no se vende de otra forma: cobra Apple, a la tarjeta de la cuenta de la
  * persona. La Edge Function `apple-pro` confirma cada compra con Apple antes de dar acceso.
  */
 
@@ -24,8 +24,8 @@ async function callServer<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 /**
- * Precios del App Store por plan. null = acá no se puede cobrar con Apple: es Android, los productos
- * todavía no están cargados o el servidor no puede confirmar la compra. En ese caso se usa Mercado Pago.
+ * Precios del App Store por plan. null = acá no se puede comprar: no es un iPhone, no hay conexión, los
+ * productos todavía no están cargados o el servidor no puede confirmar la compra.
  */
 export async function fetchStorePrices(planIds: string[]): Promise<Map<string, StoreProduct> | null> {
   if (!appStore || planIds.length === 0) return null;

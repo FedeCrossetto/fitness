@@ -78,7 +78,6 @@ import { PrivacySettingsScreen } from '../screens/settings/PrivacySettingsScreen
 import { IntegrationSettingsScreen } from '../screens/settings/IntegrationSettingsScreen';
 import { AppearanceSettingsScreen } from '../screens/settings/AppearanceSettingsScreen';
 import { ExportDataScreen } from '../screens/settings/ExportDataScreen';
-import { HelpScreen } from '../screens/settings/HelpScreen';
 
 function useStackOptions(): NativeStackNavigationOptions {
   const { colors } = useTheme();
@@ -195,7 +194,6 @@ export function ProfileStack(): React.JSX.Element {
       <Profile.Screen name="IntegrationSettings" component={IntegrationSettingsScreen} />
       <Profile.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} />
       <Profile.Screen name="ExportData" component={ExportDataScreen} />
-      <Profile.Screen name="Help" component={HelpScreen} />
       <Profile.Screen name="Dashboard" component={StatisticsScreen} />
       <Profile.Screen name="MeasureDetail" component={MeasureDetailScreen} />
       <Profile.Screen name="ProgressPhotos" component={ProgressPhotosScreen} />

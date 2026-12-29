@@ -56,5 +56,5 @@ Deno.serve(async (req) => {
   const who = people?.find((p) => p.id === notice.actor_id)?.full_name ?? (locale === 'en' ? 'Someone' : 'Alguien');
   const body = TEXT[locale][kind](who, log?.workout_name ?? '').replace(/\s+\./, '.');
 
-  return sendPush(admin, notice.user_id, { title: 'Reset Fit', body, data: { type: 'social', kind, logId: notice.workout_log_id } });
+  return sendPush(admin, notice.user_id, { title: 'Reset', body, data: { type: 'social', kind, logId: notice.workout_log_id } });
 });

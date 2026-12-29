@@ -17,7 +17,7 @@ import type { TrainingStackParamList } from '../../types/navigation';
 type Props = NativeStackScreenProps<TrainingStackParamList, 'IntervalSession'>;
 
 // Paleta inmersiva del player (independiente del tema de la app), estilo
-// "METODO R3SET": fondo negro + acento lima + secundario cyan.
+// "RESET": fondo negro + acento lima + secundario cyan.
 const C = {
   bg: '#0e0e0e',
   lime: '#D1FF26',
@@ -199,7 +199,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
             <Ionicons name="chevron-down" size={26} color={C.lime} />
           </Pressable>
         )}
-        <AppText style={styles.brand} numberOfLines={1}>{workoutTitle?.toUpperCase() || 'METODO R3SET'}</AppText>
+        <AppText style={styles.brand} numberOfLines={1}>{workoutTitle?.toUpperCase() || 'RESET'}</AppText>
         <View style={{ width: 26 }} />
       </View>
 

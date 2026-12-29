@@ -205,14 +205,14 @@ export function EasyLoginScreen({ navigation }: Props): React.JSX.Element {
           style={styles.headerScrim}
         />
 
-        {/* Header overlay: MÉTODO R3SET + X (igual que Login) */}
+        {/* Header overlay: RESET + X (igual que Login) */}
         <View style={[styles.headerOverlay, { paddingTop: insets.top + spacing.md }]}>
           <View style={styles.brandRow}>
             <View style={styles.logoShell}>
               <Image source={logoSource} style={styles.logo} contentFit="cover" priority="high" />
             </View>
             <AppText variant="caps11" color={LIMA} style={styles.brandName}>
-              MÉTODO R3SET
+              RESET
             </AppText>
           </View>
           <Pressable

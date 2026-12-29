@@ -48,7 +48,7 @@ public class ResetStoreModule: Module {
       }
     }
 
-    /// `account` es la cuenta de R3SET: queda guardada en la transacción.
+    /// `account` es la cuenta de Reset: queda guardada en la transacción.
     AsyncFunction("purchase") { (productId: String, account: String) async throws -> [String: Any] in
       guard
         let accountToken = UUID(uuidString: account),

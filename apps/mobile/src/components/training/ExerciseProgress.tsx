@@ -153,7 +153,8 @@ export function ExerciseProgress({ exerciseId, view, onChanged }: ExerciseProgre
   );
 }
 
-const RANGES = [{ key: 'range_quarter', days: FREE_CHART_DAYS }, { key: 'range_year', days: 366 }, { key: 'range_all', days: null }] as const;
+/** El primero es el de la versión gratis. */
+const RANGES = [{ key: 'range_month', days: FREE_CHART_DAYS }, { key: 'range_quarter', days: 92 }, { key: 'range_year', days: 366 }, { key: 'range_all', days: null }] as const;
 
 function formatMetric(metric: ExerciseMetric, value: number): string {
   return metric === 'setReps' || metric === 'sessionReps' ? `${value} reps` : formatKg(value);
@@ -169,7 +170,7 @@ function Progress({ history }: { history: ExerciseHistoryEntry[] }): React.JSX.E
   const metrics = metricsFor(timeline);
   const [metric, setMetric] = useState<ExerciseMetric | null>(null);
   const free = useIsFree();
-  const [picked, setRange] = useState<(typeof RANGES)[number]>(RANGES[1]);
+  const [picked, setRange] = useState<(typeof RANGES)[number]>(RANGES[2]);
   const range = free ? RANGES[0] : picked;
   if (timeline.length === 0) return null;
 

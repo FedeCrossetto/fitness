@@ -10,7 +10,7 @@ export const formatPesos = (amount: number): string => `$${Math.round(amount).to
 /** USD 4 · USD 2,50 */
 export const formatUsd = (amount: number): string => `USD ${Number.isInteger(amount) ? amount : decimalText(amount.toFixed(2))}`;
 
-/** Cuánto se ahorra por mes pagando el plan largo en vez del corto, en porcentaje. */
-export function savingPercent(short: { price: number; months: number }, long: { price: number; months: number }): number {
-  return Math.round((1 - long.price / long.months / (short.price / short.months)) * 100);
+/** Cuántos meses quedan gratis pagando el plan largo en vez del corto. */
+export function savedMonths(monthly: number, long: { price: number; months: number }): number {
+  return monthly > 0 ? Math.round(long.months - long.price / monthly) : 0;
 }

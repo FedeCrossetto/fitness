@@ -205,7 +205,7 @@ export function JoinPage(): React.JSX.Element {
           <div className="join-download-actions">
             {onMobile && appDeepLink ? (
               <a className="btn" href={appDeepLink} style={{ textDecoration: 'none', textAlign: 'center' }}>
-                Abrir Reset Fit
+                Abrir Reset
               </a>
             ) : null}
             {APK_URL ? (

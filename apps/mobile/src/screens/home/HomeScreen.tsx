@@ -22,6 +22,7 @@ import { useWorkoutFeed } from '../../hooks/useWorkoutFeed';
 import { getCompletedThisWeek, getCurrentPhase, getNextWorkoutDay, isTrainableDay, todayWeekdayIndex } from '../../lib/trainingProgram';
 import { syncPushRegistration } from '../../services/notifications';
 import { useAuthStore } from '../../stores/authStore';
+import { needsPro } from '../../lib/freeLimits';
 import { useGoalsStore } from '../../stores/goalsStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useInboxStore } from '../../stores/inboxStore';
@@ -111,7 +112,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined;
   const openGoal = (goal: DailyGoalRow) => {
     if (goal.goal_type === 'training') tabs?.navigate('TrainingTab', { screen: 'Program' });
-    else if (goal.goal_type === 'meals') tabs?.navigate('Nutrition');
+    else if (goal.goal_type === 'meals') { if (!needsPro('nutrition')) tabs?.navigate('Nutrition'); }
     else if (goal.goal_type === 'hydration') navigation.navigate('Hydration');
     else if (goal.goal_type === 'steps') tabs?.navigate('ProfileTab', { screen: 'IntegrationSettings', initial: false });
     else navigation.navigate('Goals');

@@ -1072,16 +1072,16 @@ function openEvidencePDF(ws: WaiverSignature, clientName: string): void {
     <div class="meta-row"><span class="meta-key">Cliente (ID):</span><span class="meta-val">${ws.id}</span></div>
     <div class="meta-row"><span class="meta-key">Fecha y hora:</span><span class="meta-val">${dateStr}</span></div>
     <div class="meta-row"><span class="meta-key">Documento:</span><span class="meta-val">${docTitle}</span></div>
-    <div class="meta-row"><span class="meta-key">Método:</span><span class="meta-val">Firma digital con dedo / mouse en app Reset Fit</span></div>
+    <div class="meta-row"><span class="meta-key">Método:</span><span class="meta-val">Firma digital con dedo / mouse en app Reset</span></div>
   </div>
 </div>
 
 <div class="legal-notice">
-  <strong>Nota legal:</strong> Este documento constituye evidencia de que el firmante aceptó los términos del deslinde de responsabilidad descritos arriba. La firma fue capturada digitalmente mediante la aplicación Reset Fit, con registro de identidad (nombre completo), fecha y hora UTC. El texto guardado corresponde exactamente al documento presentado al firmante al momento de la aceptación (snapshot inmutable). Este registro puede ser utilizado como evidencia ante reclamaciones.
+  <strong>Nota legal:</strong> Este documento constituye evidencia de que el firmante aceptó los términos del deslinde de responsabilidad descritos arriba. La firma fue capturada digitalmente mediante la aplicación Reset, con registro de identidad (nombre completo), fecha y hora UTC. El texto guardado corresponde exactamente al documento presentado al firmante al momento de la aceptación (snapshot inmutable). Este registro puede ser utilizado como evidencia ante reclamaciones.
 </div>
 
 <div class="footer">
-  <span>Generado por Reset Fit · ${new Date().toLocaleDateString('es-AR')}</span>
+  <span>Generado por Reset · ${new Date().toLocaleDateString('es-AR')}</span>
   <span>ID: ${recordId}</span>
 </div>
 
@@ -1181,7 +1181,7 @@ function BillingTab({
           <div style={{ padding: 20 }}><Spinner /></div>
         ) : charges.length === 0 ? (
           <div className="empty-state">
-            <div className="t">{subscription?.apple_original_id ? 'Paga R3SET Pro en el App Store' : 'Todavía no hay cobros registrados'}</div>
+            <div className="t">{subscription?.apple_original_id ? 'Paga Reset Pro en el App Store' : 'Todavía no hay cobros registrados'}</div>
             <p className="muted" style={{ margin: 0 }}>
               {subscription?.apple_original_id
                 ? 'Esos cobros los hace Apple: se ven en App Store Connect.'

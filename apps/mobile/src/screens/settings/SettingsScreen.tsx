@@ -1,8 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Platform, StyleSheet } from 'react-native';
+import Constants from 'expo-constants';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ListLabel, ListRow } from '../../components/common';
+import { spacing, useTheme } from '../../theme';
+import { AppText, ListLabel, ListRow } from '../../components/common';
+import { openPrivacyPolicy, openTermsAndConditions } from '../../lib/legalLinks';
 import { openPlans } from '../../navigation/navigationRef';
 import { hasPendingMentoriaEvaluation } from '../../services/evaluationGate';
 import { fetchSubscription, isLive, type SubscriptionWithPlan } from '../../services/payments';
@@ -16,7 +19,8 @@ type Props = NativeStackScreenProps<ProfileStackParamList, 'Settings'>;
 
 /** Todo el menú de la tuerca del perfil. */
 export function SettingsScreen({ navigation }: Props): React.JSX.Element {
-  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { t, i18n } = useTranslation();
   const s = t.settings;
   const profile = useAuthStore((state) => state.profile);
   const signOut = useAuthStore((state) => state.signOut);
@@ -64,8 +68,15 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
       ) : null}
 
       <ListLabel>{s.help_section}</ListLabel>
-      <ListRow icon="help-circle-outline" label={s.help} onPress={() => navigation.navigate('Help')} />
+      <ListRow icon="chatbubble-outline" label={s.contact_coach} onPress={() => navigation.navigate('CoachChat')} />
+      <ListRow icon="document-outline" label={s.terms} onPress={openTermsAndConditions} />
+      <ListRow icon="shield-checkmark-outline" label={s.privacy_policy} onPress={openPrivacyPolicy} />
       <ListRow icon="log-out-outline" label={t.profile.sign_out} danger onPress={onSignOut} />
+      <AppText variant="body12" color={colors.text.tertiary} align="center" style={styles.version}>{i18n(s.about, { v: Constants.expoConfig?.version ?? '' })}</AppText>
     </SettingsPage>
   );
 }
+
+const styles = StyleSheet.create({
+  version: { marginTop: spacing.xl },
+});

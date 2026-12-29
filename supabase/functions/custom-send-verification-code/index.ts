@@ -59,13 +59,13 @@ Deno.serve(async (req) => {
 
   const { ok, error: sendError } = await sendResendEmail({
     to: normalizedEmail,
-    subject: `${code} — Tu código de verificación R3SET`,
+    subject: `${code} — Tu código de verificación Reset`,
     html: `
       <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; text-align:center;">
         <h2 style="color:#111;">Confirmá tu cuenta</h2>
         <p style="color:#444; line-height:1.5;">Ingresá este código en la app para activar tu cuenta:</p>
         <p style="font-size: 36px; font-weight: 800; letter-spacing: 8px; color:#111; margin: 24px 0;">${code}</p>
-        <p style="color:#888; font-size:13px;">Vence en 10 minutos. Si no creaste una cuenta en R3SET, ignorá este mail.</p>
+        <p style="color:#888; font-size:13px;">Vence en 10 minutos. Si no creaste una cuenta en Reset, ignorá este mail.</p>
       </div>
     `,
   });

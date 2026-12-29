@@ -9,4 +9,4 @@ export const DEFAULT_MACRO_GOALS = {
 
 export const DEFAULT_HYDRATION_GOAL_ML = 3000;
 export const DEFAULT_STEPS_GOAL = 10000;
-export const DEFAULT_APP_NAME = 'Reset Fit';
+export const DEFAULT_APP_NAME = 'Reset';

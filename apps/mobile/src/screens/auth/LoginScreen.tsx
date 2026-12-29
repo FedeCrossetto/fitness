@@ -65,19 +65,19 @@ export function LoginScreen({ navigation, route }: Props): React.JSX.Element {
       >
         {/* Header */}
         <View style={styles.header}>
-          {/* Brand row: logo + MÉTODO R3SET */}
+          {/* Brand row: logo + RESET */}
           <View style={styles.brandRow}>
             <View style={styles.logoShell}>
               <Image
                 source={logoSource}
                 style={styles.logo}
                 contentFit="cover"
-                accessibilityLabel="Reset Fit"
+                accessibilityLabel="Reset"
                 priority="high"
               />
             </View>
             <AppText variant="caps11" color="#C1ED00" style={styles.brandName}>
-              MÉTODO R3SET
+              RESET
             </AppText>
           </View>
 

@@ -73,6 +73,10 @@ Deno.serve(async (req) => {
   if (planError || !plan || plan.deleted_at) {
     return new Response(JSON.stringify({ error: 'Plan inválido' }), { status: 400 });
   }
+  // Pro es una suscripción de Apple: la activa `apple-pro`, no Mercado Pago.
+  if (plan.plan_type === 'pro') {
+    return new Response(JSON.stringify({ error: 'pro_is_apple_only' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  }
 
   const { data: profile } = await admin
     .from('profiles')
@@ -158,8 +162,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Plan inválido' }), { status: 400 });
   }
 
-  // Pro se cobra entero una vez por período (mes o año). En los planes con
-  // entrenador, la frecuencia elegida (ej. "8 meses") no es lo que se cobra de una
+  // La frecuencia elegida (ej. "8 meses") no es lo que se cobra de una
   // sola vez — fija la tarifa MENSUAL con descuento que MP va a cobrar todos
   // los meses hasta que se cancele.
   const months = Math.max(1, Math.round(Number(plan.duration_days) / 30));
@@ -167,10 +170,10 @@ Deno.serve(async (req) => {
   let charge = Math.round((unitPrice / months) * frequency);
 
   // TEMPORAL: mientras se sigue probando el flujo de pago recurrente, el
-  // plan mensual y R3SET Pro cobran $15 reales en la pasarela (mínimo de MP
+  // plan mensual cobra $15 reales en la pasarela (mínimo de MP
   // para suscripciones) aunque el front muestre el precio de lista. Sacar esta
   // línea cuando se cierre la etapa de pruebas con montos bajos.
-  if (plan.id === 'monthly' || plan.plan_type === 'pro') charge = 15;
+  if (plan.id === 'monthly') charge = 15;
 
   // Guard anti-doble-suscripción: si el alumno YA tiene una suscripción activa
   // Y VIGENTE, no creamos otro preapproval (era la raíz de los cobros
@@ -184,7 +187,7 @@ Deno.serve(async (req) => {
   const now = Date.now();
   const activeSub = (existingSubs as unknown as { id: string; status: string | null; expires_at: string | null; plan: { plan_type: string } | null }[] | null)?.find(
     (s) => s.status === 'active' && (!s.expires_at || new Date(s.expires_at).getTime() > now)
-      && (s.plan?.plan_type !== 'pro' || plan.plan_type === 'pro'),
+      && s.plan?.plan_type !== 'pro',
   );
   if (activeSub) {
     return new Response(
@@ -215,7 +218,7 @@ Deno.serve(async (req) => {
     // Sin em dash ("—"): la API de Preapproval de MP rechaza ese carácter en
     // `reason` con invalid_field_content (a diferencia de Preferencias, que
     // sí lo acepta en `title`).
-    reason: `Reset Fit - ${plan.name}`,
+    reason: `Reset - ${plan.name}`,
     external_reference: subscription.id,
     payer_email: payerEmail,
     back_url: `${appBaseUrl}/pago/exito?sub=${subscription.id}`,

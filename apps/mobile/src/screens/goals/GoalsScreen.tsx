@@ -20,6 +20,7 @@ import {
   ProgressBar,
 } from '../../components/common';
 import { GOAL_ICONS, goalProgressText, goalTitle } from '../../components/goals/goalMeta';
+import { needsPro } from '../../lib/freeLimits';
 import { useAuthStore } from '../../stores/authStore';
 import { useGoalsStore } from '../../stores/goalsStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -33,7 +34,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Goals'>;
 const GOAL_NAV: Partial<Record<GoalType, (nav: Props['navigation']) => void>> = {
   hydration: (nav) => nav.navigate('Hydration'),
   training: (nav) => nav.getParent()?.navigate('TrainingTab', { screen: 'Program' }),
-  meals: (nav) => nav.getParent()?.navigate('Nutrition', { screen: 'LogMeal', initial: false }),
+  meals: (nav) => { if (!needsPro('nutrition')) nav.getParent()?.navigate('Nutrition', { screen: 'LogMeal', initial: false }); },
 };
 
 export function GoalsScreen({ navigation }: Props): React.JSX.Element {

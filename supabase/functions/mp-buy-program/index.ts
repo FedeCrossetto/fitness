@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      items: [{ id: listing.program_id, title: `R3SET - ${listing.title}`, quantity: 1, currency_id: 'ARS', unit_price: Number(listing.price_ars) }],
+      items: [{ id: listing.program_id, title: `Reset - ${listing.title}`, quantity: 1, currency_id: 'ARS', unit_price: Number(listing.price_ars) }],
       payer: { email: user.email },
       external_reference: PROGRAM_REF + purchaseId,
       back_urls: { success: back('exito'), pending: back('exito'), failure: back('error') },

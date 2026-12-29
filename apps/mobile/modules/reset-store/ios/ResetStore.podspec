@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'ResetStore'
   s.version        = '1.0.0'
-  s.summary        = 'R3SET Pro con la compra dentro de la app de Apple'
+  s.summary        = 'Reset Pro con la compra dentro de la app de Apple'
   s.description    = 'Muestra los precios del App Store, abre la compra y avisa cada transacción.'
   s.author         = ''
   s.homepage       = 'https://docs.expo.dev/modules/'

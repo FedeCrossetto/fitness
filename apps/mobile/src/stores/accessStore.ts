@@ -16,7 +16,7 @@ interface AccessState {
 
 const cacheKey = (userId: string): string => `access:${userId}`;
 
-/** Qué incluye la cuenta: gratis, R3SET Pro o plan con entrenador. Lo decide el servidor. */
+/** Qué incluye la cuenta: gratis, Reset Pro o plan con entrenador. Lo decide el servidor. */
 export const useAccessStore = create<AccessState>((set, get) => ({
   tier: null,
   until: null,

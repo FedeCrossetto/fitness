@@ -387,7 +387,7 @@ export function ClientsPage(): React.JSX.Element {
       const planId = activeSubByClient.get(s.id);
       const planRow = planId ? plans.find((p) => p.id === planId) : undefined;
       if (planRow?.plan_type === 'pro') {
-        map.set(s.id, { kind: 'pro', label: 'R3SET Pro' });
+        map.set(s.id, { kind: 'pro', label: 'Reset Pro' });
       } else if (planRow) {
         map.set(s.id, {
           kind: planRow.plan_type === 'mentoria' ? 'mentoria' : 'base',
@@ -731,7 +731,7 @@ export function ClientsPage(): React.JSX.Element {
               {tab === 'active' && clients.length === 0
                 ? 'Compartí tu código de invitación para que se sumen al registrarse.'
                 : tab === 'app'
-                  ? 'Acá aparecen quienes siguen gratis o pagan R3SET Pro, sin un plan tuyo.'
+                  ? 'Acá aparecen quienes siguen gratis o pagan Reset Pro, sin un plan tuyo.'
                 : tab === 'pending'
                   ? 'Cuando un alumno se registre aparecerá aquí para que lo apruebes.'
                   : tab === 'mentoria'

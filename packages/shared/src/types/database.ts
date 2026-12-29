@@ -495,7 +495,7 @@ export interface PlanRow {
   name: string;
   description: string | null;
   price_ars: number;
-  /** Precio en dólares que muestra R3SET Pro. null en los planes con entrenador. */
+  /** Precio en dólares que muestra Reset Pro. null en los planes con entrenador. */
   price_usd: number | null;
   duration_days: number;
   /** 'base' | 'mentoria' | 'pro' son los tipos built-in con lógica propia (gating de

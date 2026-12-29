@@ -19,15 +19,6 @@ export const illustrationSources = {
 } as const;
 
 /**
- * Modelos corporales 3D — pantalla de Medidas (BodyAvatar).
- * El resumen post-entreno usa SVG (react-native-body-highlighter), no PNG por zona.
- */
-export const bodyModels = {
-  male: require('../../assets/body/male.png') as ImageSourcePropType,
-  female: require('../../assets/body/female.png') as ImageSourcePropType,
-} as const;
-
-/**
  * Set caracterizado del cliente (avt0–avt4): poses de cuerpo entero con props
  * temáticos (mancuerna, ensalada, cinta métrica, banco) + cabeza suelta.
  * Recortes con fondo transparente, optimizados a 600px de ancho.

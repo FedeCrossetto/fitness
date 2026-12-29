@@ -1,21 +1,23 @@
-# R3SET Pro con Apple
+# Reset Pro con Apple
 
-En iPhone, Pro se paga con la compra integrada de Apple: Face ID y la tarjeta que la
-persona ya tiene en su cuenta. Hasta que estén cargados los productos y las claves de
-abajo, la app ofrece Pro con el link de Mercado Pago, así que nada queda bloqueado.
+Reset Pro es una suscripción de Apple, como las de Strava o Hevy: Face ID y el medio de
+pago que la persona ya tiene en su cuenta. No se vende por Mercado Pago ni desde Android o
+la web. Hasta que estén los productos y las claves de abajo, el botón de compra queda
+apagado.
 
-En Android y en la web se paga siempre con Mercado Pago.
+Hace falta la cuenta paga de Apple Developer (USD 99 por año). En Expo Go no se puede
+comprar: el App Store solo funciona en una versión compilada de la app.
 
 ## 1. App Store Connect
 
 1. **Business → Agreements**: firmar el acuerdo *Paid Apps* y completar los datos
    bancarios e impositivos. Sin esto Apple no devuelve los productos.
-2. **Tu app → Subscriptions**: crear el grupo `R3SET Pro` con dos suscripciones, en este
+2. **Tu app → Subscriptions**: crear el grupo `Reset Pro` con dos suscripciones, en este
    orden (el anual arriba, así pasar de mensual a anual se aplica en el momento):
 
    | Nivel | Product ID | Duración | Precio |
    | --- | --- | --- | --- |
-   | 1 | `com.fedecrossetto.resetfitness.pro_yearly` | 1 año | el más cercano a USD 24 |
+   | 1 | `com.fedecrossetto.resetfitness.pro_yearly` | 1 año | el más cercano a USD 36 |
    | 2 | `com.fedecrossetto.resetfitness.pro_monthly` | 1 mes | el más cercano a USD 4 |
 
    A cada una le faltan un nombre y una descripción en español e inglés, y una captura de

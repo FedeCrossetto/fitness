@@ -10,6 +10,8 @@ import { hapticSuccess, hapticWarning } from '../../lib/haptics';
 import { formatMeasure, measureHistory, MEASURES, measureUnit, parseMeasure, type Measure } from '../../lib/measures';
 import { decimal } from '../../lib/number';
 import { Button, ListRow, NumberRow, ScreenHeader } from '../../components/common';
+import { MeasureFigure } from '../../components/progress';
+import { useBodySex } from '../../hooks/useBodySex';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -22,6 +24,8 @@ type Props = NativeStackScreenProps<ProgressStackParamList, 'AddMeasurements'>;
 
 /** Un cambio así de grande suele ser un error de tipeo. */
 const WEIGHT_JUMP_KG = 10;
+/** Entra con el teclado abierto y deja ver las filas. */
+const FIGURE_HEIGHT = 220;
 
 /** Las medidas de hoy. Solo se guarda lo que se escribe; en gris queda el último valor. */
 export function AddMeasurementsScreen({ navigation }: Props): React.JSX.Element {
@@ -33,6 +37,9 @@ export function AddMeasurementsScreen({ navigation }: Props): React.JSX.Element 
   const loadMeasurements = useProgressStore((s) => s.loadMeasurements);
   const saveMeasurement = useProgressStore((s) => s.saveMeasurement);
   const free = useIsFree();
+  const sex = useBodySex();
+  /** La que se está escribiendo: se marca en el cuerpo. */
+  const [current, setCurrent] = useState<Measure>('weight_kg');
   const [typed, setTyped] = useState<Partial<Record<Measure, string>>>({});
   const [error, setError] = useState<{ field: BodyMeasurementField; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,6 +95,7 @@ export function AddMeasurementsScreen({ navigation }: Props): React.JSX.Element 
         title={t.progress.measures_add}
         right={<Button size="md" label={t.ui.save} loading={saving} disabled={saving || Object.keys(typed).length === 0} onPress={onSave} />}
       />
+      {free ? null : <MeasureFigure height={FIGURE_HEIGHT} gender={sex} marks={[current]} />}
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingBottom }]}>
         {measures.map((measure, index) => {
           const last = measureHistory(measurements, measure)[0];
@@ -98,10 +106,11 @@ export function AddMeasurementsScreen({ navigation }: Props): React.JSX.Element 
               label={t.progress.measure_names[measure]}
               unit={measureUnit(measure)}
               value={typed[measure] ?? (saved == null ? '' : decimal(saved))}
-              onChangeText={(text) => { setTyped((current) => ({ ...current, [measure]: text })); setError(null); }}
+              onChangeText={(text) => { setTyped((before) => ({ ...before, [measure]: text })); setError(null); }}
               placeholder={last ? decimal(last.value) : undefined}
               error={error?.field === measure ? error.text : null}
               autoFocus={index === 0}
+              onFocus={() => setCurrent(measure)}
             />
           );
         })}
