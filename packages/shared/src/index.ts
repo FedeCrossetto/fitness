@@ -24,4 +24,5 @@ export * from './social/weekStreak';
 export * from './social/exportCsv';
 export * from './social/monthNames';
 export * from './progress/bodyMeasurementValidation';
+export * from './progress/goalTimer';
 export * from './legal/termsAndConditions';

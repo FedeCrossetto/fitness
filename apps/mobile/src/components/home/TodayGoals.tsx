@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { goalMinutes } from '@reset-fitness/shared';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { layout, radius, spacing, useTheme } from '../../theme';
@@ -8,6 +9,7 @@ import { useTranslation } from '../../stores/i18nStore';
 import type { DailyGoalRow } from '../../types/database';
 import { AppText } from '../common';
 import { goalProgressText, goalTitle } from '../goals/goalMeta';
+import { GoalTimerSheet } from '../goals/GoalTimerSheet';
 
 interface TodayGoalsProps {
   /** Rutina que toca hoy, para nombrar la meta de entrenar. */
@@ -24,6 +26,7 @@ export function TodayGoals({ workoutName, restDay, onOpen, onSeeAll }: TodayGoal
   const goals = useGoalsStore((s) => s.goals);
   const loading = useGoalsStore((s) => s.loading);
   const toggleGoal = useGoalsStore((s) => s.toggleGoal);
+  const [timing, setTiming] = useState<DailyGoalRow | null>(null);
   const pending = goals.filter((goal) => !goal.completed);
   if (goals.length === 0 && loading) return null;
 
@@ -43,26 +46,33 @@ export function TodayGoals({ workoutName, restDay, onOpen, onSeeAll }: TodayGoal
         </View>
       ) : pending.map((goal) => {
         const progress = goalProgressText(goal);
+        const timed = goalMinutes(goal) !== null;
+        const mark = () => { hapticSuccess(); void toggleGoal(goal.id); };
         const title = goal.goal_type === 'training' ? workoutName ?? goalTitle(goal, t.social) : goalTitle(goal, t.social);
         return (
           <Pressable
             key={goal.id}
-            accessibilityRole={goal.auto_track ? 'button' : 'checkbox'}
-            accessibilityState={goal.auto_track ? undefined : { checked: false }}
+            accessibilityRole={goal.auto_track || timed ? 'button' : 'checkbox'}
+            accessibilityState={goal.auto_track || timed ? undefined : { checked: false }}
             accessibilityLabel={progress ? `${title}: ${progress}` : title}
             onPress={() => {
-              if (goal.auto_track) { onOpen(goal); return; }
-              hapticSuccess();
-              void toggleGoal(goal.id);
+              if (goal.auto_track) onOpen(goal);
+              else if (timed) setTiming(goal);
+              else mark();
             }}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Ionicons name="ellipse-outline" size={26} color={colors.border.strong} />
+            {timed ? (
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={`${t.goals.mark_done}: ${title}`} hitSlop={10} onPress={mark}>
+                <Ionicons name="ellipse-outline" size={26} color={colors.border.strong} />
+              </Pressable>
+            ) : <Ionicons name="ellipse-outline" size={26} color={colors.border.strong} />}
             <AppText variant="body16" color={colors.text.primary} numberOfLines={1} style={styles.flex}>{title}</AppText>
-            {progress ? <AppText variant="body14" color={colors.text.tertiary}>{progress}</AppText> : null}
+            {timed ? <Ionicons name="play-circle" size={26} color={colors.primary.text} /> : progress ? <AppText variant="body14" color={colors.text.tertiary}>{progress}</AppText> : null}
           </Pressable>
         );
       })}
+      <GoalTimerSheet goal={timing} onClose={() => setTiming(null)} />
     </View>
   );
 }

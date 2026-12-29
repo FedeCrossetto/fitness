@@ -50,7 +50,7 @@ export function SocialInboxScreen(): React.JSX.Element {
     return (
       <Pressable
         accessibilityRole="button"
-        onPress={() => (item.log_id ? navigation.push('SharedWorkout', { logId: item.log_id }) : openPerson())}
+        onPress={() => (item.log_id ? navigation.push('SharedWorkout', { logId: item.log_id, comment: item.kind === 'comment' || item.kind === 'discussion' }) : openPerson())}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
         <Pressable accessibilityRole="button" accessibilityLabel={item.user.name ?? item.user.username} onPress={openPerson}>

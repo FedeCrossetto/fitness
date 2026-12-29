@@ -71,12 +71,8 @@ export function CommunityGroupChatPanel({
     const rows = (data as CommunityMessageRow[] | null) ?? [];
     setMessages(rows);
 
-    const senderIds = [...new Set(rows.map((m) => m.sender_id).filter(Boolean))] as string[];
-    if (senderIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, full_name, avatar_url')
-        .in('id', senderIds);
+    if (rows.length > 0) {
+      const { data: profiles } = await supabase.rpc('community_people', { p_community: communityId });
       const map = new Map<string, SenderProfile>();
       for (const p of (profiles as SenderProfile[] | null) ?? []) {
         map.set(p.id, p);

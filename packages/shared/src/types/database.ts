@@ -972,6 +972,7 @@ export interface Database {
       };
       explore_program: { Args: { p_program: string }; Returns: ExploreProgramDetail | null };
       claim_free_program: { Args: { p_program: string }; Returns: string | null };
+      community_people: { Args: { p_community: string }; Returns: { id: string; full_name: string | null; avatar_url: string | null }[] };
       my_programs: { Args: Record<string, never>; Returns: MyProgram[] };
       use_program: { Args: { p_program: string }; Returns: undefined };
       save_my_routine: { Args: { p_id: string | null; p_title: string; p_exercises: RoutineExerciseInput[] }; Returns: string };

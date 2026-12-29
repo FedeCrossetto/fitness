@@ -14,6 +14,7 @@ import { spacing } from '../../theme';
 import { useClientConfig } from '../../config/useClientConfig';
 import { AppText, IconButton } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
+import { useTranslation } from '../../stores/i18nStore';
 import { hapticSelect, hapticSuccess } from '../../lib/haptics';
 import { authColors } from './authScreenTheme';
 import { AuthButton, AuthErrorBox, AuthInput } from './authUi';
@@ -440,6 +441,7 @@ function DetailsStep({ form, setForm, fieldErrors, mark }: StepProps): React.JSX
 
 /** Onboarding post-registro con el look & feel del login. */
 export function OnboardingScreen(): React.JSX.Element {
+  const { t } = useTranslation();
   const clientConfig = useClientConfig();
   const insets = useSafeAreaInsets();
   const { profile, userProfile, completeOnboarding, loading, error } = useAuthStore();
@@ -656,6 +658,12 @@ export function OnboardingScreen(): React.JSX.Element {
 
           {stepContent}
 
+          {isLastStep ? (
+            <AppText variant="body13" color={authColors.textTertiary} style={styles.privacy}>
+              {t.settings.public_note} {t.settings.health_private}
+            </AppText>
+          ) : null}
+
           {error ? <AuthErrorBox message={error} /> : null}
 
           <AuthButton
@@ -684,6 +692,8 @@ const styles = StyleSheet.create({
   backBtn: { borderColor: authColors.border, flexShrink: 0 },
   title:   { flex: 1, letterSpacing: -0.5 },
   subtitle:{ marginBottom: spacing.lg, letterSpacing: 1 },
+
+  privacy: { marginTop: spacing.lg },
 
   progressWrap: {
     flexDirection: 'row',

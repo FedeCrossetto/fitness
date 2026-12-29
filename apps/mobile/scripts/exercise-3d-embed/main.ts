@@ -3,7 +3,8 @@
  *
  * Config: `window.__EXERCISE_3D__` (la app la inyecta en el HTML) o JSON en el
  * hash de la URL (el panel la pasa en el `src` del iframe).
- * Avisa al contenedor con { type: 'ready' } o { type: 'error', message }.
+ * Avisa al contenedor con { type: 'ready' }, { type: 'error', message } o { type: 'turn', on }:
+ * mientras se gira o se acerca el modelo, la pantalla de afuera no se tiene que desplazar.
  */
 import { ExercisePlayer, type Sex } from '../../vendor/talktofit/player';
 import zones from './zones.json';
@@ -37,7 +38,7 @@ declare global {
   }
 }
 
-function notify(message: { type: 'ready' } | { type: 'error'; message: string }): void {
+function notify(message: { type: 'ready' } | { type: 'turn'; on: boolean } | { type: 'error'; message: string }): void {
   if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
   else if (window.parent !== window) window.parent.postMessage({ source: 'exercise-3d', ...message }, window.location.origin);
 }
@@ -79,6 +80,53 @@ function onDoubleTap(el: HTMLElement, run: () => void): void {
       last = { x: e.clientX, y: e.clientY, time: e.timeStamp };
     }
   });
+}
+
+/**
+ * Con un dedo: de costado gira el modelo; hacia arriba o abajo se desplaza la pantalla. Con dos dedos se acerca.
+ * Con el mouse no cambia nada.
+ */
+function shareTouch(player: ExercisePlayer): void {
+  const { canvas } = player;
+  // El player no expone los controles.
+  const { controls } = player as unknown as { controls: { minPolarAngle: number; maxPolarAngle: number; getPolarAngle: () => number } };
+  canvas.style.touchAction = 'pan-y';
+  const fingers = new Set<number>();
+  let start = { x: 0, y: 0 };
+  let mode: 'wait' | 'turn' | 'scroll' = 'wait';
+  const turn = (): void => {
+    if (mode !== 'turn') notify({ type: 'turn', on: true });
+    mode = 'turn';
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    fingers.add(e.pointerId);
+    if (fingers.size > 1) { turn(); return; }
+    start = { x: e.clientX, y: e.clientY };
+    mode = 'wait';
+    // De costado gira parado: no se inclina.
+    controls.minPolarAngle = controls.maxPolarAngle = controls.getPolarAngle();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || !fingers.has(e.pointerId)) return;
+    if (mode === 'wait') {
+      const x = Math.abs(e.clientX - start.x);
+      const y = Math.abs(e.clientY - start.y);
+      if (x > 6 && x > y * 1.2) turn();
+      else if (y > 6) mode = 'scroll';
+    }
+    // Hasta saber para dónde va el dedo, el modelo no se mueve.
+    if (mode !== 'turn') e.stopPropagation();
+  }, true);
+  const end = (e: PointerEvent): void => {
+    if (!fingers.delete(e.pointerId) || fingers.size > 0) return;
+    if (mode === 'turn') notify({ type: 'turn', on: false });
+    mode = 'wait';
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 function buildControls(player: ExercisePlayer, config: Config): void {
@@ -202,6 +250,7 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById('stage') as HTMLCanvasElement;
   const player = new ExercisePlayer(canvas, { data: config.data });
+  shareTouch(player);
   if (config.zones) {
     const shares = zones.ids.map((id) => config.zones?.[id] ?? 0);
     player.speed = 0;

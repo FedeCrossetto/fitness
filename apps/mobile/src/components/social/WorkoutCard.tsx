@@ -158,7 +158,7 @@ export const WorkoutCard = memo(function WorkoutCard({ item, onLike }: { item: F
           </View>
         ) : null}
       </Pressable>
-      <WorkoutActions item={item} onLike={onLike} onComment={open} />
+      <WorkoutActions item={item} onLike={onLike} onComment={() => navigation.push('SharedWorkout', { logId: item.id, comment: true })} />
     </View>
   );
 });

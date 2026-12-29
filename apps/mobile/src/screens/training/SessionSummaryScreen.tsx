@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { TrainingStackParamList } from '../../types/navigation';
 import { layout, radius, spacing, typography, Colors, useThemedStyles, useTheme } from '../../theme';
-import { canAddRoutine } from '../../lib/freeLimits';
 import { hapticSelect, hapticSuccess } from '../../lib/haptics';
 import { formatShortDate, formatTime, toISODate } from '../../lib/dates';
 import { decimal, decimalText, kilos } from '../../lib/number';
@@ -44,7 +43,6 @@ import {
   averagePace,
   formatWorkoutDuration,
   workoutSeconds,
-  routineFromWorkout,
   sessionRecords,
   setMarks,
 } from '@reset-fitness/shared';
@@ -53,6 +51,7 @@ import { StravaSyncRow } from '../../components/health/Strava';
 import { EffortDial } from '../../components/training/EffortDial';
 import { useVisibilityLabels, VisibilitySheet } from '../../components/social/VisibilitySheet';
 import { LocationSheet } from '../../components/training/LocationSheet';
+import { SaveRoutineRow } from '../../components/training/SaveRoutineRow';
 import { CardioResultCard } from '../../components/training/CardioSteps';
 import { formatKg } from '../../components/training/ExerciseProgress';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
@@ -319,7 +318,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         return kinds.map((kind) => ({ key: `${setId}-${kind}`, name: exercise.exerciseName, kind, set: set! }));
       }),
     );
-    const copy = routineFromWorkout(log.session_detail?.exercises ?? []);
     const seconds = minutes ? minutes * 60 : workoutSeconds(log);
     const pace = isCardioLog ? averagePace(seconds, distanceValue, log.distance_unit, log.cardio_activity, language) : null;
     const cardioResult = log.session_detail?.cardio ?? null;
@@ -448,8 +446,8 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
           {!edit ? (
             <ListRow icon="sync-outline" label={t.training.sync_with} value={syncedWith || t.training.select_label} onPress={() => setSyncSheetVisible(true)} />
           ) : null}
-          {!edit && !log.workout_id && copy.length > 0 ? (
-            <ListRow icon="add-circle-outline" label={t.routines.save_as} onPress={() => { if (canAddRoutine()) navigation.navigate('RoutineEditor', { draft: { title: workoutName.trim() || log.workout_name, exercises: copy } }); }} />
+          {!edit && !log.workout_id ? (
+            <SaveRoutineRow mine title={workoutName.trim() || log.workout_name} exercises={log.session_detail?.exercises ?? []} onSave={(draft) => navigation.navigate('RoutineEditor', { draft })} />
           ) : null}
           <Pressable accessibilityRole="button" onPress={onDiscard} style={({ pressed }) => [styles.discard, pressed && styles.pressed]}>
             <AppText variant="body16" color={colors.states.error}>{discardLabel}</AppText>

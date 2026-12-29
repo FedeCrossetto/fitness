@@ -10,8 +10,7 @@ import { todayWeekdayIndex } from '../../lib/trainingProgram';
 import { supabase } from '../../lib/supabase';
 import { useTranslation } from '../../stores/i18nStore';
 import { AppText } from '../common';
-
-const FLAME = '#FC5200';
+import { StreakFlame } from './StreakFlame';
 
 /** Semanas seguidas entrenando y los días de esta semana. */
 export function WeekStreak({ userId, onPress }: { userId: string; onPress: () => void }): React.JSX.Element {
@@ -41,11 +40,7 @@ export function WeekStreak({ userId, onPress }: { userId: string; onPress: () =>
         ) : null}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t.social.streak_title}: ${weeks} ${weeks === 1 ? t.social.week : t.social.weeks}`} onPress={onPress} style={styles.row}>
-        <View style={styles.flame}>
-          <Ionicons name={weeks > 0 ? 'flame' : 'flame-outline'} size={52} color={weeks > 0 ? FLAME : colors.text.tertiary} />
-          {weeks > 0 ? <AppText variant="body14SemiBold" color="#fff" style={styles.count}>{weeks}</AppText> : null}
-          <AppText variant="body12" color={colors.text.tertiary}>{weeks === 1 ? t.social.week : t.social.weeks}</AppText>
-        </View>
+        <StreakFlame weeks={weeks} label={weeks === 1 ? t.social.week : t.social.weeks} />
         <View style={styles.week}>
           {[0, 1, 2, 3, 4, 5, 6].map(weekdayLetter).map((letter, i) => {
             const date = addDays(monday, i);
@@ -76,8 +71,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  flame: { width: 64, alignItems: 'center' },
-  count: { position: 'absolute', top: 24 },
   week: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
   day: { alignItems: 'center', gap: spacing.xs },
   circle: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border.default },

@@ -73,6 +73,12 @@ export function routineFromWorkout(exercises: WorkoutSessionExercise[]): Workout
   }));
 }
 
+/** Los mismos ejercicios, sin importar el orden ni las series. */
+export function hasSameExercises(routine: { id: string }[], exercises: Pick<WorkoutSessionExercise, 'exerciseId'>[]): boolean {
+  const key = (ids: string[]) => ids.sort().join('|');
+  return key(routine.map((exercise) => exercise.id)) === key(exercises.map((exercise) => exercise.exerciseId));
+}
+
 /** Cambia si se agregaron, quitaron, reemplazaron o reordenaron ejercicios, o cambió la cantidad de series. */
 export function routineSignature(exercises: Pick<WorkoutSessionExercise, 'exerciseId' | 'sets'>[]): string {
   return exercises.map((exercise) => `${exercise.exerciseId}:${exercise.sets.length}`).join('|');

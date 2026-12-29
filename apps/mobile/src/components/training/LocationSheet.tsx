@@ -81,7 +81,7 @@ export function LocationSheet({ visible, value, onClose, onChange }: LocationShe
   return (
     <BottomSheet visible={visible} onClose={onClose} title={t.training.place}>
       <Input icon="search-outline" value={query} onChangeText={setQuery} placeholder={t.training.place_search} autoCorrect={false} containerStyle={styles.search} />
-      <ScrollView style={{ height: height * 0.5 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ height: height * 0.5, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {text ? <ListRow icon="add" label={i18n(t.training.place_use, { name: text })} onPress={() => pick(text)} /> : (
           <>
             {HAS_MAP ? <ListRow icon="map-outline" label={t.training.place_map} onPress={() => setMap(true)} /> : null}

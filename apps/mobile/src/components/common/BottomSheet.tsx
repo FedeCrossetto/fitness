@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText } from './AppText';
 import { IconButton } from './IconButton';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { useTranslation } from '../../stores/i18nStore';
 
 interface BottomSheetProps {
@@ -19,13 +20,15 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Bot
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
+  const keyboard = useKeyboardOpen();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdropContainer}>
+      {/* Con el teclado abierto, la hoja se achica en vez de pasarse de la parte de arriba. */}
+      <View style={[styles.backdropContainer, { paddingTop: insets.top + spacing.xs }]}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t.ui.close} />
-        <KeyboardAvoidingView behavior="padding">
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+        <KeyboardAvoidingView behavior="padding" style={styles.shrink}>
+          <View style={[styles.sheet, styles.shrink, { paddingBottom: keyboard ? spacing.md : insets.bottom + spacing.lg }]}>
             <View style={styles.handle} />
             {title ? (
               <View style={styles.header}>
@@ -53,6 +56,7 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Bot
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
     backdropContainer: { flex: 1, justifyContent: 'flex-end' },
+    shrink: { flexShrink: 1 },
     backdrop: {
       ...StyleSheet.absoluteFill,
       backgroundColor: colors.surface.overlay,

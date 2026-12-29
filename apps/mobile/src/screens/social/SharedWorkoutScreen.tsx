@@ -1,17 +1,18 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { collectWorkedZones, routineFromWorkout, sessionRecords, setBadges, type FeedWorkout, type SocialComment, type WorkoutSessionExercise } from '@reset-fitness/shared';
+import { collectWorkedZones, sessionRecords, setBadges, type FeedWorkout, type SocialComment, type WorkoutSessionExercise } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText, Avatar, CardSkeleton, Composer, EmptyState, ErrorState, ListRow, ScreenHeader, SegmentedTabs } from '../../components/common';
 import { WorkoutActions, WorkoutAuthor, WorkoutPhoto, WorkoutStats } from '../../components/social/WorkoutCard';
+import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
 import { formatKg } from '../../components/training/ExerciseProgress';
+import { SaveRoutineRow } from '../../components/training/SaveRoutineRow';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
 import { timeAgo } from '../../lib/ago';
-import { canAddRoutine } from '../../lib/freeLimits';
 import { addComment, deleteComment, fetchComments, fetchSharedWorkout, setLiked } from '../../services/social';
 import { useHasCoach } from '../../stores/accessStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -21,7 +22,7 @@ import type { SocialStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<SocialStackParamList, 'SharedWorkout'>;
 
-function ExerciseSets({ exercise }: { exercise: WorkoutSessionExercise }): React.JSX.Element {
+function ExerciseSets({ exercise, onOpen }: { exercise: WorkoutSessionExercise; onOpen: () => void }): React.JSX.Element {
   const { colors } = useTheme();
   const { language } = useTranslation();
   const styles = useThemedStyles(createStyles);
@@ -29,10 +30,10 @@ function ExerciseSets({ exercise }: { exercise: WorkoutSessionExercise }): React
   const badges = setBadges(exercise.sets, language);
   return (
     <View style={styles.exercise}>
-      <View style={styles.exerciseHead}>
+      <Pressable accessibilityRole="button" accessibilityLabel={exercise.exerciseName} onPress={onOpen} style={({ pressed }) => [styles.exerciseHead, pressed && styles.pressed]}>
         <ExerciseIcon size={44} shape="circle" imageUrl={exercise.imageUrl} bodyPart={exercise.bodyPart} targetMuscle={exercise.targetMuscles?.[0]} />
         <AppText variant="body16Medium" color={colors.text.primary} style={styles.grow}>{exercise.exerciseName}</AppText>
-      </View>
+      </Pressable>
       {exercise.sets.map((set, i) => {
         if (!set.completed) return null;
         return (
@@ -51,7 +52,7 @@ function ExerciseSets({ exercise }: { exercise: WorkoutSessionExercise }): React
 
 /** Un entrenamiento completo con sus músculos, series y comentarios. */
 export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Element {
-  const { logId } = route.params;
+  const { logId, comment: writing = false } = route.params;
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
@@ -64,7 +65,17 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [touching, setTouching] = useState(false);
+  const [opened, setOpened] = useState<WorkoutSessionExercise | null>(null);
   const input = useRef<TextInput>(null);
+  const scroller = useRef<ScrollView>(null);
+  /** Al comentar se queda en el último comentario mientras aparece el teclado, hasta que se toca la pantalla. */
+  const atEnd = useRef(writing);
+  const follow = () => { if (atEnd.current) scroller.current?.scrollToEnd({ animated: false }); };
+  const write = () => {
+    atEnd.current = true;
+    scroller.current?.scrollToEnd({ animated: true });
+    input.current?.focus();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +88,14 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
     }
   }, [logId]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const loaded = !!item;
+  useEffect(() => {
+    if (!loaded || !writing) return;
+    // Mientras la pantalla está entrando, el teléfono descarta el foco.
+    const timer = setTimeout(() => input.current?.focus(), 400);
+    return () => clearTimeout(timer);
+  }, [loaded, writing]);
 
   const fail = () => useUiStore.getState().showToast('error', t.social.action_error);
   const like = (workout: FeedWorkout) => {
@@ -115,12 +134,11 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
   }
 
   const detail = { workoutId: '', exercises: item.exercises };
-  const copy = routineFromWorkout(item.exercises);
   const shown = comments.filter((comment) => !item.mine || comment.audience === audience);
   return (
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScreenHeader title={t.social.workout} />
-      <ScrollView style={styles.grow} scrollEnabled={!touching} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView ref={scroller} onContentSizeChange={follow} onLayout={follow} onScrollBeginDrag={() => { atEnd.current = false; }} style={styles.grow} scrollEnabled={!touching} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <WorkoutAuthor item={item} />
         <AppText variant="h2" color={colors.text.primary}>{item.title}</AppText>
         {item.note ? (
@@ -131,12 +149,12 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
         ) : null}
         <WorkoutStats item={item} />
         {item.photo ? <WorkoutPhoto path={item.photo} style={styles.photo} /> : null}
-        <View style={styles.actions}><WorkoutActions item={item} onLike={like} onComment={() => input.current?.focus()} /></View>
+        <View style={styles.actions}><WorkoutActions item={item} onLike={like} onComment={write} /></View>
         {collectWorkedZones(detail).length > 0 ? (
           <WorkedBodyMap sessionDetail={detail} gender={item.mine ? mySex : 'male'} variant="plain" onTouch={setTouching} />
         ) : null}
-        {item.exercises.map((exercise, index) => <ExerciseSets key={`${exercise.exerciseId}-${index}`} exercise={exercise} />)}
-        {copy.length > 0 ? <ListRow icon="add-circle-outline" label={t.routines.save_as} onPress={() => { if (canAddRoutine()) navigation.push('RoutineEditor', { draft: { title: item.title, exercises: copy } }); }} /> : null}
+        {item.exercises.map((exercise, index) => <ExerciseSets key={`${exercise.exerciseId}-${index}`} exercise={exercise} onOpen={() => setOpened(exercise)} />)}
+        <SaveRoutineRow title={item.title} exercises={item.exercises} mine={item.mine} onSave={(draft) => navigation.push('RoutineEditor', { draft })} />
         {item.mine ? <ListRow icon="create-outline" label={t.social.edit_workout} onPress={() => navigation.push('SessionSummary', { logId: item.id, edit: true })} /> : null}
 
         <AppText variant="body17SemiBold" color={colors.text.primary} style={styles.gap}>{t.social.comments}</AppText>
@@ -167,6 +185,13 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
         ))}
       </ScrollView>
       <Composer inputRef={input} value={text} onChangeText={setText} onSend={() => void send()} placeholder={t.social.comment_ph} maxLength={1000} />
+      <ExerciseDetail
+        visible={opened !== null}
+        onClose={() => setOpened(null)}
+        exerciseId={opened?.exerciseId ?? null}
+        initialTab="how"
+        fallback={opened ? { name: opened.exerciseName, image_url: opened.imageUrl ?? null } : undefined}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -179,6 +204,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, backgroundColor: colors.surface.elevated },
   actions: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border.default },
   exercise: { gap: spacing.xs, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border.default },
+  pressed: { opacity: 0.6 },
   exerciseHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   set: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
   setNumber: { width: 44, textAlign: 'center' },

@@ -13,8 +13,8 @@ const PUSH_TOKEN_KEY = 'reset-fitness:push-token';
 
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    // Con la app abierta, el cambio de paso y el fin del descanso ya los avisa la pantalla.
-    const show = !['cardio_step', 'rest_end'].includes(String(notification.request.content.data?.type));
+    // Con la app abierta, el cambio de paso, el fin del descanso y el de una meta ya los avisa la pantalla.
+    const show = !['cardio_step', 'rest_end', 'goal_end'].includes(String(notification.request.content.data?.type));
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
   },
 });

@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CardSkeleton, ErrorState, ListRow } from '../../components/common';
+import { AppText, CardSkeleton, ErrorState, ListRow } from '../../components/common';
 import { useVisibilityLabels, VisibilitySheet } from '../../components/social/VisibilitySheet';
+import { spacing, useTheme } from '../../theme';
 import type { SocialSettings } from '../../services/social';
 import { useTranslation } from '../../stores/i18nStore';
 import { useSocialStore } from '../../stores/socialStore';
@@ -14,6 +15,7 @@ type Props = NativeStackScreenProps<ProfileStackParamList, 'PrivacySettings'>;
 
 export function PrivacySettingsScreen({ navigation }: Props): React.JSX.Element {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const s = t.settings;
   const { me, failed, loadMe, save } = useSocialStore();
   const visibility = useVisibilityLabels();
@@ -33,6 +35,7 @@ export function PrivacySettingsScreen({ navigation }: Props): React.JSX.Element 
       <ListRow label={s.discoverable} sub={s.discoverable_sub} toggle={{ value: me.discoverable, onChange: (discoverable) => put({ discoverable }) }} />
       <ListRow label={s.suggestions} toggle={{ value: me.show_suggestions, onChange: (show_suggestions) => put({ show_suggestions }) }} />
       <ListRow label={t.social.blocked_people} onPress={() => navigation.navigate('People', { kind: 'blocked' })} />
+      <AppText variant="body13" color={colors.text.tertiary} style={{ marginTop: spacing.md }}>{s.health_private}</AppText>
       <VisibilitySheet
         visible={picking}
         value={me.default_visibility}

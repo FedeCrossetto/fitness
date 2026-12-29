@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { equipmentKind, filterExercises, searchText } from './exerciseFilters';
-import { bestByReps, exerciseTimeline, metricsFor, routineFromWorkout, routineRows, routineSignature } from './routine';
+import { bestByReps, exerciseTimeline, hasSameExercises, metricsFor, routineFromWorkout, routineRows, routineSignature } from './routine';
 import type { WorkoutSessionExercise, WorkoutSessionSet } from './workoutSession';
 
 const set = (weightKg: number | null, reps: number | null, extra: Partial<WorkoutSessionSet> = {}): WorkoutSessionSet => ({ id: Math.random().toString(), setNumber: 1, weightKg, reps, completed: true, ...extra });
@@ -30,6 +30,17 @@ describe('rutina', () => {
     const base = routineSignature([exercise('a', [set(60, 8)])]);
     expect(routineSignature([exercise('a', [set(80, 3)])])).toBe(base);
     expect(routineSignature([exercise('a', [set(60, 8), set(60, 8)])])).not.toBe(base);
+  });
+});
+
+describe('hasSameExercises', () => {
+  const done = (...ids: string[]) => ids.map((exerciseId) => ({ exerciseId }));
+  const saved = [{ id: 'a' }, { id: 'b' }];
+  it('no mira el orden', () => expect(hasSameExercises(saved, done('b', 'a'))).toBe(true));
+  it('uno de más, de menos o repetido ya es otra rutina', () => {
+    expect(hasSameExercises(saved, done('a'))).toBe(false);
+    expect(hasSameExercises(saved, done('a', 'b', 'c'))).toBe(false);
+    expect(hasSameExercises(saved, done('a', 'b', 'b'))).toBe(false);
   });
 });
 

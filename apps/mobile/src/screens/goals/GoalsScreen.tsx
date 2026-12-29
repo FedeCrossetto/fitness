@@ -3,6 +3,7 @@ import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { goalMinutes } from '@reset-fitness/shared';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../../types/navigation';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
@@ -20,6 +21,7 @@ import {
   ProgressBar,
 } from '../../components/common';
 import { GOAL_ICONS, goalProgressText, goalTitle } from '../../components/goals/goalMeta';
+import { GoalTimerSheet } from '../../components/goals/GoalTimerSheet';
 import { needsPro } from '../../lib/freeLimits';
 import { useAuthStore } from '../../stores/authStore';
 import { useGoalsStore } from '../../stores/goalsStore';
@@ -57,6 +59,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
   const deleteGoal = useGoalsStore((s) => s.deleteGoal);
   const toggleGoal = useGoalsStore((s) => s.toggleGoal);
 
+  const [timing, setTiming] = useState<DailyGoalRow | null>(null);
   const [createVisible, setCreateVisible] = useState(false);
   const [newText, setNewText] = useState('');
   const [creating, setCreating] = useState(false);
@@ -148,7 +151,8 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
       const showProgress = item.target_unit !== null && item.target_unit !== 'boolean';
       const target = item.target_value ?? 0;
       const barProgress = target > 0 ? (item.current_value ?? 0) / target : 0;
-      const navTarget = GOAL_NAV[item.goal_type ?? 'custom'];
+      const timed = !item.completed && goalMinutes(item) !== null;
+      const navTarget = timed ? () => setTiming(item) : GOAL_NAV[item.goal_type ?? 'custom'];
 
       return (
         <Pressable
@@ -195,7 +199,7 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
           </View>
 
           {navTarget ? (
-            <Ionicons name="chevron-forward" size={18} color={colors.text.tertiary} style={styles.goalChevron} />
+            <Ionicons name={timed ? 'play-circle' : 'chevron-forward'} size={timed ? 28 : 18} color={timed ? colors.primary.text : colors.text.tertiary} style={styles.goalChevron} />
           ) : null}
         </Pressable>
       );
@@ -267,6 +271,8 @@ export function GoalsScreen({ navigation }: Props): React.JSX.Element {
       </View>
 
       {content}
+
+      <GoalTimerSheet goal={timing} onClose={() => setTiming(null)} />
 
       <BottomSheet
         visible={createVisible}

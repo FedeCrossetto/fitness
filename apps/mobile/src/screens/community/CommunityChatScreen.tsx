@@ -30,11 +30,10 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
   const [failed, setFailed] = useState(false);
 
   const loadSenders = useCallback(async (rows: CommunityMessageRow[]) => {
-    const ids = [...new Set(rows.map((row) => row.sender_id).filter((id): id is string => !!id && id !== userId))];
-    if (ids.length === 0) return;
-    const { data } = await supabase.from('profiles').select('id, full_name, avatar_url').in('id', ids);
+    if (!rows.some((row) => row.sender_id && row.sender_id !== userId)) return;
+    const { data } = await supabase.rpc('community_people', { p_community: communityId });
     setSenders((prev) => ({ ...prev, ...Object.fromEntries(((data ?? []) as Sender[]).map((sender) => [sender.id, sender])) }));
-  }, [userId]);
+  }, [communityId, userId]);
 
   const markRead = useCallback(async () => {
     if (!userId) return;

@@ -26,7 +26,7 @@ interface Viewer3DProps {
   interactive?: boolean;
   /** Lo que se ve hasta que carga el modelo. */
   placeholder?: React.ReactNode;
-  /** true mientras hay un dedo sobre el modelo: la pantalla de afuera no tiene que desplazarse. */
+  /** true mientras se gira o se acerca el modelo: la pantalla de afuera no tiene que desplazarse. */
   onTouch?: (touching: boolean) => void;
 }
 
@@ -49,8 +49,9 @@ function Viewer3D({ config, onError, style, interactive = true, placeholder, onT
   );
 
   const onMessage = (event: WebViewMessageEvent) => {
-    const message = JSON.parse(event.nativeEvent.data) as { type: 'ready' | 'error' };
+    const message = JSON.parse(event.nativeEvent.data) as { type: 'ready' | 'error' } | { type: 'turn'; on: boolean };
     if (message.type === 'ready') setReady(true);
+    else if (message.type === 'turn') onTouch?.(message.on);
     else onError();
   };
 
@@ -58,7 +59,6 @@ function Viewer3D({ config, onError, style, interactive = true, placeholder, onT
     <View
       style={[styles.wrap, style]}
       pointerEvents={interactive ? 'auto' : 'none'}
-      onTouchStart={() => onTouch?.(true)}
       onTouchEnd={() => onTouch?.(false)}
       onTouchCancel={() => onTouch?.(false)}
     >

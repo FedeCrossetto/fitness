@@ -35,7 +35,8 @@ export type SocialStackParamList = {
   People: { kind: 'followers' | 'following' | 'requests' | 'blocked'; userId?: string };
   UserProfile: { userId: string };
   CompareAthletes: { userId: string; name: string };
-  SharedWorkout: { logId: string };
+  /** comment: abrir listo para escribir un comentario. */
+  SharedWorkout: { logId: string; comment?: boolean };
   WorkoutCalendar: undefined;
   SessionSummary: { logId: string; edit?: boolean };
   RoutineEditor: RoutineEditorParams;
@@ -54,7 +55,7 @@ export type MentoriaWaitStackParamList = {
 
 export type PlansView = 'coach' | 'pro';
 /** Límite de la versión gratis que llevó a la pantalla de planes. */
-export type PlansReason = 'routines' | 'charts' | 'measurements' | 'photos' | 'nutrition' | 'chat';
+export type PlansReason = 'routines' | 'copy' | 'charts' | 'measurements' | 'photos' | 'nutrition' | 'chat';
 
 type RoutineEditorParams = { workoutId?: string; draft?: RoutineDraft } | undefined;
 
