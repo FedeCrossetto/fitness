@@ -132,14 +132,12 @@ export type MainTabsParamList = {
   HomeTab: NavigatorScreenParams<HomeStackParamList>;
   TrainingTab: NavigatorScreenParams<TrainingStackParamList>;
   AddTab: undefined;
-  /** Solo el botón de la barra: abre la pantalla Nutrition. */
-  NutritionTab: undefined;
+  NutritionTab: NavigatorScreenParams<NutritionStackParamList>;
   ProfileTab: NavigatorScreenParams<ProfileStackParamList>;
 };
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<MainTabsParamList>;
-  Nutrition: NavigatorScreenParams<NutritionStackParamList> | undefined;
   Plans: { view?: PlansView; reason?: PlansReason } | undefined;
 };
 

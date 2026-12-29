@@ -6,7 +6,6 @@ import { MessageIcon, PlusIcon, DumbbellIcon } from '@/components/icons';
 import { UserAvatar } from '@/components/UserAvatar';
 import type {
   BodyMeasurementRow,
-  MealLogRow,
   MessageRow,
   ProfileRow,
   ProgressPhotoRow,
@@ -92,6 +91,10 @@ type SubscriptionCharge = {
 };
 
 /** Días que faltan para el próximo vencimiento — negativo si ya venció. */
+type WorkoutSummary = Pick<WorkoutLogRow, 'completed' | 'elapsed_seconds' | 'duration_seconds' | 'duration_min' | 'rpe'>;
+
+const num = (n: number): string => n.toLocaleString('es-AR');
+
 function daysUntil(iso: string | null): number | null {
   if (!iso) return null;
   return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
@@ -179,7 +182,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'medidas',     label: 'Medidas'      },
   { key: 'metas',       label: 'Metas'        },
   { key: 'fotos',       label: 'Fotos'        },
-  { key: 'engagement',  label: 'Engagement'   },
+  { key: 'engagement',  label: 'Actividad'    },
   { key: 'facturacion', label: 'Facturación'  },
   { key: 'deslinde',    label: 'Legal'        },
   { key: 'config',      label: 'Configuración' },
@@ -214,8 +217,8 @@ export function ClientDetailPage(): React.JSX.Element {
   const [profile, setProfile]         = useState<Profile | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileRow | null>(null);
   const [measurements, setMeasurements] = useState<BodyMeasurementRow[]>([]);
-  const [workouts, setWorkouts]       = useState<WorkoutLogRow[]>([]);
-  const [meals, setMeals]             = useState<MealLogRow[]>([]);
+  const [workouts, setWorkouts]       = useState<WorkoutSummary[]>([]);
+  const [mealCount, setMealCount]     = useState(0);
   const [messages, setMessages]       = useState<MessageRow[]>([]);
   const [waiverSig, setWaiverSig]     = useState<WaiverSignature | null | false>(null); // null=loading, false=not signed
   const [imageConsent, setImageConsent] = useState<ImageConsentAcceptance | null | false>(null);
@@ -246,12 +249,12 @@ export function ClientDetailPage(): React.JSX.Element {
     if (!clientId) return;
     let active = true;
     void (async () => {
-      const [{ data: p }, { data: up }, { data: bm }, { data: wl }, { data: ml }, { data: msgs }, { data: ws }, { data: ic }, { data: cr }, { data: pp }, sub] = await Promise.all([
+      const [{ data: p }, { data: up }, { data: bm }, { data: wl }, { count: ml }, { data: msgs }, { data: ws }, { data: ic }, { data: cr }, { data: pp }, sub] = await Promise.all([
         supabase.from('profiles').select('id, full_name, goal, phone, avatar_url, created_at, client_status, free_since, assigned_program_key, terms_accepted_at, terms_version').eq('id', clientId).maybeSingle(),
         supabase.from('user_profiles').select('*').eq('user_id', clientId).maybeSingle(),
-        supabase.from('body_measurements').select('*').eq('user_id', clientId).order('date', { ascending: false }).limit(10),
-        supabase.from('workout_logs').select('*').eq('user_id', clientId).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(20),
-        supabase.from('meal_logs').select('*').eq('user_id', clientId).order('created_at', { ascending: false }).limit(20),
+        supabase.from('body_measurements').select('*').eq('user_id', clientId).order('date', { ascending: false }),
+        supabase.from('workout_logs').select('completed, elapsed_seconds, duration_seconds, duration_min, rpe').eq('user_id', clientId),
+        supabase.from('meal_logs').select('id', { count: 'exact', head: true }).eq('user_id', clientId),
         supabase.from('messages').select('*').eq('client_id', clientId).order('created_at', { ascending: true }),
         anyClient.from('waiver_signatures').select('id, full_name, signed_at, signature_data, document_snapshot, document_title').eq('client_id', clientId).maybeSingle(),
         anyClient.from('image_consent_acceptances').select('id, full_name, accepted_at, document_snapshot, document_title, signature_data, status').eq('client_id', clientId).maybeSingle(),
@@ -263,8 +266,8 @@ export function ClientDetailPage(): React.JSX.Element {
       setProfile((p as Profile | null) ?? null);
       setUserProfile((up as UserProfileRow | null) ?? null);
       setMeasurements((bm as BodyMeasurementRow[] | null) ?? []);
-      setWorkouts((wl as WorkoutLogRow[] | null) ?? []);
-      setMeals((ml as MealLogRow[] | null) ?? []);
+      setWorkouts((wl as WorkoutSummary[] | null) ?? []);
+      setMealCount(ml ?? 0);
       setMessages((msgs as MessageRow[] | null) ?? []);
       setPhotos((pp as ProgressPhotoRow[] | null) ?? []);
       setWaiverSig((ws as WaiverSignature | null) ?? false);
@@ -302,13 +305,18 @@ export function ClientDetailPage(): React.JSX.Element {
 
   const completedW = workouts.filter((w) => w.completed).length;
   const latestM = measurements[0] ?? null;
+  // Una medición puede traer solo la cintura: el peso y la grasa salen de la última que los tenga.
+  const weights = measurements.flatMap((m) => (m.weight_kg != null ? [{ kg: m.weight_kg, date: m.date }] : []));
+  const lastWeight = weights[0];
+  const firstWeight = weights[weights.length - 1];
+  const lastFat = measurements.find((m) => m.body_fat_pct != null)?.body_fat_pct;
 
   const stats = useMemo(() => {
     const completed = workouts.filter((w) => w.completed);
     const totalMin = Math.round(completed.reduce((acc, w) => acc + workoutSeconds(w), 0) / 60);
     const withRpe = completed.filter((w) => w.rpe != null);
     const avgRpe = withRpe.length > 0
-      ? (withRpe.reduce((acc, w) => acc + (w.rpe ?? 0), 0) / withRpe.length).toFixed(1)
+      ? (withRpe.reduce((acc, w) => acc + (w.rpe ?? 0), 0) / withRpe.length).toFixed(1).replace('.', ',')
       : null;
     const completionRate = workouts.length > 0 ? Math.round((completedW / workouts.length) * 100) : null;
     const unreadMsgs = messages.filter((m) => !m.read && m.sender_role === 'client').length;
@@ -387,7 +395,7 @@ export function ClientDetailPage(): React.JSX.Element {
   // Atención recomendada: alertas accionables para el profesional.
   const alerts: { kind: 'warn' | 'info'; text: string }[] = [];
   if (isPending) alerts.push({ kind: 'warn', text: 'Cliente pendiente de activación.' });
-  if (meals.length === 0) alerts.push({ kind: 'warn', text: 'No registró comidas todavía.' });
+  if (mealCount === 0) alerts.push({ kind: 'warn', text: 'No registró comidas todavía.' });
   if (stats.unreadMsgs > 0) alerts.push({ kind: 'info', text: `Tiene ${stats.unreadMsgs} mensaje${stats.unreadMsgs > 1 ? 's' : ''} sin leer.` });
   if (!latestM) {
     alerts.push({ kind: 'warn', text: 'Sin mediciones registradas.' });
@@ -451,9 +459,9 @@ export function ClientDetailPage(): React.JSX.Element {
         <div className="sd-stat-grid">
           <HeroStat label="Entrenos" value={workouts.length} sub={stats.completionRate != null ? `${stats.completionRate}% completados` : undefined} />
           <HeroStat label="Tiempo" value={stats.totalMin === 0 ? '—' : stats.totalMin < 60 ? `${stats.totalMin} min` : `${Math.floor(stats.totalMin / 60)} h ${stats.totalMin % 60} min`} sub="entrenando" />
-          <HeroStat label="Peso" value={latestM?.weight_kg != null ? `${latestM.weight_kg} kg` : '—'} sub={latestM ? relativeDate(latestM.date) : 'sin medición'} />
-          <HeroStat label="% Grasa" value={latestM?.body_fat_pct != null ? `${latestM.body_fat_pct}%` : '—'} sub={latestM?.body_fat_pct != null ? 'última medición' : undefined} />
-          <HeroStat label="Comidas" value={meals.length} sub="registros" />
+          <HeroStat label="Peso" value={lastWeight ? `${num(lastWeight.kg)} kg` : '—'} sub={lastWeight ? relativeDate(lastWeight.date) : 'sin medición'} />
+          <HeroStat label="% Grasa" value={lastFat != null ? `${num(lastFat)}%` : '—'} sub={lastFat != null ? 'última medición' : undefined} />
+          <HeroStat label="Comidas" value={mealCount} sub="registros" />
           <HeroStat label="Mensajes" value={messages.length} sub={stats.unreadMsgs > 0 ? `${stats.unreadMsgs} sin leer` : 'sin pendientes'} highlight={stats.unreadMsgs > 0} />
         </div>
       </div>
@@ -537,7 +545,7 @@ export function ClientDetailPage(): React.JSX.Element {
 
         {/* NUTRICIÓN */}
         {tab === 'nutricion' && clientId && (
-          <NutritionPanel clientId={clientId} />
+          <NutritionPanel clientId={clientId} freeTier={!!profile.free_since && !live} />
         )}
 
         {/* MEDIDAS */}
@@ -613,7 +621,7 @@ export function ClientDetailPage(): React.JSX.Element {
                 <Datum label="Total entrenamientos" value={String(workouts.length)} />
                 <Datum label="Completados" value={String(completedW)} />
                 <Datum label="Tasa de completado" value={workouts.length > 0 ? `${Math.round((completedW / workouts.length) * 100)}%` : '—'} />
-                <Datum label="Comidas registradas" value={String(meals.length)} />
+                <Datum label="Comidas registradas" value={String(mealCount)} />
                 <Datum label="Mediciones" value={String(measurements.length)} />
               </dl>
             </div>
@@ -629,14 +637,12 @@ export function ClientDetailPage(): React.JSX.Element {
             <div className="card">
               <div className="section-title" style={{ marginBottom: 14 }}>Progreso físico</div>
               <dl className="data-list">
-                <Datum label="Primer peso" value={measurements.length > 0 ? `${measurements[measurements.length - 1]?.weight_kg ?? '—'} kg` : '—'} />
-                <Datum label="Último peso" value={latestM?.weight_kg != null ? `${latestM.weight_kg} kg` : '—'} />
+                <Datum label="Primer peso" value={firstWeight ? `${num(firstWeight.kg)} kg` : '—'} />
+                <Datum label="Último peso" value={lastWeight ? `${num(lastWeight.kg)} kg` : '—'} />
                 <Datum label="Variación" value={
-                  measurements.length >= 2 && latestM?.weight_kg != null && measurements[measurements.length - 1]?.weight_kg != null
-                    ? `${(latestM.weight_kg - measurements[measurements.length - 1]!.weight_kg!).toFixed(1)} kg`
-                    : '—'
+                  weights.length >= 2 ? `${num(Math.round((lastWeight.kg - firstWeight.kg) * 10) / 10)} kg` : '—'
                 } />
-                <Datum label="% Grasa actual" value={latestM?.body_fat_pct != null ? `${latestM.body_fat_pct}%` : '—'} />
+                <Datum label="% Grasa actual" value={lastFat != null ? `${num(lastFat)}%` : '—'} />
               </dl>
             </div>
           </div>
@@ -1266,7 +1272,7 @@ function WaiverTab({
       )}
     </div>
 
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 20 }}>
+    <div className="split-grid" style={{ '--side': '360px' } as React.CSSProperties}>
 
       {/* Status card */}
       <div className="card">
@@ -1312,7 +1318,7 @@ function WaiverTab({
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6, padding: '12px 14px', borderRadius: 8, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
               La firma se solicitará automáticamente al alumno la próxima vez que abra la app mobile, si tenés el deslinde configurado y activo en{' '}
-              <a href="/settings/waiver" style={{ color: 'var(--primary)' }}>Settings → Deslinde</a>.
+              <a href="/settings/waiver" style={{ color: 'var(--primary)' }}>Configuración → Deslinde</a>.
             </div>
           </div>
         )}

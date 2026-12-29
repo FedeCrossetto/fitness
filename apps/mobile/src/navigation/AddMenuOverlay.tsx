@@ -24,7 +24,7 @@ const ACTIONS: AddAction[] = [
   {
     key: 'meal',
     icon: 'restaurant-outline',
-    navigate: (n) => { if (!needsPro('nutrition')) n.navigate('Nutrition', { screen: 'MealsDay', params: { add: true } }); },
+    navigate: (n) => { if (!needsPro('nutrition')) n.navigate('Tabs', { screen: 'NutritionTab', params: { screen: 'MealsDay', params: { add: true }, pop: true } }); },
   },
   {
     key: 'water',

@@ -1,3 +1,4 @@
+import { muscleName } from '@reset-fitness/shared';
 import type { Language } from '@reset-fitness/shared';
 
 /** Contenido localizado de un ejercicio. El catálogo guarda ambos idiomas en
@@ -26,6 +27,6 @@ export function localizedExercise(exercise: ExerciseLike, locale: Language): Loc
   return {
     name: pick?.name || exercise.name || '—',
     instructions: pick?.instructions?.length ? pick.instructions : (exercise.instructions ?? []),
-    muscle: pick?.muscle || exercise.target_muscles?.[0] || exercise.body_part || '—',
+    muscle: muscleName(pick?.muscle || exercise.target_muscles?.[0] || exercise.body_part || '—', locale),
   };
 }

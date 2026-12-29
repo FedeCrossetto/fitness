@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui';
 import { APP_TERMS_URL } from '@reset-fitness/shared';
 import type { Language } from '@reset-fitness/shared';
 import {
-  GridIcon, BrushIcon, UsersIcon, LogOutIcon,
+  GridIcon, MenuIcon, BrushIcon, UsersIcon, LogOutIcon,
   GroupsIcon, CreditCardIcon,
   DumbbellIcon, NutritionIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon,
   MegaphoneIcon, TrophyIcon, PuzzleIcon, BookOpenIcon,
@@ -48,6 +48,14 @@ function Avatar({ name, url, size = 'md', title }: { name?: string | null; url?:
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
+
+const NARROW = '(max-width: 820px)';
+const watchNarrow = (notify: () => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+};
+const useNarrow = (): boolean => useSyncExternalStore(watchNarrow, () => window.matchMedia(NARROW).matches);
 
 export function Layout(): React.JSX.Element {
   const { profile, signOut, isAdmin, isTrainer } = useAuth();
@@ -130,7 +138,18 @@ export function Layout(): React.JSX.Element {
     },
   ];
 
-  const sc = sidebarCollapsed;
+  // En el celular el menú va por encima, y se cierra al elegir una pantalla.
+  const narrow = useNarrow();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [location.pathname, narrow]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  const sc = !narrow && sidebarCollapsed;
 
   const handleSignOut = () => {
     if (sc) {
@@ -154,7 +173,8 @@ export function Layout(): React.JSX.Element {
         }}
         onCancel={() => setSignOutOpen(false)}
       />
-      <aside className={`sidebar${sc ? ' sidebar--collapsed' : ''}`}>
+      {narrow && menuOpen ? <div className="sidebar-scrim" onClick={() => setMenuOpen(false)} /> : null}
+      <aside className={`sidebar${sc ? ' sidebar--collapsed' : ''}${menuOpen ? ' sidebar--open' : ''}`} inert={narrow && !menuOpen}>
 
         {/* Brand + collapse toggle row */}
         <div className="sidebar-top">
@@ -174,7 +194,7 @@ export function Layout(): React.JSX.Element {
           </NavLink>
           <button
             className="sidebar-collapse-btn"
-            onClick={toggleSidebar}
+            onClick={narrow ? () => setMenuOpen(false) : toggleSidebar}
             title={sc ? t.web.expand : t.web.collapse}
             aria-label={sc ? t.web.expand : t.web.collapse}
           >
@@ -257,6 +277,9 @@ export function Layout(): React.JSX.Element {
       <main className="main">
         {/* Topbar */}
         <div className="topbar">
+          <button type="button" className="topbar-menu" onClick={() => setMenuOpen(true)} aria-label={t.web.open_menu} aria-expanded={menuOpen}>
+            <MenuIcon size={20} />
+          </button>
           <div className="topbar-spacer" />
           <div className="topbar-actions">
             <div className="topbar-user" onClick={() => navigate('/settings')} role="button" tabIndex={0}>

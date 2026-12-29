@@ -12,6 +12,14 @@ const base = (size: number, className?: string) => ({
   className,
 });
 
+export function MenuIcon({ size = 18, className }: IconProps): React.JSX.Element {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
 export function GridIcon({ size = 18, className }: IconProps): React.JSX.Element {
   return (
     <svg {...base(size, className)}>

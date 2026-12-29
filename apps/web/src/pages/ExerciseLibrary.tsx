@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { ExerciseRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/useToast';
@@ -41,7 +42,7 @@ export function ExerciseLibraryPage(): React.JSX.Element {
     const withName = results.map((ex) => ({ ex, label: localizedExercise(ex, language).name }));
     const list = !q
       ? withName
-      : withName.filter(({ ex, label }) => label.toLowerCase().includes(q) || ex.name.toLowerCase().includes(q));
+      : withName.filter(({ ex, label }) => matchesSearch(q, label, ex.name));
     return list.sort((a, b) => a.label.localeCompare(b.label));
   }, [results, query, language]);
 

@@ -197,9 +197,12 @@ export function WorkoutPost({
   const lines: ExerciseLine[] = useMemo(() => {
     const detail = w.session_detail;
     if (detail && detail.exercises.length > 0) {
-      return detail.exercises.map((ex) => ({
+      const done = (ex: (typeof detail.exercises)[number]) => ex.sets.filter((s) => s.completed).length;
+      // Lo que quedó sin hacer no se cuenta; si no marcó nada, se muestra lo planificado.
+      const anyDone = detail.exercises.some((ex) => done(ex) > 0);
+      return detail.exercises.filter((ex) => !anyDone || done(ex) > 0).map((ex) => ({
         name: ex.exerciseName,
-        sets: ex.sets.filter((s) => s.completed).length || ex.sets.length || ex.targetSets,
+        sets: anyDone ? done(ex) : ex.sets.length || ex.targetSets,
         imageUrl: ex.imageUrl,
         hasRecord: sessionRecords(ex).size > 0,
       }));
@@ -280,7 +283,7 @@ export function WorkoutPost({
 
       {lines.length > 0 && (
         <div className="wp-ex-list">
-          <div className="wp-ex-label">Workout</div>
+          <div className="wp-ex-label">Ejercicios</div>
           {visible.map((ex, i) => (
             <div key={`${w.id}-${i}`} className="wp-ex">
               {ex.imageUrl ? (
@@ -288,7 +291,7 @@ export function WorkoutPost({
               ) : (
                 <span className="wp-ex-thumb wp-ex-thumb--empty" aria-hidden />
               )}
-              <span className="wp-ex-name">{ex.sets} sets · {ex.name}{ex.hasRecord && <span title="Récord"> 🏆</span>}</span>
+              <span className="wp-ex-name">{ex.sets} {ex.sets === 1 ? 'serie' : 'series'} · {ex.name}{ex.hasRecord && <span title="Récord"> 🏆</span>}</span>
             </div>
           ))}
           {hidden > 0 && (
@@ -304,7 +307,7 @@ export function WorkoutPost({
 
       {(likeCount > 0 || comments.length > 0) && (
         <div className="wp-counts">
-          <span>{likeCount} like{likeCount === 1 ? '' : 's'}</span>
+          <span>{likeCount} me gusta</span>
           <span>{comments.length} comentario{comments.length === 1 ? '' : 's'}</span>
         </div>
       )}

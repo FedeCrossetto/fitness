@@ -36,7 +36,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Goals'>;
 const GOAL_NAV: Partial<Record<GoalType, (nav: Props['navigation']) => void>> = {
   hydration: (nav) => nav.navigate('Hydration'),
   training: (nav) => nav.getParent()?.navigate('TrainingTab', { screen: 'Program' }),
-  meals: (nav) => { if (!needsPro('nutrition')) nav.getParent()?.navigate('Nutrition', { screen: 'LogMeal', initial: false }); },
+  meals: (nav) => { if (!needsPro('nutrition')) nav.getParent()?.navigate('NutritionTab', { screen: 'LogMeal', initial: false }); },
 };
 
 export function GoalsScreen({ navigation }: Props): React.JSX.Element {

@@ -18,19 +18,21 @@ export const EQUIPMENT_LABELS: Record<EquipmentKind, { es: string; en: string }>
 const BY_WORD: [RegExp, EquipmentKind][] = [
   [/suspension|\btrx\b/, 'suspension'],
   [/kettlebell/, 'kettlebell'],
-  [/dumbbell/, 'dumbbell'],
+  [/dumbbell|mancuerna/, 'dumbbell'],
   [/\bbands?\b|resistance/, 'band'],
   [/machine|smith|pec deck|iso-lateral|treadmill|elliptical|air bike|spinning|assisted/, 'machine'],
   [/cable|pulldown|pushdown|pressdown/, 'cable'],
   [/barbell|e-z curl|ez bar|landmine|t-bar|t bar|zercher|pendlay/, 'barbell'],
-  [/body ?only|bodyweight/, 'none'],
+  [/body ?only|bodyweight|peso corporal|barra fija/, 'none'],
+  [/\bbarra\b/, 'barbell'],
+  [/weighted/, 'other'],
 ];
 
-/** Con qué se hace: la etiqueta del catálogo o, si falta, lo que dice el nombre en inglés. */
+/** Con qué se hace: lo que el nombre en inglés aclara entre paréntesis, la etiqueta del catálogo o el resto del nombre. */
 export function equipmentKind(equipment: string[] | null | undefined, name: string): EquipmentKind {
   const find = (text: string) => BY_WORD.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
   const tags = equipment ?? [];
-  const tagged = find(tags.join(' ')) ?? find(name);
+  const tagged = find(/\(([^)]*)\)/.exec(name)?.[1] ?? '') ?? find(tags.join(' ')) ?? find(name);
   if (tagged) return tagged;
   // Una barra de dominadas o un banco no es "equipo" para quien filtra.
   if (tags.length > 0 && !tags.every((tag) => /pull-up bar|bench/i.test(tag))) return 'other';

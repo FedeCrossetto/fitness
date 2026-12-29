@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  SET_TYPES, SET_TYPE_COLORS, SET_TYPE_LABELS, cardioEstimatedMinutes, createDefaultCardioPlan, parseCardioPlan, setBadges, type CardioPlan, type SetType,
+  SET_TYPES, SET_TYPE_COLORS, SET_TYPE_LABELS, cardioEstimatedMinutes, createDefaultCardioPlan, parseCardioPlan, setBadges, type CardioPlan, type SetType, EQUIPMENT_KINDS, EQUIPMENT_LABELS, MUSCLE_FILTERS, equipmentKind, matchesSearch,
 } from '@reset-fitness/shared';
 import type { ExerciseRow, Json, TrainingDayRow, TrainingPhaseRow, WorkoutExerciseRow, WorkoutRow, WorkoutSet } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
@@ -345,7 +345,7 @@ export function RoutineEditorPage(): React.JSX.Element {
         </span>
       </div>
 
-      <div className="prog-editor-grid" style={{ gridTemplateColumns: 'minmax(0,1fr) 360px' }}>
+      <div className="prog-editor-grid prog-editor-grid--wide">
         <div data-routine-drop className="routine-drop-col">
           <div className="field-label">Título de la rutina</div>
           <input
@@ -1042,22 +1042,13 @@ function ExercisePickerPanel({
     return () => { active = false; };
   }, []);
 
-  const equipmentOpts = useMemo(
-    () => Array.from(new Set(results.flatMap((e) => e.equipment ?? []))).sort(),
-    [results],
-  );
-  const muscleOpts = useMemo(
-    () => Array.from(new Set(results.map((e) => localizedExercise(e, language).muscle).filter((m) => m && m !== '—'))).sort(),
-    [results, language],
-  );
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return results
       .map((ex) => ({ ex, loc: localizedExercise(ex, language) }))
       .filter(({ ex, loc }) =>
-        (!q || loc.name.toLowerCase().includes(q) || ex.name.toLowerCase().includes(q)) &&
-        (!equipment || (ex.equipment ?? []).includes(equipment)) &&
-        (!muscle || loc.muscle === muscle))
+        matchesSearch(query, loc.name, ex.name) &&
+        (!equipment || equipmentKind(ex.equipment, ex.name) === equipment) &&
+        (!muscle || (ex.target_muscles ?? []).includes(muscle)))
       .sort((a, b) => a.loc.name.localeCompare(b.loc.name));
   }, [results, query, language, equipment, muscle]);
 
@@ -1071,11 +1062,11 @@ function ExercisePickerPanel({
       <div className="picker-filters">
         <select className="picker-select" value={equipment} onChange={(e) => setEquipment(e.target.value)}>
           <option value="">Equipo</option>
-          {equipmentOpts.map((op) => <option key={op} value={op}>{op}</option>)}
+          {EQUIPMENT_KINDS.map((kind) => <option key={kind} value={kind}>{EQUIPMENT_LABELS[kind][language]}</option>)}
         </select>
         <select className="picker-select" value={muscle} onChange={(e) => setMuscle(e.target.value)}>
           <option value="">Músculos</option>
-          {muscleOpts.map((op) => <option key={op} value={op}>{op}</option>)}
+          {MUSCLE_FILTERS.map((m) => <option key={m.value} value={m.value}>{m[language]}</option>)}
         </select>
       </div>
       <div className="search-field" style={{ width: '100%', marginBottom: 12 }}>

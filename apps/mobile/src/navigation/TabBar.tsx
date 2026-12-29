@@ -32,10 +32,11 @@ const TAB_META: Record<string, { label: 'home' | 'training' | 'nutrition' | 'pro
 const TAB_ROOT_SCREEN: Partial<Record<string, string>> = {
   HomeTab:      'HomeMain',
   TrainingTab:  'Program',
+  NutritionTab: 'MealsDay',
   ProfileTab:   'ProfileMain',
 };
 
-const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession', 'CardioSession', 'YearReview', 'SharedWorkout', 'ProgramOffer'];
+const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSession', 'CardioSession', 'YearReview', 'SharedWorkout', 'ProgramOffer', 'FoodDetail', 'BarcodeScanner', 'VoiceLog', 'LogMeal'];
 
 /** Padding horizontal interno de la fila (debe coincidir con styles.row). */
 const ROW_PAD = spacing.sm;
@@ -163,9 +164,8 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     const route = state.routes[index];
     if (!route || route.name === 'AddTab') return;
     hapticSelect();
-    if (route.name === 'NutritionTab') {
+    if (route.name === 'NutritionTab' && needsPro('nutrition')) {
       pos.value = withSpring(state.index, HL_SPRING);
-      if (!needsPro('nutrition')) navigation.navigate('Nutrition');
       return;
     }
     const isFocused = state.index === index;

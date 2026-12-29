@@ -136,7 +136,7 @@ export function WaiverSettingsPage(): React.JSX.Element {
   return (
     <div>
       {/* Header */}
-      <Link to="/settings" className="back-link">← Volver a Settings</Link>
+      <Link to="/settings" className="back-link">← Volver a Configuración</Link>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h1 className="page-title" style={{ marginBottom: 4 }}>Deslinde de Responsabilidad</h1>
@@ -164,7 +164,7 @@ export function WaiverSettingsPage(): React.JSX.Element {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20, marginTop: 20 }}>
+      <div className="split-grid" style={{ '--side': '320px', marginTop: 20 } as React.CSSProperties}>
 
         {/* Editor */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

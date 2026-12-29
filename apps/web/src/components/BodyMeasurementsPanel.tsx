@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { BodyMeasurementRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/useToast';
@@ -93,7 +94,7 @@ function MeasureLineChart({ points, unit }: { points: Point[]; unit: string }): 
         <>
           <line x1={x(hi)} x2={x(hi)} y1={padT} y2={H - padB} stroke="var(--accent)" strokeWidth={1.4} strokeDasharray="4 3" opacity={0.4} />
           <rect x={ttX - 66} y={y(hp.value) - 46} width={132} height={34} rx={7} fill="var(--text-primary)" />
-          <text x={ttX} y={y(hp.value) - 30} textAnchor="middle" fontSize={12.5} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value} {unit}</text>
+          <text x={ttX} y={y(hp.value) - 30} textAnchor="middle" fontSize={12.5} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value.toLocaleString('es-AR')} {unit}</text>
           <text x={ttX} y={y(hp.value) - 17} textAnchor="middle" fontSize={10.5} fill="rgba(255,255,255,0.7)" fontFamily="inherit">{fmtDate(hp.date)}</text>
         </>
       )}
@@ -128,7 +129,7 @@ export function BodyMeasurementsPanel({ clientId }: { clientId: string }): React
   const last = points.length ? points[points.length - 1].value : null;
   const filteredMeasures = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? MEASURES.filter((m) => m.label.toLowerCase().includes(q)) : MEASURES;
+    return q ? MEASURES.filter((m) => matchesSearch(q, m.label)) : MEASURES;
   }, [search]);
 
   const historyDesc = useMemo(() => [...points].reverse(), [points]);
@@ -164,7 +165,7 @@ export function BodyMeasurementsPanel({ clientId }: { clientId: string }): React
               {last != null ? (
                 <div style={{ marginTop: 2 }}>
                   <span className="muted" style={{ fontSize: 12 }}>Último</span>
-                  <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{last} <span style={{ fontSize: 15, color: 'var(--text-tertiary)' }}>{measure.unit}</span></div>
+                  <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{last.toLocaleString('es-AR')} <span style={{ fontSize: 15, color: 'var(--text-tertiary)' }}>{measure.unit}</span></div>
                 </div>
               ) : <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Sin registros todavía</div>}
             </div>
@@ -183,7 +184,7 @@ export function BodyMeasurementsPanel({ clientId }: { clientId: string }): React
                 {historyDesc.map((p) => (
                   <tr key={p.date}>
                     <td>{fmtDate(p.date)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 650 }}>{p.value} {measure.unit}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 650 }}>{p.value.toLocaleString('es-AR')} {measure.unit}</td>
                   </tr>
                 ))}
               </tbody>

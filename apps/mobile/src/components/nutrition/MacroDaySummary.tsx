@@ -1,133 +1,59 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, spacing, useThemedStyles, useTheme } from '../../theme';
-import { formatShortDate, isTodayDate } from '../../lib/dates';
+import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../stores/i18nStore';
 import { AppText } from '../common/AppText';
-import { MacroSegmentBar } from './MacroSegmentBar';
-import { MacroSegmentRing, NUTRITION_MACRO_COLORS } from './MacroSegmentRing';
-import { nutritionCardStyle } from './nutritionTheme';
 import type { MacroTotals } from '../../stores/nutritionStore';
 
 interface MacroDaySummaryProps {
-  /** Día que se está viendo (YYYY-MM-DD). */
-  date: string;
   totals: MacroTotals;
-  kcalGoal: number;
-  macroGoals: { protein: number; carbs: number; fat: number };
+  goals: MacroTotals;
 }
 
-export function MacroDaySummary({
-  date,
-  totals,
-  kcalGoal,
-  macroGoals,
-}: MacroDaySummaryProps): React.JSX.Element {
-  const { colors, isDark } = useTheme();
+/** Calorías y macros del día contra el objetivo. */
+export function MacroDaySummary({ totals, goals }: MacroDaySummaryProps): React.JSX.Element {
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
-  const macroRows = useMemo(
-    () => [
-      { key: 'carbs' as const, label: t.nutrition.carbs_label, color: NUTRITION_MACRO_COLORS.carbs, goalKey: 'carbs' as const },
-      { key: 'protein' as const, label: t.nutrition.proteins_label, color: NUTRITION_MACRO_COLORS.protein, goalKey: 'protein' as const },
-      { key: 'fat' as const, label: t.nutrition.fats_label, color: NUTRITION_MACRO_COLORS.fat, goalKey: 'fat' as const },
-    ],
-    [t],
+  const bar = (value: number, goal: number, tall = false) => (
+    <View style={[styles.track, tall && styles.tall]}>
+      <View style={[styles.fill, { width: `${goal > 0 ? Math.min(100, (value / goal) * 100) : 0}%` }]} />
+    </View>
   );
 
   return (
-    <View style={[styles.module, nutritionCardStyle(colors, isDark)]}>
-      <View style={styles.row}>
-        <MacroSegmentRing totals={totals} macroGoals={macroGoals} size={168} strokeWidth={8}>
-          <View style={styles.dayPill}>
-            <AppText variant="caps11" color={colors.text.tertiary}>
-              {isTodayDate(date) ? t.ui.today : formatShortDate(date)}
+    <View style={styles.wrap}>
+      <View style={styles.kcal}>
+        <AppText variant="metricMedium" color={colors.text.primary}>{Math.round(totals.kcal)}</AppText>
+        <AppText variant="body14" color={colors.text.tertiary}>/ {goals.kcal} kcal</AppText>
+      </View>
+      {bar(totals.kcal, goals.kcal, true)}
+      <View style={styles.macros}>
+        {([
+          ['protein', t.nutrition.proteins_label],
+          ['carbs', t.nutrition.carbs_label],
+          ['fat', t.nutrition.fats_label],
+        ] as const).map(([key, label]) => (
+          <View key={key} style={styles.macro} accessible accessibilityLabel={`${label}: ${Math.round(totals[key])} / ${goals[key]} g`}>
+            <AppText variant="body13" color={colors.text.tertiary}>{label}</AppText>
+            <AppText variant="body14SemiBold" color={colors.text.primary}>
+              {Math.round(totals[key])}<AppText variant="body13" color={colors.text.tertiary}> / {goals[key]} g</AppText>
             </AppText>
+            {bar(totals[key], goals[key])}
           </View>
-          <View style={styles.kcalRow}>
-            <Ionicons name="nutrition-outline" size={20} color={colors.text.primary} />
-            <AppText variant="metricMedium" color={colors.text.primary} style={styles.kcalValue}>
-              {Math.round(totals.kcal)}
-            </AppText>
-          </View>
-          <AppText variant="body12" color={colors.text.secondary}>
-            {i18n(t.nutrition.kcal_goal, { n: kcalGoal })}
-          </AppText>
-        </MacroSegmentRing>
-
-        <View style={styles.macrosCol}>
-          {macroRows.map((row) => {
-            const value = totals[row.key];
-            const goal = macroGoals[row.goalKey];
-            const progress = goal > 0 ? value / goal : 0;
-            return (
-              <View key={row.key} style={styles.macroItem}>
-                <MacroSegmentBar progress={progress} color={row.color} trackColor={colors.border.default} />
-                <View style={styles.macroText}>
-                  <AppText variant="body14SemiBold" color={colors.text.primary}>
-                    {Math.round(value)}/{goal}g
-                  </AppText>
-                  <AppText variant="body13Medium" color={row.color}>
-                    {row.label}
-                  </AppText>
-                </View>
-              </View>
-            );
-          })}
-        </View>
+        ))}
       </View>
     </View>
   );
 }
 
-const createStyles = (colors: Colors) =>
-  StyleSheet.create({
-    module: {
-      borderRadius: 14,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      gap: spacing.md,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      width: '100%',
-    },
-    dayPill: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 3,
-      borderRadius: 999,
-      backgroundColor: colors.surface.elevated,
-      marginBottom: spacing.xxs,
-    },
-    kcalRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xxs,
-      marginBottom: 2,
-    },
-    kcalValue: {
-      lineHeight: 36,
-    },
-    macrosCol: {
-      flex: 1,
-      marginLeft: spacing.xxl,
-      paddingLeft: spacing.xl,
-      paddingRight: spacing.xxs,
-      gap: 12,
-      justifyContent: 'center',
-      alignItems: 'flex-end',
-    },
-    macroItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    macroText: {
-      gap: 2,
-      minWidth: 88,
-    },
-  });
+const createStyles = (colors: Colors) => StyleSheet.create({
+  wrap: { gap: spacing.sm },
+  kcal: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs },
+  track: { height: 4, borderRadius: radius.pill, backgroundColor: colors.surface.elevated, overflow: 'hidden' },
+  tall: { height: 8 },
+  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary.default },
+  macros: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xxs },
+  macro: { flex: 1, gap: spacing.xxs },
+});

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { SET_TYPE_COLORS, estimateOneRm, isWorkingSet, setBadges, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { SET_TYPE_COLORS, estimateOneRm, isWorkingSet, setBadges, type WorkoutSessionSet, matchesSearch } from '@reset-fitness/shared';
 import type { WorkoutLogRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 
@@ -46,7 +46,7 @@ function LineChart({ points, unit }: { points: StatPoint[]; unit: string }): Rea
       {hp && (
         <>
           <rect x={ttX - 58} y={y(hp.value) - 42} width={116} height={30} rx={7} fill="var(--text-primary)" />
-          <text x={ttX} y={y(hp.value) - 27} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value} {unit}</text>
+          <text x={ttX} y={y(hp.value) - 27} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value.toLocaleString('es-AR')} {unit}</text>
           <text x={ttX} y={y(hp.value) - 15} textAnchor="middle" fontSize={9.5} fill="rgba(255,255,255,0.7)" fontFamily="inherit">{fmtShort(parseIsoDateLocal(hp.date))}</text>
         </>
       )}
@@ -92,7 +92,7 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? exercises.filter((e) => e.name.toLowerCase().includes(q)) : exercises;
+    return q ? exercises.filter((e) => matchesSearch(q, e.name)) : exercises;
   }, [exercises, search]);
 
   const { weightSeries, oneRmSeries, volumeSeries, history, exName } = useMemo(() => {
@@ -157,19 +157,19 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
             <div className="exs-stat-block">
               <div className="exs-stat-title">Peso</div>
               <div className="muted" style={{ fontSize: 12 }}>Peso máximo</div>
-              <div className="exs-stat-value">{heaviest != null ? `${heaviest} kg` : '—'}</div>
+              <div className="exs-stat-value">{heaviest != null ? `${heaviest.toLocaleString('es-AR')} kg` : '—'}</div>
               <LineChart points={weightSeries} unit="kg" />
             </div>
             <div className="exs-stat-block">
               <div className="exs-stat-title">1RM estimado</div>
               <div className="muted" style={{ fontSize: 12 }}>Mejor 1RM</div>
-              <div className="exs-stat-value">{best1rm != null ? `${best1rm} kg` : '—'}</div>
+              <div className="exs-stat-value">{best1rm != null ? `${best1rm.toLocaleString('es-AR')} kg` : '—'}</div>
               <LineChart points={oneRmSeries} unit="kg" />
             </div>
             <div className="exs-stat-block">
               <div className="exs-stat-title">Volumen por serie</div>
               <div className="muted" style={{ fontSize: 12 }}>Mejor serie</div>
-              <div className="exs-stat-value">{bestVol != null ? `${bestVol} kg` : '—'}</div>
+              <div className="exs-stat-value">{bestVol != null ? `${bestVol.toLocaleString('es-AR')} kg` : '—'}</div>
               <LineChart points={volumeSeries} unit="kg" />
             </div>
           </>
@@ -184,7 +184,7 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
                 {h.sets.map((s, n) => (
                   <div key={s.id} className="exs-set-row">
                     <span className="exs-set-num" style={s.type && s.type !== 'normal' ? { color: SET_TYPE_COLORS[s.type] } : undefined}>{setBadges(h.sets)[n]}</span>
-                    <span>{s.weightKg != null && s.reps != null ? `${s.weightKg}kg × ${s.reps} reps` : '—'}</span>
+                    <span>{s.weightKg != null && s.reps != null ? `${s.weightKg.toLocaleString('es-AR')} kg × ${s.reps} reps` : '—'}</span>
                     {s.rpe ? <span className="muted">RPE {String(s.rpe).replace('.', ',')}</span> : null}
                   </div>
                 ))}

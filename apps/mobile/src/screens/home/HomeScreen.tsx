@@ -112,7 +112,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined;
   const openGoal = (goal: DailyGoalRow) => {
     if (goal.goal_type === 'training') tabs?.navigate('TrainingTab', { screen: 'Program' });
-    else if (goal.goal_type === 'meals') { if (!needsPro('nutrition')) tabs?.navigate('Nutrition'); }
+    else if (goal.goal_type === 'meals') { if (!needsPro('nutrition')) tabs?.navigate('NutritionTab', { screen: 'MealsDay', pop: true }); }
     else if (goal.goal_type === 'hydration') navigation.navigate('Hydration');
     else if (goal.goal_type === 'steps') tabs?.navigate('ProfileTab', { screen: 'IntegrationSettings', initial: false });
     else navigation.navigate('Goals');

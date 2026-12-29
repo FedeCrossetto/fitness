@@ -3,15 +3,17 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { planDayTotals, planForDate, sortPlan } from '@reset-fitness/shared';
 import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { AppText, CardSkeleton, ErrorState, IconButton, WeekStrip } from '../../components/common';
+import { AppText, CardSkeleton, ErrorState, HeaderAvatar, IconButton, WeekStrip } from '../../components/common';
 import { FoodSearchBar } from '../../components/nutrition/FoodSearchBar';
 import { FoodSearchSheet } from '../../components/nutrition/FoodSearchSheet';
 import { MacroDaySummary } from '../../components/nutrition/MacroDaySummary';
+import { MealPlanSection } from '../../components/nutrition/MealPlanSection';
 import { MealSectionActionsSheet } from '../../components/nutrition/MealSectionActionsSheet';
 import { MealSectionCard } from '../../components/nutrition/MealSectionCard';
 import { hapticSuccess, hapticTap } from '../../lib/haptics';
-import { isTodayDate, todayISO } from '../../lib/dates';
+import { isTodayDate, todayISO, toISODate } from '../../lib/dates';
 import { useSignedUrls } from '../../hooks/useSignedUrls';
 import { defaultMealTypeForNow, mealLabelKey, MEAL_TYPES } from '../../lib/meals';
 import { useAuthStore } from '../../stores/authStore';
@@ -36,6 +38,8 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
   const userId = session?.user.id;
 
   const meals = useNutritionStore((s) => s.meals);
+  const plan = useNutritionStore((s) => s.plan);
+  const loadPlan = useNutritionStore((s) => s.loadPlan);
   const myFoods = useNutritionStore((s) => s.myFoods);
   const loading = useNutritionStore((s) => s.loading);
   const error = useNutritionStore((s) => s.error);
@@ -63,6 +67,17 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
     [meals, activeDate],
   );
   const totals = useMemo(() => computeMacroTotals(dayMeals), [dayMeals]);
+  // Lo que el coach dejó para ese día, más lo que ya se marcó (aunque después lo haya pasado a otro día).
+  const { planned, done } = useMemo(() => {
+    const logs = new Map(dayMeals.flatMap((m) => (m.plan_meal_id ? [[m.plan_meal_id, m] as const] : [])));
+    const ids = new Set(planForDate(plan, activeDate).filter((item) => toISODate(new Date(item.created_at)) <= activeDate).map((item) => item.id));
+    return { planned: sortPlan(plan.filter((item) => ids.has(item.id) || logs.has(item.id))), done: logs };
+  }, [plan, dayMeals, activeDate]);
+  const goals = useMemo(() => planDayTotals(planned) ?? { kcal: kcalGoal, ...macroGoals }, [planned, kcalGoal, macroGoals]);
+  const ownMeals = useMemo(
+    () => dayMeals.filter((m) => !planned.some((item) => item.id === m.plan_meal_id)),
+    [dayMeals, planned],
+  );
   const photoUrls = useSignedUrls('meal-photos', dayMeals.flatMap((meal) => meal.photo_url ?? []));
 
   const [refreshing, setRefreshing] = useState(false);
@@ -74,18 +89,14 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
     if (!userId) return;
     void loadDay(userId, activeDate);
     void loadMyFoods(userId);
-  }, [userId, activeDate, loadDay, loadMyFoods]);
+    void loadPlan(userId);
+  }, [userId, activeDate, loadDay, loadMyFoods, loadPlan]);
 
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
-
-  useEffect(() => {
-    if (!userId) return;
-    void loadDay(userId, activeDate);
-  }, [userId, activeDate, loadDay]);
 
   useEffect(() => {
     if (canEditDay) return;
@@ -96,9 +107,9 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
   const onRefresh = useCallback(async () => {
     if (!userId) return;
     setRefreshing(true);
-    await Promise.all([loadDay(userId, activeDate), loadMyFoods(userId)]);
+    await Promise.all([loadDay(userId, activeDate), loadMyFoods(userId), loadPlan(userId)]);
     setRefreshing(false);
-  }, [userId, activeDate, loadDay, loadMyFoods]);
+  }, [userId, activeDate, loadDay, loadMyFoods, loadPlan]);
 
   const hasOffData = dayMeals.some((m) => m.openfoodfacts_code !== null);
   const showSkeletons = loading && dayMeals.length === 0;
@@ -114,9 +125,12 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
   const add = route.params?.add;
   useEffect(() => {
     if (!add) return;
-    const timer = setTimeout(() => openSearch(defaultMealTypeForNow()), 450);
+    const timer = setTimeout(() => {
+      navigation.setParams({ add: undefined });
+      openSearch(defaultMealTypeForNow());
+    }, 450);
     return () => clearTimeout(timer);
-  }, [add, openSearch]);
+  }, [add, openSearch, navigation]);
 
   const editMeal = (meal: MealLogRow) => {
     navigation.navigate('FoodDetail', { mealType: meal.meal_type, mealLogId: meal.id });
@@ -133,7 +147,7 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
     })();
   };
 
-  const actionsMeals = actionsMealType ? dayMeals.filter((m) => m.meal_type === actionsMealType) : [];
+  const actionsMeals = actionsMealType ? ownMeals.filter((m) => m.meal_type === actionsMealType) : [];
 
   const duplicateSectionMeals = (targetMealType: MealType) => {
     if (!userId || !actionsMealType) return;
@@ -166,7 +180,7 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.back} />
+          <HeaderAvatar />
           <AppText variant="h1" color={colors.text.primary} style={styles.headerTitle}>
             {t.nutrition.title}
           </AppText>
@@ -176,7 +190,7 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
 
         {!canEditDay ? (
           <AppText variant="body13" color={colors.text.tertiary} style={styles.readonlyHint}>
-            {t.nutrition.readonly_day_hint}
+            {activeDate > todayISO() ? t.nutrition.future_day_hint : t.nutrition.readonly_day_hint}
           </AppText>
         ) : null}
 
@@ -190,29 +204,37 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
           <ErrorState message={error ?? t.nutrition.load_meals_error} onRetry={load} />
         ) : (
           <>
-            {canEditDay ? (
-              <View style={styles.searchBlock}>
-                <FoodSearchBar
-                  placeholder={t.nutrition.search_foods}
-                  onPress={() => openSearch(defaultMealTypeForNow())}
-                />
+            <View style={styles.block}>
+              <MacroDaySummary totals={totals} goals={goals} />
+            </View>
+
+            {userId && planned.length > 0 ? (
+              <View style={styles.block}>
+                <MealPlanSection userId={userId} items={planned} done={done} photoUrls={photoUrls} readOnly={!canEditDay} />
               </View>
             ) : null}
 
-            <View style={styles.summaryBlock}>
-              <MacroDaySummary date={activeDate} totals={totals} kcalGoal={kcalGoal} macroGoals={macroGoals} />
-            </View>
+            {canEditDay ? (
+              <View style={[styles.block, styles.search]}>
+                <View style={styles.headerTitle}>
+                  <FoodSearchBar
+                    placeholder={t.nutrition.search_foods}
+                    onPress={() => openSearch(defaultMealTypeForNow())}
+                  />
+                </View>
+                <IconButton icon="camera-outline" size={22} onPress={() => navigation.navigate('LogMeal')} accessibilityLabel={t.nutrition.log_title} />
+              </View>
+            ) : null}
 
-            <View style={styles.mealsList}>
+            <View>
               {MEAL_TYPES.map((type) => {
-                const sectionMeals = dayMeals.filter((m) => m.meal_type === type);
-                // El pre entreno no es de todos los días: aparece cuando hay algo cargado.
-                if (type === 'PRE' && sectionMeals.length === 0) return null;
+                const sectionMeals = ownMeals.filter((m) => m.meal_type === type);
+                // El pre entreno no es de todos los días: aparece cuando hay algo cargado. En otro día, solo lo registrado.
+                if ((type === 'PRE' || !canEditDay) && sectionMeals.length === 0) return null;
                 return (
                   <MealSectionCard
                     key={type}
                     title={t.nutrition[mealLabelKey(type)]}
-                    mealType={type}
                     meals={sectionMeals}
                     myFoods={myFoods}
                     photoUrls={photoUrls}
@@ -265,7 +287,6 @@ const createStyles = (colors: Colors) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
       gap: spacing.sm,
       marginBottom: spacing.lg,
     },
@@ -273,14 +294,7 @@ const createStyles = (colors: Colors) =>
     readonlyHint: {
       marginBottom: spacing.md,
     },
-    summaryBlock: {
-      marginBottom: spacing.md,
-    },
-    mealsList: {
-      gap: spacing.sm,
-    },
-    searchBlock: {
-      marginBottom: spacing.md,
-    },
+    block: { marginBottom: spacing.lg },
+    search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     attribution: { marginTop: spacing.xl },
   });

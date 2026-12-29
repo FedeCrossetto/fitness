@@ -99,7 +99,7 @@ function WeightLine({ points }: { points: { date: string; value: number }[] }): 
       {hp && (
         <>
           <rect x={ttX - 60} y={y(hp.value) - 44} width={120} height={32} rx={7} fill="var(--text-primary)" />
-          <text x={ttX} y={y(hp.value) - 29} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value} kg</text>
+          <text x={ttX} y={y(hp.value) - 29} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff" fontFamily="inherit">{hp.value.toLocaleString('es-AR')} kg</text>
           <text x={ttX} y={y(hp.value) - 17} textAnchor="middle" fontSize={10} fill="rgba(255,255,255,0.7)" fontFamily="inherit">{fmtLong(hp.date)}</text>
         </>
       )}
@@ -216,7 +216,7 @@ export function ClientOverview({ clientId, goal, phone, createdAt, level, planWe
   const activities = useMemo(() => {
     const items: { date: string; icon: string; text: string }[] = [];
     for (const l of logs.slice(-8)) items.push({ date: l.date, icon: '🏋️', text: `Completó ${l.workout_name}` });
-    for (const mrow of measures.slice(-6)) if (mrow.weight_kg != null) items.push({ date: mrow.date, icon: '⚖️', text: `Registró peso: ${mrow.weight_kg} kg` });
+    for (const mrow of measures.slice(-6)) if (mrow.weight_kg != null) items.push({ date: mrow.date, icon: '⚖️', text: `Registró peso: ${mrow.weight_kg.toLocaleString('es-AR')} kg` });
     for (const p of photos) items.push({ date: (p.recorded_at ?? p.created_at).slice(0, 10), icon: '📸', text: 'Subió una foto de progreso' });
     return items.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 9);
   }, [logs, measures, photos]);
@@ -259,8 +259,8 @@ export function ClientOverview({ clientId, goal, phone, createdAt, level, planWe
             <Stat title="Volumen por semana">
               <BarChart bars={volumeBars} unit="kg" fmt={(v) => `${v.toLocaleString('es-AR')} kg`} />
             </Stat>
-            <Stat title="Sets por semana">
-              <BarChart bars={setBars} unit="sets" fmt={(v) => `${v} sets`} />
+            <Stat title="Series por semana">
+              <BarChart bars={setBars} unit="series" fmt={(v) => `${v} ${v === 1 ? 'serie' : 'series'}`} />
             </Stat>
             <Stat title="Duración promedio por semana">
               <BarChart bars={durationBars} unit="min" fmt={(v) => `${v} min`} />

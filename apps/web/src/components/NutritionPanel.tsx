@@ -3,6 +3,7 @@ import type { HydrationLogRow, MealLogRow, MealType } from '@reset-fitness/share
 import { supabase } from '@/lib/supabase';
 import { Ring, AreaChart } from '@/components/charts';
 import { Lightbox } from '@/components/ui';
+import { MEAL_LABEL, MealPlanPanel } from '@/components/MealPlanPanel';
 import { brand } from '@/theme/brand';
 
 function parseIsoDateLocal(iso: string): Date {
@@ -17,10 +18,11 @@ function todayIso(): string {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
-const MEAL_LABEL: Record<MealType, string> = { PRE: 'Pre entreno', DES: 'Desayuno', ALM: 'Almuerzo', MER: 'Merienda', CEN: 'Cena', COL: 'Colación' };
+const liters = (ml: number): string => (ml / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+
 const MEAL_ORDER: MealType[] = ['PRE', 'DES', 'ALM', 'MER', 'CEN', 'COL'];
 
-export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.Element {
+export function NutritionPanel({ clientId, freeTier }: { clientId: string; freeTier: boolean }): React.JSX.Element {
   const [meals, setMeals] = useState<MealLogRow[]>([]);
   const [hydration, setHydration] = useState<HydrationLogRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,6 +83,7 @@ export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.El
   return (
     <div className="nut-layout">
       <div className="nut-main">
+        <MealPlanPanel clientId={clientId} freeTier={freeTier} />
         <div className="section-title" style={{ marginBottom: 12 }}>Comidas registradas</div>
         {byDay.length === 0 ? (
           <div className="card"><p className="muted" style={{ margin: 0 }}>Sin comidas registradas.</p></div>
@@ -115,7 +118,7 @@ export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.El
                         <span className="nut-meal-thumb nut-meal-thumb--empty" aria-hidden />
                       )}
                       <span className="nut-meal-tag">{MEAL_LABEL[m.meal_type]}</span>
-                      <span className="nut-meal-title">{m.title ?? m.product_display_name ?? 'Comida'}</span>
+                      <span className="nut-meal-title">{m.title ?? m.product_display_name ?? 'Comida'}{m.plan_meal_id ? <span className="muted"> · Del plan</span> : null}</span>
                       <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{m.energy_kcal != null ? `${Math.round(m.energy_kcal)} kcal` : '—'}</span>
                     </div>
                   );
@@ -131,7 +134,7 @@ export function NutritionPanel({ clientId }: { clientId: string }): React.JSX.El
           <div className="section-title" style={{ marginBottom: 4 }}>Hidratación</div>
           <div className="sd-section-sub" style={{ marginBottom: 10 }}>Hoy</div>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <Ring pct={hydroPct} size={128} label={todayHydro ? `${(todayHydro.total_ml / 1000).toFixed(1)} / ${(todayHydro.goal_ml / 1000).toFixed(1)} L` : 'Sin registro'} />
+            <Ring pct={hydroPct} size={128} label={todayHydro ? `${liters(todayHydro.total_ml)} / ${liters(todayHydro.goal_ml)} L` : 'Sin registro'} />
           </div>
           {hydroSeries.length > 1 && (
             <div style={{ marginTop: 14 }}>

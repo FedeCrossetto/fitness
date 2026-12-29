@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getExercise3dModel } from '@reset-fitness/shared';
+import { getExercise3dModel, EQUIPMENT_LABELS, equipmentKind } from '@reset-fitness/shared';
 import type { ExerciseRow } from '@reset-fitness/shared/types/database';
 import { Exercise3DView } from '@/components/Exercise3DView';
 import { DumbbellIcon } from '@/components/icons';
@@ -29,7 +29,7 @@ export function ExerciseDetailModal({
   const loc = localizedExercise(exercise, language);
   const [failed3d, setFailed3d] = useState(false);
   const model3d = failed3d ? null : getExercise3dModel(exercise.metadata);
-  const equipment = exercise.equipment?.join(', ') || '—';
+  const equipment = EQUIPMENT_LABELS[equipmentKind(exercise.equipment, exercise.name)][language];
   const primaryMuscle = loc.muscle;
   const exerciseType = exercise.exercise_type ?? '—';
   const steps = loc.instructions;

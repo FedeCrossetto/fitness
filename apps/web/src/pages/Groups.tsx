@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { CommunityRow, ProfileRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -81,7 +82,7 @@ export function GroupsPage(): React.JSX.Element {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return groups ?? [];
-    return (groups ?? []).filter((g) => g.name.toLowerCase().includes(q));
+    return (groups ?? []).filter((g) => matchesSearch(q, g.name));
   }, [groups, search]);
 
   const toggleClient = (id: string) => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { ProfileRow, ProgramRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -123,7 +124,7 @@ export function AssignProgramModal({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return clients;
-    return clients.filter((c) => (c.full_name ?? '').toLowerCase().includes(q));
+    return clients.filter((c) => matchesSearch(q, c.full_name));
   }, [clients, search]);
 
   const withoutProgram = useMemo(

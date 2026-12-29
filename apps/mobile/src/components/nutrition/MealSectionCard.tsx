@@ -1,17 +1,15 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, radius, spacing, useThemedStyles, useTheme } from '../../theme';
+import { StyleSheet, View } from 'react-native';
+import { Colors, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText } from '../common/AppText';
+import { IconButton } from '../common/IconButton';
 import { MealFoodRow } from './MealFoodRow';
-import { computeSectionTotals, formatMacroSummaryLine } from './mealUiUtils';
-import { nutritionCardStyle } from './nutritionTheme';
+import { computeSectionTotals } from './mealUiUtils';
 import { useTranslation } from '../../stores/i18nStore';
-import type { FoodRow, MealLogRow, MealType } from '../../types/database';
+import type { FoodRow, MealLogRow } from '../../types/database';
 
 interface MealSectionCardProps {
   title: string;
-  mealType: MealType;
   meals: MealLogRow[];
   myFoods: FoodRow[];
   /** Direcciones temporales de las fotos, por ruta. */
@@ -24,128 +22,48 @@ interface MealSectionCardProps {
   onDeleteMeal: (mealId: string) => void;
 }
 
+/** Un momento del día (desayuno, almuerzo…) con lo que se registró. */
 export function MealSectionCard({
-  title,
-  readOnly = false,
-  onAdd,
-  onMenuPress,
-  onEditMeal,
-  onToggleIncluded,
-  onDeleteMeal,
-  meals,
-  myFoods,
-  photoUrls,
+  title, meals, myFoods, photoUrls, readOnly = false, onAdd, onMenuPress, onEditMeal, onToggleIncluded, onDeleteMeal,
 }: MealSectionCardProps): React.JSX.Element {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
-
-  const totals = useMemo(() => computeSectionTotals(meals), [meals]);
-  const brandByFoodId = useMemo(() => new Map(myFoods.map((f) => [f.id, f.brand])), [myFoods]);
-  const iconKeyByFoodId = useMemo(() => new Map(myFoods.map((f) => [f.id, f.icon_key])), [myFoods]);
+  const kcal = useMemo(() => Math.round(computeSectionTotals(meals).kcal), [meals]);
+  const foodById = useMemo(() => new Map(myFoods.map((f) => [f.id, f])), [myFoods]);
 
   return (
-    <View style={[styles.card, nutritionCardStyle(colors, isDark)]}>
+    <View style={styles.section}>
       <View style={styles.header}>
-        <AppText variant="body16SemiBold" color={colors.text.primary}>
-          {title}
-        </AppText>
-        {!readOnly ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.nutrition.meal_actions_subtitle}
-            onPress={onMenuPress}
-            hitSlop={8}
-            style={({ pressed }) => [styles.menuBtn, pressed && styles.menuBtnPressed]}
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={colors.text.secondary} />
-          </Pressable>
+        <AppText variant="body17SemiBold" color={colors.text.primary}>{title}</AppText>
+        <AppText variant="body13" color={colors.text.tertiary} style={styles.grow}>{meals.length > 0 ? `${kcal} kcal` : ''}</AppText>
+        {!readOnly && meals.length > 0 ? (
+          <IconButton icon="ellipsis-horizontal" size={18} onPress={onMenuPress} accessibilityLabel={`${t.nutrition.meal_actions_subtitle}: ${title}`} />
         ) : null}
+        {!readOnly ? <IconButton icon="add" size={22} onPress={onAdd} accessibilityLabel={`${t.nutrition.add_meal}: ${title}`} /> : null}
       </View>
-
-      <View style={styles.summaryRow}>
-        <Ionicons name="flame" size={14} color={colors.text.tertiary} />
-        <AppText variant="body13" color={colors.text.secondary}>
-          {formatMacroSummaryLine(totals)}
-        </AppText>
-      </View>
-
-      {meals.length > 0 ? (
-        <View style={styles.itemsBlock}>
-          {meals.map((meal, index) => (
-            <View key={meal.id}>
-              {index > 0 ? <View style={styles.divider} /> : null}
-              <MealFoodRow
-                meal={meal}
-                photoUrl={meal.photo_url ? photoUrls[meal.photo_url] : undefined}
-                brand={meal.food_id ? brandByFoodId.get(meal.food_id) : null}
-                iconKey={meal.icon_key ?? (meal.food_id ? iconKeyByFoodId.get(meal.food_id) : null)}
-                readOnly={readOnly}
-                onPress={() => onEditMeal(meal)}
-                onToggleIncluded={() => onToggleIncluded(meal.id)}
-                onDelete={() => onDeleteMeal(meal.id)}
-              />
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {!readOnly ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t.nutrition.add_meal}: ${title}`}
-          onPress={onAdd}
-          style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
-        >
-          <Ionicons name="add" size={22} color={colors.text.secondary} />
-        </Pressable>
-      ) : null}
+      {meals.map((meal) => {
+        const food = meal.food_id ? foodById.get(meal.food_id) : undefined;
+        return (
+          <MealFoodRow
+            key={meal.id}
+            meal={meal}
+            photoUrl={meal.photo_url ? photoUrls[meal.photo_url] : undefined}
+            brand={food?.brand}
+            iconKey={meal.icon_key ?? food?.icon_key}
+            readOnly={readOnly}
+            onPress={() => onEditMeal(meal)}
+            onToggleIncluded={() => onToggleIncluded(meal.id)}
+            onDelete={() => onDeleteMeal(meal.id)}
+          />
+        );
+      })}
     </View>
   );
 }
 
-const createStyles = (colors: Colors) =>
-  StyleSheet.create({
-    card: {
-      borderRadius: radius.lg,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.sm,
-      gap: spacing.sm,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    menuBtn: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface.elevated,
-    },
-    menuBtnPressed: { opacity: 0.75 },
-    summaryRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xxs,
-    },
-    itemsBlock: {
-      marginTop: spacing.xxs,
-    },
-    divider: {
-      height: 1,
-      backgroundColor: colors.border.subtle,
-    },
-    addBtn: {
-      marginTop: spacing.xxs,
-      height: 44,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface.elevated,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addBtnPressed: { opacity: 0.8 },
-  });
+const createStyles = (colors: Colors) => StyleSheet.create({
+  section: { paddingVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border.default },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  grow: { flex: 1 },
+});

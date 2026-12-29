@@ -53,7 +53,7 @@ export function ManualPaymentModal({
 
   useEffect(() => {
     if (!open) return;
-    setClientId(initialClientId ?? clients[0]?.id ?? '');
+    setClientId(initialClientId ?? (clients.length === 1 ? clients[0].id : ''));
     setPlanType(initialPlanType ?? 'base');
     setMonths(1);
     setOverrideAmount(false);
@@ -127,7 +127,8 @@ export function ManualPaymentModal({
               <label className="pay-modal-field">
                 <span>{t.payments.register_student}</span>
                 <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                  {clients.map((s) => (
+                  <option value="" disabled>{t.payments.register_pick_client}</option>
+                  {[...clients].sort((a, b) => (a.full_name ?? '').localeCompare(b.full_name ?? '')).map((s) => (
                     <option key={s.id} value={s.id}>{s.full_name ?? '—'}</option>
                   ))}
                 </select>

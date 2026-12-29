@@ -404,6 +404,41 @@ export interface MealLogRow {
   fat_g: number | null;
   is_included: boolean;
   icon_key: string | null;
+  /** La comida del plan del entrenador que se marcó como hecha. */
+  plan_meal_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Un alimento dentro de una comida del plan, con los valores de esa porción. */
+export interface MealPlanFood {
+  name: string;
+  amount?: number | null;
+  unit?: ServingUnit;
+  icon_key?: string | null;
+  trainer_food_id?: string | null;
+  kcal?: number | null;
+  protein?: number | null;
+  carbs?: number | null;
+  fat?: number | null;
+}
+
+/** Una comida del plan que el entrenador arma para un alumno. */
+export interface MealPlanItemRow {
+  id: string;
+  client_id: string;
+  trainer_id: string | null;
+  meal_type: MealType;
+  title: string;
+  notes: string | null;
+  foods: MealPlanFood[];
+  /** 0 = lunes … 6 = domingo. Vacío = todos los días. */
+  days: number[];
+  energy_kcal: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }
@@ -825,6 +860,7 @@ export interface Database {
       trainer_foods: TableDef<TrainerFoodRow, 'trainer_id' | 'name'>;
       food_submissions: TableDef<FoodSubmissionRow, 'trainer_id' | 'submitted_by' | 'name'>;
       meal_logs: TableDef<MealLogRow, 'user_id' | 'meal_type'>;
+      meal_plan_items: TableDef<MealPlanItemRow, 'client_id' | 'meal_type' | 'title'>;
       food_images: TableDef<FoodImageRow, 'key' | 'image_url'>;
       hydration_logs: TableDef<HydrationLogRow, 'user_id'>;
       body_measurements: TableDef<BodyMeasurementRow, 'user_id'>;

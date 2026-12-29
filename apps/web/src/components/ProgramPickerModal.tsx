@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { ProgramRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { CheckIcon, SearchIcon } from '@/components/icons';
@@ -57,7 +58,7 @@ export function ProgramPickerModal({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? templates.filter((t) => t.name.toLowerCase().includes(q)) : templates;
+    return q ? templates.filter((t) => matchesSearch(q, t.name)) : templates;
   }, [templates, query]);
   const selected = templates.find((t) => t.id === selectedId) ?? null;
 

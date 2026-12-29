@@ -18,5 +18,5 @@ export function resetAllStores(): void {
   useStravaStore.getState().reset();
   useSocialStore.getState().reset();
   // nutritionStore no tiene reset propio; limpiamos directamente.
-  useNutritionStore.setState({ meals: [], loading: false, error: null });
+  useNutritionStore.setState({ meals: [], plan: [], myFoods: [], trainerFoods: [], mySubmissions: [], loading: false, error: null });
 }

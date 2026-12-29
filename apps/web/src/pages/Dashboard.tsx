@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ProfileRow, ProgramRow, WorkoutLogRow, MealLogRow, ProgressPhotoRow, BodyMeasurementRow } from '@reset-fitness/shared/types/database';
-import { formatMacroDisplay, DEFAULT_KCAL_GOAL, formatLogDistance, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed, workoutSeconds } from '@reset-fitness/shared';
+import { formatMacroDisplay, formatLogDistance, buildTrophyLeaderboard, type TrophyRankPeriod, formatWorkoutDuration, formatWorkoutVolume, summarizeWorkoutForFeed, workoutSeconds, matchesSearch } from '@reset-fitness/shared';
 import { anyClient, supabase } from '@/lib/supabase';
 import { whatsappLink } from '@/lib/whatsapp';
 import { isoDay } from '@/lib/timestamps';
@@ -27,7 +27,9 @@ interface ActivityCopy {
   workoutCompleted: string;
   workoutIncomplete: string;
   workoutDefault: string;
-  mealCaloriesCompleted: string;
+  formatMeals: (n: number) => string;
+  set: string;
+  sets: string;
   formatMealDetail: (kcal: number, protein: string, carbs: string, fat: string) => string;
   photoUploaded: string;
   measurementLogged: string;
@@ -93,7 +95,6 @@ type MealLogForFeed = Pick<
 function buildMealDayActivities(
   clients: ClientMin[],
   mLogs: MealLogForFeed[],
-  kcalGoal: number,
   copy: ActivityCopy,
 ): Activity[] {
   const byId = new Map(clients.map((s) => [s.id, s]));
@@ -109,26 +110,24 @@ function buildMealDayActivities(
   const items: Activity[] = [];
 
   for (const dayMeals of byDay.values()) {
-    const sorted = [...dayMeals].sort((a, b) => a.created_at.localeCompare(b.created_at));
     let kcal = 0;
     let protein = 0;
     let carbs = 0;
     let fat = 0;
-    let completedAt: string | null = null;
+    let count = 0;
+    let lastAt = '';
 
-    for (const m of sorted) {
+    for (const m of dayMeals) {
       if (!m.is_included) continue;
+      count += 1;
       kcal += m.energy_kcal ?? 0;
       protein += m.protein_g ?? 0;
       carbs += m.carbs_g ?? 0;
       fat += m.fat_g ?? 0;
-      if (completedAt === null && kcal >= kcalGoal) {
-        completedAt = m.created_at;
-      }
+      if (m.created_at > lastAt) lastAt = m.created_at;
     }
 
-    if (completedAt === null) continue;
-    if (new Date(completedAt).getTime() < Date.now() - 7 * 86400000) continue;
+    if (count === 0) continue;
 
     const userId = dayMeals[0].user_id;
     const date = dayMeals[0].date;
@@ -141,9 +140,9 @@ function buildMealDayActivities(
       clientName: s.full_name ?? copy.clientDefault,
       clientAvatar: s.avatar_url,
       type: 'meal',
-      verb: copy.mealCaloriesCompleted,
+      verb: copy.formatMeals(count),
       detail: copy.formatMealDetail(kcal, formatMacroDisplay(protein), formatMacroDisplay(carbs), formatMacroDisplay(fat)),
-      createdAt: completedAt,
+      createdAt: lastAt,
     });
   }
 
@@ -172,7 +171,6 @@ function buildActivities(
   pPhotos: Pick<ProgressPhotoRow, 'id' | 'user_id' | 'photo_url' | 'position' | 'created_at'>[],
   bMeasurements: Pick<BodyMeasurementRow, 'id' | 'user_id' | 'weight_kg' | 'body_fat_pct' | 'created_at'>[],
   copy: ActivityCopy,
-  kcalGoal = DEFAULT_KCAL_GOAL,
 ): Activity[] {
   const byId = new Map(clients.map((s) => [s.id, s]));
 
@@ -183,7 +181,7 @@ function buildActivities(
     if (!s) continue;
     const title = w.workout_name ?? (w.workout_type ?? copy.workoutDefault);
     const lines = summarizeWorkoutForFeed(w.session_detail).map(
-      (line) => `${line.completedSets} series · ${line.name}`,
+      (line) => `${line.completedSets} ${line.completedSets === 1 ? copy.set : copy.sets} · ${line.name}`,
     );
     const statsParts = [
       formatWorkoutDuration(workoutSeconds(w)),
@@ -205,7 +203,7 @@ function buildActivities(
     });
   }
 
-  items.push(...buildMealDayActivities(clients, mLogs, kcalGoal, copy));
+  items.push(...buildMealDayActivities(clients, mLogs, copy));
 
   for (const p of pPhotos) {
     const s = byId.get(p.user_id);
@@ -297,7 +295,9 @@ export function DashboardPage(): React.JSX.Element {
     workoutCompleted: t.dashboard.activity_workout_completed,
     workoutIncomplete: t.dashboard.activity_workout_incomplete,
     workoutDefault: t.dashboard.activity_workout_default,
-    mealCaloriesCompleted: t.dashboard.activity_meal_calories,
+    set: t.dashboard.activity_set,
+    sets: t.dashboard.activity_sets,
+    formatMeals: (n) => (n === 1 ? t.dashboard.activity_meal_one : i18n(t.dashboard.activity_meals, { n })),
     formatMealDetail: (kcal, protein, carbs, fat) =>
       i18n(t.dashboard.activity_meal_detail, {
         kcal: Math.round(kcal),
@@ -955,7 +955,7 @@ function PeopleModal({
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
   const filtered = people.filter((p) =>
-    (p.full_name ?? '').toLowerCase().includes(query.trim().toLowerCase()),
+    matchesSearch(query, p.full_name),
   );
 
   const relative = (iso: string | null): string => {

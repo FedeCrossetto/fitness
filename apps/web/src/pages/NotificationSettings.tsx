@@ -92,7 +92,7 @@ export function NotificationSettingsPage(): React.JSX.Element {
 
   return (
     <div>
-      <Link to="/settings" className="back-link">← Volver a Settings</Link>
+      <Link to="/settings" className="back-link">← Volver a Configuración</Link>
       <h1 className="page-title">Notificaciones</h1>
       <p className="page-sub">Elegí qué avisos querés recibir y por dónde.</p>
 

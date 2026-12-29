@@ -60,7 +60,7 @@ function MainTabs(): React.JSX.Element {
         <Tabs.Screen name="HomeTab" component={HomeStack} />
         <Tabs.Screen name="TrainingTab" component={TrainingStack} />
         <Tabs.Screen name="AddTab" component={Placeholder} />
-        <Tabs.Screen name="NutritionTab" component={Placeholder} />
+        <Tabs.Screen name="NutritionTab" component={NutritionStack} />
         <Tabs.Screen name="ProfileTab" component={ProfileStack} />
       </Tabs.Navigator>
       <AddMenuOverlay />
@@ -69,7 +69,7 @@ function MainTabs(): React.JSX.Element {
   );
 }
 
-/** Nutrición y los planes van por encima de las pestañas: se abren como una pantalla y se vuelve con la flecha o deslizando. */
+/** Los planes van por encima de las pestañas. */
 function MainApp({ openRef }: { openRef: React.RefObject<boolean> }): React.JSX.Element {
   const { colors } = useTheme();
   useEffect(() => {
@@ -79,7 +79,6 @@ function MainApp({ openRef }: { openRef: React.RefObject<boolean> }): React.JSX.
   return (
     <Root.Navigator screenOptions={{ headerShown: false, gestureEnabled: true, contentStyle: { backgroundColor: colors.background } }}>
       <Root.Screen name="Tabs" component={MainTabs} />
-      <Root.Screen name="Nutrition" component={NutritionStack} />
       <Root.Screen name="Plans" component={PlansScreen} options={{ animation: 'slide_from_bottom' }} />
     </Root.Navigator>
   );

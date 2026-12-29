@@ -51,6 +51,7 @@ function DayCell({ iso, isActive, isCurrentDay, isPast, onSelect }: DayCellProps
 
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={() => onSelect(iso)}
       accessibilityLabel={formatLongDate(iso)}
       accessibilityState={{ selected: isActive }}
@@ -159,6 +160,7 @@ export function WeekStrip({ onDateChange }: WeekStripProps): React.JSX.Element {
         <View style={styles.headerRight}>
           {!isToday && (
             <Pressable
+              accessibilityRole="button"
               style={styles.todayBtn}
               onPress={handleToday}
               accessibilityLabel={t.ui.go_today}
@@ -169,6 +171,7 @@ export function WeekStrip({ onDateChange }: WeekStripProps): React.JSX.Element {
             </Pressable>
           )}
           <Pressable
+            accessibilityRole="button"
             style={styles.calBtn}
             onPress={handleToday}
             accessibilityLabel={t.ui.go_today}

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { matchesSearch } from '@reset-fitness/shared';
 import { ChatPanel } from '@/components/ChatPanel';
 import { CommunityGroupChatPanel } from '@/components/CommunityGroupChatPanel';
 import { MessageIcon, SearchIcon } from '@/components/icons';
@@ -54,7 +55,7 @@ export function MessagesPage(): React.JSX.Element {
     return threads.filter((t) => {
       if (filter === 'direct' && t.kind !== 'direct') return false;
       if (filter === 'group' && t.kind !== 'group') return false;
-      if (q && !t.name.toLowerCase().includes(q)) return false;
+      if (q && !matchesSearch(q, t.name)) return false;
       return true;
     });
   }, [threads, search, filter]);
@@ -66,7 +67,7 @@ export function MessagesPage(): React.JSX.Element {
       <h1 className="page-title">Mensajes</h1>
       <p className="page-sub">Chats con alumnos y grupos en un solo lugar.</p>
 
-      <div className="messages-layout card" style={{ padding: 0 }}>
+      <div className={`messages-layout card${selectedThread ? ' messages-layout--open' : ''}`} style={{ padding: 0 }}>
         <div className="messages-sidebar">
           <div className="table-toolbar" style={{ padding: '12px 14px', gap: 10, flexDirection: 'column', alignItems: 'stretch' }}>
             <div className="search-field" style={{ width: '100%' }}>
@@ -139,6 +140,7 @@ export function MessagesPage(): React.JSX.Element {
           {selectedThread?.kind === 'direct' ? (
             <div className="chat-card-inner">
               <div className="chat-head">
+                <button type="button" className="chat-back" onClick={() => selectThread(null)} aria-label="Volver a los chats">←</button>
                 <UserAvatar name={selectedThread.name} url={selectedThread.avatarUrl} size="sm" />
                 <span className="chat-head-name">{selectedThread.name}</span>
               </div>
@@ -154,6 +156,7 @@ export function MessagesPage(): React.JSX.Element {
           ) : selectedThread?.kind === 'group' ? (
             <div className="chat-card-inner">
               <div className="chat-head">
+                <button type="button" className="chat-back" onClick={() => selectThread(null)} aria-label="Volver a los chats">←</button>
                 <GroupAvatar name={selectedThread.name} url={selectedThread.avatarUrl} size="sm" />
                 <span className="chat-head-name">{selectedThread.name}</span>
                 <Link to={`/groups/${selectedThread.id}`} className="chat-head-link">Gestionar grupo</Link>
@@ -175,6 +178,7 @@ export function MessagesPage(): React.JSX.Element {
 
       <style>{`
         .messages-layout { display: flex; height: 600px; overflow: hidden; }
+        .chat-back { display: none; }
         .messages-sidebar { width: 300px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
         .inbox-filters { display: flex; gap: 6px; }
         .inbox-filter { flex: 1; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer; color: var(--text-secondary); }

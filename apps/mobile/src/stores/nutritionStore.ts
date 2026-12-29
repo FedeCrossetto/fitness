@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase';
 import { staleWhileRevalidate } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import { clientConfig } from '../config/clientConfig';
-import type { FoodRow, FoodSubmissionRow, MealLogRow, MealType, MacroSource, ServingUnit, TrainerFoodRow } from '../types/database';
+import type { FoodRow, FoodSubmissionRow, MealLogRow, MealPlanItemRow, MealType, MacroSource, ServingUnit, TrainerFoodRow } from '../types/database';
+import { uploadPrivateImage } from '../services/storage';
 import { currentTexts } from './i18nStore';
 import { useGoalsStore } from './goalsStore';
 import { useUiStore } from './uiStore';
@@ -58,11 +59,15 @@ export interface NewMealEntry {
   iconKey?: string | null;
   photoUrl?: string | null;
   isIncluded?: boolean;
+  /** La comida del plan del entrenador que se está marcando. */
+  planMealId?: string;
 }
 
 interface NutritionState {
   date: string;
   meals: MealLogRow[];
+  /** El plan de comidas que armó el entrenador. */
+  plan: MealPlanItemRow[];
   loading: boolean;
   error: string | null;
 
@@ -75,6 +80,9 @@ interface NutritionState {
   macroGoals: { protein: number; carbs: number; fat: number };
 
   loadDay: (userId: string, date?: string) => Promise<void>;
+  loadPlan: (userId: string) => Promise<void>;
+  /** Marca una comida del plan como hecha; con foto, la sube y la guarda (o cambia la que tenía). */
+  completePlanMeal: (userId: string, item: MealPlanItemRow, photoUri?: string) => Promise<boolean>;
   addMeal: (userId: string, entry: NewMealEntry) => Promise<boolean>;
   duplicateMeals: (userId: string, fromMealType: MealType, toMealType: MealType) => Promise<number>;
   updateMeal: (mealLogId: string, data: Partial<MealLogRow>) => Promise<boolean>;
@@ -97,6 +105,7 @@ interface NutritionState {
 export const useNutritionStore = create<NutritionState>((set, get) => ({
   date: todayISO(),
   meals: [],
+  plan: [],
   loading: false,
   error: null,
   myFoods: [],
@@ -133,6 +142,54 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
     }
   },
 
+  loadPlan: async (userId) => {
+    try {
+      await staleWhileRevalidate<MealPlanItemRow[]>(
+        `meal-plan:${userId}`,
+        async () => {
+          const { data, error } = await supabase.from('meal_plan_items').select('*').eq('client_id', userId);
+          if (error) throw error;
+          return data;
+        },
+        (plan) => set({ plan }),
+      );
+    } catch {
+      // Sin conexión y sin nada guardado: el error del día ya se muestra.
+    }
+  },
+
+  completePlanMeal: async (userId, item, photoUri) => {
+    const { date } = get();
+    let photoUrl: string | null = null;
+    if (photoUri) {
+      try {
+        photoUrl = await uploadPrivateImage('meal-photos', userId, photoUri, `meal-${Date.now()}`);
+      } catch {
+        toastError(currentTexts().nutrition.photo_error);
+        return false;
+      }
+    }
+    const done = get().meals.find((m) => m.plan_meal_id === item.id && m.date === date);
+    if (done) return photoUrl ? get().updateMeal(done.id, { photo_url: photoUrl }) : true;
+    const ok = await get().addMeal(userId, {
+      date,
+      mealType: item.meal_type,
+      title: item.title,
+      macroSource: 'manual',
+      portionGrams: null,
+      kcal: item.energy_kcal ?? 0,
+      protein: item.protein_g ?? 0,
+      carbs: item.carbs_g ?? 0,
+      fat: item.fat_g ?? 0,
+      iconKey: item.foods.find((food) => food.icon_key)?.icon_key ?? null,
+      photoUrl,
+      planMealId: item.id,
+    });
+    // Puede que ya estuviera marcada desde otro teléfono, o que el entrenador la haya sacado.
+    if (!ok) await Promise.all([get().loadDay(userId, date), get().loadPlan(userId)]);
+    return ok;
+  },
+
   addMeal: async (userId, entry) => {
     const date = entry.date ?? get().date;
     try {
@@ -156,6 +213,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
           fat_g: entry.fat,
           icon_key: entry.iconKey ?? null,
           photo_url: entry.photoUrl ?? null,
+          ...(entry.planMealId ? { plan_meal_id: entry.planMealId } : {}),
           is_included: entry.isIncluded ?? true,
         })
         .select()
@@ -174,7 +232,7 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
   duplicateMeals: async (userId, fromMealType, toMealType) => {
     if (fromMealType === toMealType) return 0;
     const sourceMeals = get().meals.filter(
-      (m) => m.meal_type === fromMealType && m.date === get().date,
+      (m) => m.meal_type === fromMealType && m.date === get().date && !m.plan_meal_id,
     );
     if (sourceMeals.length === 0) return 0;
 

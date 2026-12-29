@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { matchesSearch } from '@reset-fitness/shared';
 import type { ProgramFolderRow, ProgramListingRow, ProgramRow, TrainingDayRow, TrainingPhaseRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -155,7 +156,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return templates;
-    return templates.filter((p) => p.name.toLowerCase().includes(q));
+    return templates.filter((p) => matchesSearch(q, p.name));
   }, [templates, query]);
 
   // "Personalizados por cliente" busca tanto por nombre de programa como por
@@ -165,7 +166,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
     if (!q) return customized;
     return customized.filter((p) => {
       const clientName = (p.client_id ? clientNameById.get(p.client_id) : '') ?? '';
-      return p.name.toLowerCase().includes(q) || clientName.toLowerCase().includes(q);
+      return matchesSearch(q, p.name, clientName);
     });
   }, [customized, query, clientNameById]);
 
