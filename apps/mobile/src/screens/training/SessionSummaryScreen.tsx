@@ -51,6 +51,7 @@ import {
 import type { WorkoutLogRow } from '../../types/database';
 import { StravaSyncRow } from '../../components/health/Strava';
 import { EffortDial } from '../../components/training/EffortDial';
+import { useVisibilityLabels, VisibilitySheet } from '../../components/social/VisibilitySheet';
 import { LocationSheet } from '../../components/training/LocationSheet';
 import { CardioResultCard } from '../../components/training/CardioSteps';
 import { formatKg } from '../../components/training/ExerciseProgress';
@@ -101,7 +102,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   const [workoutName, setWorkoutName] = useState('');
   const [performedAt, setPerformedAt] = useState<Date>(new Date());
   const [gymName, setGymName] = useState<string | null>(null);
-  const [isPublic, setIsPublic] = useState(false);
+  const [visibility, setVisibility] = useState<WorkoutLogRow['visibility']>('private');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   /** Solo si se corrigió la duración. */
   const [minutes, setMinutes] = useState<number | null>(null);
@@ -112,6 +113,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   const [datePickerMode, setDatePickerMode] = useState<'date' | 'time' | null>(null);
   const [gymSheetVisible, setGymSheetVisible] = useState(false);
   const [syncSheetVisible, setSyncSheetVisible] = useState(false);
+  const visibilityLabels = useVisibilityLabels();
   const [visibilitySheet, setVisibilitySheet] = useState(false);
   const [effortSheet, setEffortSheet] = useState(false);
   const [durationText, setDurationText] = useState<string | null>(null);
@@ -127,7 +129,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
       setWorkoutName(result.workout_name);
       setPerformedAt(new Date(result.performed_at ?? result.created_at));
       setGymName(result.gym_name);
-      setIsPublic(result.visibility === 'public');
+      setVisibility(result.visibility);
       if (result.photo_url) {
         const url = await signedUrl('progress-photos', result.photo_url);
         setExistingPhotoUrl(url);
@@ -182,13 +184,13 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
       (comments.trim() || null) !== log.comments ||
       workoutName.trim() !== log.workout_name ||
       gymName !== log.gym_name ||
-      (isPublic ? 'public' : 'private') !== log.visibility ||
+      visibility !== log.visibility ||
       photoUri !== null ||
       minutes !== null ||
       (isCardioLog && distanceValue !== (log.distance || null)) ||
       performedAt.getTime() !== new Date(log.performed_at ?? log.created_at).getTime()
     );
-  }, [log, rpe, comments, workoutName, gymName, isPublic, photoUri, minutes, performedAt, isCardioLog, distanceValue]);
+  }, [log, rpe, comments, workoutName, gymName, visibility, photoUri, minutes, performedAt, isCardioLog, distanceValue]);
 
   const onSave = useCallback(async () => {
     if (!log || !userId || saving) return;
@@ -211,7 +213,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         performed_at: performedAt.toISOString(),
         date: toISODate(performedAt),
         gym_name: gymName,
-        visibility: isPublic ? 'public' : 'private',
+        visibility,
         photo_url: photoPath,
         ...(minutes ? { duration_min: minutes, duration_seconds: minutes * 60, elapsed_seconds: minutes * 60 } : {}),
         ...(isCardioLog ? { distance: distanceValue, distance_unit: log.distance_unit ?? 'km' } : {}),
@@ -239,7 +241,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     } finally {
       setSaving(false);
     }
-  }, [log, userId, saving, photoUri, minutes, rpe, workoutName, comments, performedAt, gymName, isPublic, appleHealth, strava, uploadToStrava, updateLogFeedback, edit, leave, t, isCardioLog, distanceValue]);
+  }, [log, userId, saving, photoUri, minutes, rpe, workoutName, comments, performedAt, gymName, visibility, appleHealth, strava, uploadToStrava, updateLogFeedback, edit, leave, t, isCardioLog, distanceValue]);
 
   /** Salir del resumen sin perder lo cargado: si hay cambios, se guardan solos. */
   const exitSaving = useCallback(async () => {
@@ -345,7 +347,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         <TextInput
           value={comments}
           onChangeText={setComments}
-          placeholder={t.training.save_ph}
+          placeholder={visibility === 'private' ? t.training.save_ph_private : t.training.save_ph}
           placeholderTextColor={colors.text.disabled}
           multiline
           style={styles.commentsInput}
@@ -439,7 +441,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
           <ListRow
             icon="eye-outline"
             label={t.training.visibility}
-            value={isPublic ? t.settings.followers_too : t.settings.only_me}
+            value={visibilityLabels[visibility]}
             onPress={() => setVisibilitySheet(true)}
           />
           <ListRow icon="speedometer-outline" label={t.training.effort} value={rpe ? `${rpe}/10` : t.training.effort_none} onPress={() => setEffortSheet(true)} />
@@ -508,22 +510,17 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         onChange={(name) => { hapticSelect(); setGymName(name); }}
       />
 
-      <BottomSheet visible={visibilitySheet} onClose={() => setVisibilitySheet(false)} title={t.training.visibility} subtitle={t.settings.coach_always}>
-        {[false, true].map((value) => (
-          <ListRow
-            key={String(value)}
-            icon={value ? 'people-outline' : 'lock-closed-outline'}
-            label={value ? t.settings.followers_too : t.settings.only_me}
-            checked={isPublic === value}
-            onPress={() => {
-              setIsPublic(value);
-              // Corregir uno viejo no cambia lo que se eligió para los próximos.
-              if (!edit && userId) void useSocialStore.getState().rememberVisibility(userId, value ? 'public' : 'private');
-              setVisibilitySheet(false);
-            }}
-          />
-        ))}
-      </BottomSheet>
+      <VisibilitySheet
+        visible={visibilitySheet}
+        value={visibility}
+        title={t.training.visibility}
+        onClose={() => setVisibilitySheet(false)}
+        onChange={(value) => {
+          setVisibility(value);
+          // Corregir uno viejo no cambia lo que se eligió para los próximos.
+          if (!edit && userId) void useSocialStore.getState().rememberVisibility(userId, value);
+        }}
+      />
 
       <BottomSheet visible={effortSheet} onClose={() => setEffortSheet(false)} title={t.training.effort} subtitle={t.training.rpe_question}>
         <EffortDial value={rpe} onChange={setRpe} showReps={!isCardioLog} />

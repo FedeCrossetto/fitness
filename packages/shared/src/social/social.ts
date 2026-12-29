@@ -1,5 +1,6 @@
 import type { WorkoutSessionExercise } from '../training/workoutSession';
 import { sessionRecords } from '../training/records';
+import type { LogVisibility } from '../types/database';
 
 export type FollowState = 'none' | 'pending' | 'accepted';
 
@@ -44,7 +45,7 @@ export interface SocialMe {
   searchable: boolean;
   discoverable: boolean;
   show_suggestions: boolean;
-  default_visibility: 'private' | 'public';
+  default_visibility: LogVisibility;
   sex: 'male' | 'female' | 'other' | null;
   birthday: string | null;
   notify: Partial<Record<NotifyKey, boolean>>;
@@ -66,7 +67,7 @@ export interface FeedWorkout {
   seconds: number;
   volume_kg: number | null;
   sets: number | null;
-  visibility: 'private' | 'public';
+  visibility: LogVisibility;
   activity: string | null;
   distance: number | null;
   distance_unit: string | null;

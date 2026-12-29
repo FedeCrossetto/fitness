@@ -22,6 +22,8 @@ export type FoodSource = 'manual' | 'voice' | 'barcode' | 'openfoodfacts' | 'imp
 export type MacroSource = 'openfoodfacts' | 'manual' | 'user_food' | 'catalog' | 'voice' | 'barcode';
 export type PhotoPosition = 'frente' | 'perfil' | 'espalda';
 export type SubscriptionStatus = 'pending' | 'active' | 'expired' | 'cancelled' | 'paused';
+/** Quién ve un entrenamiento: su dueño, también su coach, o también sus seguidores. */
+export type LogVisibility = 'private' | 'coach' | 'public';
 export type SenderRole = 'client' | 'trainer';
 export type PlanId = 'monthly' | 'quarterly' | 'semiannual';
 
@@ -139,7 +141,7 @@ export interface WorkoutLogRow {
   duration_seconds: number | null;
   /** Path de la foto del entreno en el bucket privado, o null. */
   photo_url: string | null;
-  visibility: 'private' | 'public';
+  visibility: LogVisibility;
   gym_name: string | null;
   /** Fecha y hora real de la sesión (editable desde el resumen). */
   performed_at: string | null;

@@ -112,10 +112,10 @@ export function WorkoutAuthor({ item }: { item: FeedWorkout }): React.JSX.Elemen
         <AppText variant="body14SemiBold" color={colors.text.primary} numberOfLines={1}>{item.user.name || item.user.username}</AppText>
         <View style={styles.statValue}>
           <AppText variant="body12" color={colors.text.tertiary}>{timeAgo(item.at, t.social)}</AppText>
-          {item.mine && item.visibility === 'private' ? (
+          {item.mine && item.visibility !== 'public' ? (
             <>
               <Ionicons name="lock-closed" size={11} color={colors.text.tertiary} />
-              <AppText variant="body12" color={colors.text.tertiary}>{t.social.only_you}</AppText>
+              <AppText variant="body12" color={colors.text.tertiary}>{item.visibility === 'private' ? t.social.only_you : t.social.you_and_coach}</AppText>
             </>
           ) : null}
         </View>
