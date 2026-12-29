@@ -16,7 +16,7 @@ En https://www.strava.com/settings/api (hace falta una suscripción activa de St
 npx supabase db push --linked
 ```
 
-Aplica `20261228100000_cardio_plan.sql` (sesiones por pasos) y `20261228110000_strava.sql`.
+Aplica `20261228100000_cardio_plan.sql` (sesiones por pasos), `20261228110000_strava.sql` y `20261231120000_strava_upload.sql` (subida de entrenamientos).
 
 ## 3. Secretos
 
@@ -51,6 +51,12 @@ curl -X POST https://www.strava.com/api/v3/push_subscriptions \
 ```
 
 Guardá el `id` de la respuesta como `STRAVA_SUBSCRIPTION_ID`.
+
+## Subir entrenamientos
+
+Al terminar un entrenamiento, "Sincronizar con" ofrece Strava. La conexión pide `activity:read` y
+`activity:write`; si alguien destilda el segundo, se conecta igual pero no sube. Sube nombre, deporte,
+horario, duración y distancia. Lo subido no se vuelve a ofrecer como actividad para registrar.
 
 ## Reglas de Strava que el código respeta
 

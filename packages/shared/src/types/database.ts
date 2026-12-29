@@ -984,7 +984,7 @@ export interface Database {
       };
       get_my_strava_status: {
         Args: Record<string, never>;
-        Returns: { connected: boolean; connected_at?: string; last_sync_at?: string | null };
+        Returns: { connected: boolean; connected_at?: string; last_sync_at?: string | null; can_upload?: boolean };
       };
       get_my_active_program_key: {
         Args: Record<string, never>;

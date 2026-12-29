@@ -7,6 +7,9 @@ interface SyncState {
   /** Escribir entrenamientos completados en Apple Health (solo iOS). */
   appleHealth: boolean;
   setAppleHealth: (v: boolean) => void;
+  /** Subir los entrenamientos terminados a Strava. */
+  strava: boolean;
+  setStrava: (v: boolean) => void;
 }
 
 export const useSyncStore = create<SyncState>()(
@@ -14,6 +17,8 @@ export const useSyncStore = create<SyncState>()(
     (set) => ({
       appleHealth: false,
       setAppleHealth: (v) => set({ appleHealth: v }),
+      strava: false,
+      setStrava: (v) => set({ strava: v }),
     }),
     {
       name: 'reset-fitness-sync',

@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, SectionList, StyleSheet, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -7,7 +7,7 @@ import {
 } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { hapticSelect } from '../../lib/haptics';
-import { preload3dBody } from '../../services/exercise3dFiles';
+import { preloadExercises } from '../../services/exerciseDetails';
 import { loadCatalog, type CatalogExercise, type CatalogItem } from '../../services/exerciseCatalog';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -19,6 +19,8 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { MuscleThumb } from './MuscleThumb';
 
 const RECENT = 8;
+/** Medio segundo a la vista: pasar de largo no cuenta. */
+const SEEN = { itemVisiblePercentThreshold: 50, minimumViewTime: 500 };
 const SECTIONS: MuscleSection[] = ['upper', 'lower', 'other'];
 
 interface ExercisePickerProps {
@@ -98,7 +100,17 @@ export function ExercisePicker({ visible, title, multiple = false, taken, onClos
     if (userId && useTrainingStore.getState().recentLogs.length === 0) void loadRecentLogs(userId);
   }, [visible, load, userId, loadRecentLogs]);
 
-  useEffect(() => { if (visible) void preload3dBody(gender); }, [visible, gender]);
+  // Al frenar en una parte de la lista, se adelanta la animación de lo que se ve.
+  const [seen, setSeen] = useState('');
+  const onSeen = useCallback(({ viewableItems }: { viewableItems: ViewToken<CatalogItem>[] }) => {
+    setSeen([...new Set(viewableItems.flatMap(({ item, index }) => (index === null ? [] : item.id)))].join(','));
+  }, []);
+  useEffect(() => {
+    if (!visible || !seen) return;
+    let live = true;
+    void preloadExercises(seen.split(','), gender, () => live);
+    return () => { live = false; };
+  }, [visible, seen, gender]);
 
   const sections = useMemo((): { key: string; title: string | null; data: CatalogItem[] }[] => {
     const found = filterExercises(items ?? [], { query, equipment, muscle });
@@ -157,6 +169,8 @@ export function ExercisePicker({ visible, title, multiple = false, taken, onClos
             keyboardDismissMode="on-drag"
             stickySectionHeadersEnabled={false}
             initialNumToRender={12}
+            onViewableItemsChanged={onSeen}
+            viewabilityConfig={SEEN}
             contentContainerStyle={{ paddingBottom: insets.bottom + (picked.length > 0 ? 96 : spacing.lg) }}
             renderSectionHeader={({ section }) => (section.title
               ? <AppText variant="body14" color={colors.text.tertiary} style={styles.section}>{section.title}</AppText>

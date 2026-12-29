@@ -3,12 +3,13 @@ import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from '
 import { Ionicons } from '@expo/vector-icons';
 import { formatCardioDistance, formatCardioTime, formatPace, type CardioSport } from '@reset-fitness/shared';
 import type { StravaActivityRow } from '@reset-fitness/shared/types/database';
-import { AppText, Card, IconButton } from '../common';
+import { AppText, Card, IconButton, ListRow } from '../common';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { formatShortDate } from '../../lib/dates';
 import { hapticSuccess } from '../../lib/haptics';
 import { useTranslation } from '../../stores/i18nStore';
 import { useStravaStore, type StravaError } from '../../stores/stravaStore';
+import { useSyncStore } from '../../stores/syncStore';
 import { useUiStore } from '../../stores/uiStore';
 
 /** Naranja oficial de la guía de marca de Strava. */
@@ -23,32 +24,60 @@ export function stravaSport(type: string): CardioSport {
   return 'other';
 }
 
+/** Abre Strava para conectar la cuenta y avisa cómo salió. */
+export function useConnectStrava(): () => Promise<void> {
+  const { t } = useTranslation();
+  const connect = useStravaStore((s) => s.connect);
+  return async () => {
+    const error = await connect();
+    if (error === 'cancelled') return;
+    const messages: Record<StravaError, string> = {
+      not_configured: t.strava.err_not_configured,
+      missing_scope: t.strava.err_missing_scope,
+      in_use: t.strava.err_in_use,
+      generic: t.strava.err_generic,
+    };
+    if (!error) hapticSuccess();
+    useUiStore.getState().showToast(error ? 'error' : 'success', error ? messages[error] : t.strava.connected_toast);
+  };
+}
+
+/** Fila de "Sincronizar con": la primera vez conecta la cuenta ahí mismo. */
+export function StravaSyncRow(): React.JSX.Element {
+  const { t } = useTranslation();
+  const { available, connected, canUpload, busy, load } = useStravaStore();
+  const { strava, setStrava } = useSyncStore();
+  const connect = useConnectStrava();
+  useEffect(() => { void load(); }, [load]);
+
+  const onChange = async (value: boolean): Promise<void> => {
+    if (value && !(connected && canUpload)) await connect();
+    const state = useStravaStore.getState();
+    const allowed = state.connected && state.canUpload;
+    if (value && state.connected && !allowed) useUiStore.getState().showToast('error', t.strava.err_upload_scope);
+    setStrava(value && allowed);
+  };
+  return (
+    <ListRow
+      icon="bicycle-outline"
+      label={t.strava.title}
+      sub={!available ? t.strava.err_not_configured : connected && canUpload ? t.strava.upload_on : t.strava.upload_off}
+      toggle={{ value: strava && connected && canUpload, disabled: !available || busy, onChange: (value) => void onChange(value) }}
+    />
+  );
+}
+
 /** Conexión con Strava, en Ajustes → Integraciones. */
 export function StravaCard(): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
-  const { available, connected, busy, load, connect, disconnect } = useStravaStore();
+  const { available, connected, busy, load, disconnect } = useStravaStore();
 
   useEffect(() => { void load(); }, [load]);
 
   const toast = useUiStore.getState().showToast;
-  const onConnect = async () => {
-    const error = await connect();
-    if (error === 'cancelled') return;
-    if (error) {
-      const messages: Record<StravaError, string> = {
-        not_configured: t.strava.err_not_configured,
-        missing_scope: t.strava.err_missing_scope,
-        in_use: t.strava.err_in_use,
-        generic: t.strava.err_generic,
-      };
-      toast('error', messages[error]);
-      return;
-    }
-    hapticSuccess();
-    toast('success', t.strava.connected_toast);
-  };
+  const onConnect = useConnectStrava();
   const onDisconnect = () => Alert.alert(t.strava.disconnect, t.strava.disconnect_confirm, [
     { text: t.ui.cancel, style: 'cancel' },
     {

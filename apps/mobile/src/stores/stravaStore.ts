@@ -23,6 +23,8 @@ interface StravaState {
   /** `false` mientras no se sepa que Strava está habilitado: no se muestra nada. */
   available: boolean;
   connected: boolean;
+  /** Dio permiso para crear actividades en su cuenta. */
+  canUpload: boolean;
   activities: StravaActivityRow[];
   busy: boolean;
   load: () => Promise<void>;
@@ -30,10 +32,12 @@ interface StravaState {
   connect: () => Promise<StravaError | 'cancelled' | null>;
   disconnect: () => Promise<boolean>;
   sync: () => Promise<boolean>;
+  /** Sube un entrenamiento terminado. `start` es cuándo empezó. */
+  upload: (logId: string, start: Date) => Promise<boolean>;
   reset: () => void;
 }
 
-const EMPTY = { available: false, connected: false, activities: [] as StravaActivityRow[], busy: false };
+const EMPTY = { available: false, connected: false, canUpload: false, activities: [] as StravaActivityRow[], busy: false };
 
 async function fetchActivities(): Promise<StravaActivityRow[]> {
   const { data } = await supabase.from('strava_activities').select('*').order('start_at', { ascending: false }).limit(30);
@@ -53,7 +57,7 @@ export const useStravaStore = create<StravaState>((set, get) => ({
       set({ ...EMPTY, available: configured === true });
       return;
     }
-    set({ available: true, connected: true, activities: await fetchActivities() });
+    set({ available: true, connected: true, canUpload: data.can_upload === true, activities: await fetchActivities() });
     const last = data.last_sync_at ? new Date(data.last_sync_at).getTime() : 0;
     if (Date.now() - last > AUTO_SYNC_MS) await get().sync();
   },
@@ -75,7 +79,7 @@ export const useStravaStore = create<StravaState>((set, get) => ({
         scope: params.get('scope'),
       });
       if (!finish.ok) return toError(finish.error);
-      set({ available: true, connected: true, activities: await fetchActivities() });
+      set({ available: true, connected: true, canUpload: (params.get('scope') ?? '').includes('activity:write'), activities: await fetchActivities() });
       return null;
     } catch {
       return 'generic';
@@ -87,7 +91,7 @@ export const useStravaStore = create<StravaState>((set, get) => ({
   disconnect: async () => {
     set({ busy: true });
     const { ok } = await call({ action: 'disconnect' });
-    set(ok ? { connected: false, activities: [], busy: false } : { busy: false });
+    set(ok ? { connected: false, canUpload: false, activities: [], busy: false } : { busy: false });
     return ok === true;
   },
 
@@ -96,10 +100,18 @@ export const useStravaStore = create<StravaState>((set, get) => ({
     set({ busy: true });
     const res = await call({ action: 'sync' });
     if (res.error === 'revoked' || res.error === 'not_connected') {
-      set({ connected: false, activities: [], busy: false });
+      set({ connected: false, canUpload: false, activities: [], busy: false });
       return false;
     }
     set({ activities: await fetchActivities(), busy: false });
+    return res.ok === true;
+  },
+
+  upload: async (logId, start) => {
+    const local = new Date(start.getTime() - start.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    const res = await call({ action: 'upload', log_id: logId, start_local: local });
+    if (res.error === 'revoked' || res.error === 'not_connected') set({ connected: false, canUpload: false, activities: [] });
+    if (res.error === 'no_permission') set({ canUpload: false });
     return res.ok === true;
   },
 

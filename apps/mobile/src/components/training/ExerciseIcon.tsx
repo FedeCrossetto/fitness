@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { canShowExerciseImage, resolveExerciseFallbackIcon, type ExerciseFallbackIcon } from '@reset-fitness/shared';
 import { radius, Colors, useThemedStyles, useTheme } from '../../theme';
+import { exerciseImage } from '../../lib/exerciseImage';
 import { useTranslation } from '../../stores/i18nStore';
 
 interface ExerciseIconProps {
@@ -44,7 +45,7 @@ export function ExerciseIcon({
 
   const content = showImage ? (
     <Image
-      source={{ uri: imageUrl! }}
+      source={exerciseImage(imageUrl!)}
       style={{ width: size, height: size, borderRadius }}
       contentFit={contentFit}
       autoplay

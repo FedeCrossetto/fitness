@@ -5,7 +5,7 @@
 // a partir del 4/1/2027; se cambia acá sin tocar código).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { stravaActivityToRow, type StravaActivity } from './stravaActivity.ts';
+import { stravaActivityToRow, workoutToStrava, type StravaActivity, type WorkoutToUpload } from './stravaActivity.ts';
 
 export type Admin = ReturnType<typeof createClient>;
 
@@ -25,6 +25,7 @@ export interface Connection {
   access_token: string;
   refresh_token: string;
   expires_at: string;
+  scope?: string | null;
 }
 
 interface TokenResponse {
@@ -45,7 +46,7 @@ export function authorizeUrl(state: string, redirectUri: string): string {
     redirect_uri: redirectUri,
     response_type: 'code',
     approval_prompt: 'auto',
-    scope: 'activity:read',
+    scope: 'activity:read,activity:write',
     state,
   });
   return `${OAUTH_BASE}/mobile/authorize?${q}`;
@@ -68,6 +69,7 @@ export function exchangeCode(code: string) {
 /** Borra credenciales y actividades del alumno (política 7.4). */
 export async function forgetConnection(admin: Admin, userId: string): Promise<void> {
   await admin.from('strava_activities').delete().eq('user_id', userId);
+  await admin.from('strava_uploads').delete().eq('user_id', userId);
   await admin.from('strava_connections').delete().eq('user_id', userId);
 }
 
@@ -106,9 +108,53 @@ export async function stravaGet(path: string, token: string): Promise<Response> 
   return await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
 }
 
+/** Actividades que subió la propia app: ya están registradas, no hay que ofrecerlas de nuevo. */
+async function uploadedIds(admin: Admin, userId: string): Promise<Set<number>> {
+  const { data } = await admin.from('strava_uploads').select('activity_id').eq('user_id', userId).not('activity_id', 'is', null);
+  return new Set(((data ?? []) as { activity_id: number }[]).map((row) => Number(row.activity_id)));
+}
+
+/** Crea la actividad en la cuenta del alumno. */
+export async function uploadWorkout(
+  admin: Admin,
+  conn: Connection,
+  log: WorkoutToUpload,
+  startLocal: string,
+): Promise<'ok' | 'revoked' | 'no_permission'> {
+  if (!(conn.scope ?? '').includes('activity:write')) return 'no_permission';
+  const token = await freshAccessToken(admin, conn);
+  if (!token) return 'revoked';
+
+  // La fila se reserva antes: dos toques seguidos no crean dos actividades.
+  const { error: taken } = await admin.from('strava_uploads').insert({ workout_log_id: log.id, user_id: conn.user_id });
+  if (taken?.code === '23505') return 'ok';
+  if (taken) throw new Error(`strava_upload_row: ${taken.message}`);
+
+  let created = false;
+  try {
+    const res = await fetch(`${API_BASE}/activities`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(workoutToStrava(log, startLocal)),
+    });
+    if (res.status === 401) return 'no_permission';
+    // 409: Strava ya tiene una actividad en ese horario (por ejemplo, la del reloj).
+    if (res.status === 409) { created = true; return 'ok'; }
+    if (!res.ok) throw new Error(`strava_upload_${res.status}`);
+    created = true;
+    const { id } = (await res.json()) as { id: number };
+    await admin.from('strava_uploads').update({ activity_id: id }).eq('workout_log_id', log.id);
+    // El aviso de Strava pudo llegar antes que esta respuesta.
+    await admin.from('strava_activities').delete().eq('id', id).eq('user_id', conn.user_id);
+    return 'ok';
+  } finally {
+    if (!created) await admin.from('strava_uploads').delete().eq('workout_log_id', log.id);
+  }
+}
+
 export async function saveActivity(admin: Admin, userId: string, activity: StravaActivity): Promise<void> {
   const row = stravaActivityToRow(activity, userId, new Date());
-  if (!row) return;
+  if (!row || (await uploadedIds(admin, userId)).has(row.id)) return;
   const { error } = await admin.from('strava_activities').upsert(row, { onConflict: 'id' });
   if (error) throw new Error(`strava_save_activity: ${error.message}`);
 }
@@ -126,9 +172,10 @@ export async function syncRecent(admin: Admin, conn: Connection): Promise<'ok' |
   if (!res.ok) throw new Error(`strava_activities_${res.status}`);
 
   const now = new Date();
+  const uploaded = await uploadedIds(admin, conn.user_id);
   const rows = ((await res.json()) as StravaActivity[])
     .map((a) => stravaActivityToRow(a, conn.user_id, now))
-    .filter((r) => r !== null);
+    .filter((r) => r !== null && !uploaded.has(r.id));
   if (rows.length > 0) {
     const { error } = await admin.from('strava_activities').upsert(rows, { onConflict: 'id' });
     if (error) throw new Error(`strava_save_activities: ${error.message}`);

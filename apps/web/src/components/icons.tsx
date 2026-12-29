@@ -109,6 +109,15 @@ export function HeartIcon({ size = 18, className, filled }: IconProps & { filled
   );
 }
 
+export function LikeIcon({ size = 18, className, filled }: IconProps & { filled?: boolean }): React.JSX.Element {
+  return (
+    <svg {...base(size, className)} fill={filled ? 'currentColor' : 'none'}>
+      <path d="M3 10.6h3.2c.6 0 1 .4 1 1V20c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1v-8.4c0-.6.4-1 1-1z" />
+      <path d="M10.2 10.6 13 3.4c.2-.6.7-.9 1.3-.9 1.5 0 2.7 1.2 2.7 2.7V9h3.3c1.4 0 2.4 1.3 2.1 2.6l-1.7 7.3c-.3 1.2-1.3 2.1-2.6 2.1h-5.9c-.7 0-1.3-.2-1.8-.6l-.2-.2z" />
+    </svg>
+  );
+}
+
 export function ShareIcon({ size = 18, className }: IconProps): React.JSX.Element {
   return (
     <svg {...base(size, className)}>

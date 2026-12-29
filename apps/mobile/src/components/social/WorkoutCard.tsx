@@ -9,6 +9,7 @@ import {
 import { layout, radius, spacing, Colors, useTheme, useThemedStyles } from '../../theme';
 import { AppText, Avatar } from '../common';
 import { ExerciseIcon } from '../training/ExerciseIcon';
+import { LikeButton } from './LikeButton';
 import { hapticSelect } from '../../lib/haptics';
 import { shareText } from '../../lib/share';
 import { timeAgo } from '../../lib/ago';
@@ -76,9 +77,9 @@ export function WorkoutActions({ item, onLike, onComment }: { item: FeedWorkout;
     formatWorkoutDuration(item.seconds),
     item.volume_kg ? kilos(item.volume_kg) : null,
   ].filter(Boolean).join(' · ') + ' — Reset');
-  const action = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, count = 0, active = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} hitSlop={6} onPress={() => { hapticSelect(); onPress(); }} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-      <Ionicons name={icon} size={22} color={active ? colors.primary.text : colors.text.primary} />
+  const action = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, count = 0) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={() => { hapticSelect(); onPress(); }} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+      <Ionicons name={icon} size={22} color={colors.text.primary} />
       {count > 0 ? <AppText variant="body13Medium" color={colors.text.secondary}>{count}</AppText> : null}
     </Pressable>
   );
@@ -86,7 +87,7 @@ export function WorkoutActions({ item, onLike, onComment }: { item: FeedWorkout;
   return (
     <View>
       <View style={styles.actions}>
-        {action(item.liked ? 'thumbs-up' : 'thumbs-up-outline', t.social.like, () => onLike(item), item.likes, item.liked)}
+        <LikeButton liked={item.liked} count={item.likes} onPress={() => onLike(item)} />
         {action('chatbubble-outline', t.social.comment, onComment, item.comments)}
         {action('share-outline', t.social.share, share)}
       </View>

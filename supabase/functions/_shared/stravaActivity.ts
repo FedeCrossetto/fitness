@@ -34,6 +34,44 @@ export interface StravaActivityRow {
   fetched_at: string;
 }
 
+/** Lo que hace falta de un entrenamiento para subirlo. */
+export interface WorkoutToUpload {
+  id: string;
+  workout_name: string;
+  workout_type: string | null;
+  cardio_activity: string | null;
+  duration_seconds: number | null;
+  elapsed_seconds: number | null;
+  duration_min: number | null;
+  distance: number | null;
+  distance_unit: string | null;
+}
+
+/** La app guarda el deporte con su nombre en español o inglés. */
+function stravaSportType({ workout_type, cardio_activity }: WorkoutToUpload): string {
+  if (workout_type !== 'cardio') return 'WeightTraining';
+  const name = cardio_activity ?? '';
+  if (/corr|run|cinta|treadmill/i.test(name)) return 'Run';
+  if (/bici|cicl|bike|cycl/i.test(name)) return 'Ride';
+  if (/nada|nata|swim/i.test(name)) return 'Swim';
+  if (/rem|row/i.test(name)) return 'Rowing';
+  if (/camin|walk/i.test(name)) return 'Walk';
+  return 'Workout';
+}
+
+/** `startLocal` es la hora del teléfono, sin zona: "2026-12-29T18:30:00". */
+export function workoutToStrava(log: WorkoutToUpload, startLocal: string): Record<string, string> {
+  const seconds = log.duration_seconds ?? log.elapsed_seconds ?? (log.duration_min ?? 0) * 60;
+  const meters = log.distance ? log.distance * (log.distance_unit === 'mi' ? 1609.344 : 1000) : 0;
+  return {
+    name: log.workout_name,
+    sport_type: stravaSportType(log),
+    start_date_local: startLocal,
+    elapsed_time: String(Math.max(60, Math.round(seconds))),
+    ...(meters > 0 ? { distance: String(Math.round(meters)) } : {}),
+  };
+}
+
 const pos = (n: number | undefined): number | null => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null);
 const int = (n: number | undefined): number | null => (pos(n) == null ? null : Math.round(n!));
 

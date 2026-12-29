@@ -84,7 +84,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Reset usa tu ubicación para sugerir gimnasios cercanos al guardar un entrenamiento."
+          "locationWhenInUsePermission": "Reset usa tu ubicación para mostrarte gimnasios y lugares cercanos al guardar un entrenamiento."
         }
       ],
       [

@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
+import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { useStartGuard } from '../../hooks/useStartGuard';
 import { canAddRoutine } from '../../lib/freeLimits';
 import { hapticSelect } from '../../lib/haptics';
@@ -23,6 +24,7 @@ export function MyRoutines(): React.JSX.Element {
   const guard = useStartGuard();
   const userId = useAuthStore((s) => s.session?.user.id);
   const routines = useTrainingStore((s) => s.routines);
+  usePreloadExercises([...new Set(routines?.flatMap((routine) => routine.exercises.map((exercise) => exercise.id)))].join(','));
   const startSession = useTrainingStore((s) => s.startSession);
   const removeRoutine = useTrainingStore((s) => s.removeRoutine);
   const [menuFor, setMenuFor] = useState<RoutineSummary | null>(null);

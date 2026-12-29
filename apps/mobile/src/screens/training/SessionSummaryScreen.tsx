@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -28,12 +27,13 @@ import {
   CardSkeleton,
   ErrorState,
   IconButton,
-  Input,
   ListRow,
   NumberRow,
 } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
+import { useSocialStore } from '../../stores/socialStore';
+import { useStravaStore } from '../../stores/stravaStore';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -47,9 +47,11 @@ import {
   routineFromWorkout,
   sessionRecords,
   setMarks,
-  matchesSearch,
 } from '@reset-fitness/shared';
 import type { WorkoutLogRow } from '../../types/database';
+import { StravaSyncRow } from '../../components/health/Strava';
+import { EffortDial } from '../../components/training/EffortDial';
+import { LocationSheet } from '../../components/training/LocationSheet';
 import { CardioResultCard } from '../../components/training/CardioSteps';
 import { formatKg } from '../../components/training/ExerciseProgress';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
@@ -57,91 +59,9 @@ import { useBodySex } from '../../hooks/useBodySex';
 import { pickPhoto } from '../../services/pickPhoto';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { signedUrl, uploadPrivateImage } from '../../services/storage';
-import { canAskForLocation, findNearbyGyms, hasLocationPermission, type NearbyGym } from '../../services/gyms';
 import { saveWorkoutToHealth } from '../../services/health';
 
 type Props = NativeStackScreenProps<TrainingStackParamList, 'SessionSummary'>;
-
-const RPE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-/** Selector de esfuerzo estilo ecualizador: barras crecientes 1-10, tocables. */
-function RpeScale({ value, onChange }: { value: number | null; onChange: (v: number) => void }): React.JSX.Element {
-  const { colors } = useTheme();
-  return (
-    <View style={rpeStyles.row}>
-      {RPE_LEVELS.map((level, i) => {
-        const active = value === level;
-        const barH = 10 + i * 4.5;
-        return (
-          <Pressable
-            key={level}
-            accessibilityRole="button"
-            accessibilityLabel={`RPE ${level}`}
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(level)}
-            style={rpeStyles.col}
-            hitSlop={4}
-          >
-            <View
-              style={[
-                rpeStyles.bar,
-                {
-                  height: barH,
-                  backgroundColor: active ? colors.primary.default : colors.surface.elevated,
-                },
-                active && {
-                  shadowColor: colors.primary.default,
-                  shadowOpacity: 0.6,
-                  shadowRadius: 8,
-                  shadowOffset: { width: 0, height: 0 },
-                  elevation: 5,
-                },
-              ]}
-            />
-            <AppText
-              variant={active ? 'caps11' : 'body12'}
-              color={active ? colors.primary.text : colors.text.disabled}
-            >
-              {level}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-const rpeStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.xxs,
-  },
-  col: { flex: 1, alignItems: 'center', gap: spacing.xs },
-  bar: { width: '100%', borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-});
-
-type GymSheetState =
-  | { status: 'idle' | 'loading' }
-  | { status: 'denied' }
-  | { status: 'error' }
-  | { status: 'ready'; gyms: NearbyGym[] };
-
-function GymRow({ icon, name, detail, onPress }: { icon: keyof typeof Ionicons.glyphMap; name: string; detail?: string; onPress: () => void }): React.JSX.Element {
-  const { colors } = useTheme();
-  const styles = useThemedStyles(createStyles);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} style={({ pressed }) => [styles.gymRow, pressed && styles.pressed]}>
-      <View style={styles.gymIcon}>
-        <Ionicons name={icon} size={18} color={colors.text.secondary} />
-      </View>
-      <View style={styles.gymInfo}>
-        <AppText variant="body14SemiBold" color={colors.text.primary} numberOfLines={1}>{name}</AppText>
-        {detail ? <AppText variant="body12" color={colors.text.tertiary} numberOfLines={1}>{detail}</AppText> : null}
-      </View>
-    </Pressable>
-  );
-}
 
 /**
  * Lo que se guarda de un entrenamiento: al terminarlo, y con `edit` cuando
@@ -160,8 +80,14 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   const deleteLog = useTrainingStore((s) => s.deleteLog);
   const userId = useAuthStore((s) => s.session?.user.id);
 
+  const canUploadToStrava = useStravaStore((s) => s.connected && s.canUpload);
+  const loadStrava = useStravaStore((s) => s.load);
+  const uploadToStrava = useStravaStore((s) => s.upload);
+  useEffect(() => { if (!edit) void loadStrava(); }, [edit, loadStrava]);
   const appleHealth = useSyncStore((s) => s.appleHealth);
   const setAppleHealth = useSyncStore((s) => s.setAppleHealth);
+  const strava = useSyncStore((s) => s.strava) && canUploadToStrava;
+  const syncedWith = [appleHealth && Platform.OS === 'ios' ? 'Apple Health' : null, strava ? 'Strava' : null].filter(Boolean).join(', ');
 
   const bodyGender = useBodySex();
 
@@ -185,8 +111,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
   // Sheets / pickers
   const [datePickerMode, setDatePickerMode] = useState<'date' | 'time' | null>(null);
   const [gymSheetVisible, setGymSheetVisible] = useState(false);
-  const [gymState, setGymState] = useState<GymSheetState>({ status: 'idle' });
-  const [gymSearch, setGymSearch] = useState('');
   const [syncSheetVisible, setSyncSheetVisible] = useState(false);
   const [visibilitySheet, setVisibilitySheet] = useState(false);
   const [effortSheet, setEffortSheet] = useState(false);
@@ -227,39 +151,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     if (!uri) return;
     hapticSelect();
     setPhotoUri(uri);
-  };
-
-  const loadGyms = useCallback(async () => {
-    setGymState({ status: 'loading' });
-    const result = await findNearbyGyms();
-    if (result.ok) setGymState({ status: 'ready', gyms: result.gyms });
-    else setGymState({ status: result.reason === 'denied' ? 'denied' : 'error' });
-  }, []);
-
-  // Prefetch: si el permiso de ubicación ya está dado, buscamos gimnasios en
-  // segundo plano al entrar — abrir la fila "Gimnasio" es instantáneo.
-  useEffect(() => {
-    void (async () => {
-      if (await hasLocationPermission()) void loadGyms();
-    })();
-  }, [loadGyms]);
-
-  const openGymSheet = useCallback(() => {
-    setGymSheetVisible(true);
-    // Reusar el prefetch si ya está listo o cargando; si no, buscar ahora.
-    setGymState((prev) => {
-      if (prev.status === 'ready' || prev.status === 'loading') return prev;
-      void loadGyms();
-      return { status: 'loading' };
-    });
-  }, [loadGyms]);
-
-  const typedGym = gymSearch.trim();
-  const pickGym = (name: string): void => {
-    hapticSelect();
-    setGymName(name);
-    setGymSearch('');
-    setGymSheetVisible(false);
   };
 
   const onPickerChange = useCallback(
@@ -337,13 +228,18 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
           end: new Date(performedAt.getTime() + Math.max(durationMs, 60000)),
         });
       }
+      if (!edit && strava) {
+        // Se sigue usando la app mientras sube.
+        void uploadToStrava(log.id, performedAt).then((done) =>
+          useUiStore.getState().showToast(done ? 'success' : 'error', done ? t.strava.upload_ok : t.strava.upload_error));
+      }
       hapticSuccess();
       useUiStore.getState().showToast('success', t.training.log_saved_toast);
       leave();
     } finally {
       setSaving(false);
     }
-  }, [log, userId, saving, photoUri, minutes, rpe, workoutName, comments, performedAt, gymName, isPublic, appleHealth, updateLogFeedback, edit, leave, t, isCardioLog, distanceValue]);
+  }, [log, userId, saving, photoUri, minutes, rpe, workoutName, comments, performedAt, gymName, isPublic, appleHealth, strava, uploadToStrava, updateLogFeedback, edit, leave, t, isCardioLog, distanceValue]);
 
   /** Salir del resumen sin perder lo cargado: si hay cambios, se guardan solos. */
   const exitSaving = useCallback(async () => {
@@ -539,7 +435,7 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
               themeVariant={isDark ? 'dark' : 'light'}
             />
           ) : null}
-          {isCardioLog ? null : <ListRow icon="location-outline" label={t.training.gym} value={gymName ?? t.training.select_label} onPress={openGymSheet} />}
+          {isCardioLog ? null : <ListRow icon="location-outline" label={t.training.place} value={gymName ?? t.training.select_label} onPress={() => setGymSheetVisible(true)} />}
           <ListRow
             icon="eye-outline"
             label={t.training.visibility}
@@ -547,8 +443,8 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
             onPress={() => setVisibilitySheet(true)}
           />
           <ListRow icon="speedometer-outline" label={t.training.effort} value={rpe ? `${rpe}/10` : t.training.effort_none} onPress={() => setEffortSheet(true)} />
-          {!edit && Platform.OS === 'ios' ? (
-            <ListRow icon="sync-outline" label={t.training.sync_with} value={appleHealth ? 'Apple Health' : t.training.select_label} onPress={() => setSyncSheetVisible(true)} />
+          {!edit ? (
+            <ListRow icon="sync-outline" label={t.training.sync_with} value={syncedWith || t.training.select_label} onPress={() => setSyncSheetVisible(true)} />
           ) : null}
           {!edit && !log.workout_id && copy.length > 0 ? (
             <ListRow icon="add-circle-outline" label={t.routines.save_as} onPress={() => { if (canAddRoutine()) navigation.navigate('RoutineEditor', { draft: { title: workoutName.trim() || log.workout_name, exercises: copy } }); }} />
@@ -560,11 +456,6 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
       </View>
     );
   };
-
-  const filteredGyms =
-    gymState.status === 'ready'
-      ? gymState.gyms.filter((g) => matchesSearch(gymSearch, g.name))
-      : [];
 
   return (
     <KeyboardAvoidingView
@@ -610,56 +501,12 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
         />
       ) : null}
 
-      {/* Selector de gimnasio por cercanía */}
-      <BottomSheet visible={gymSheetVisible} onClose={() => setGymSheetVisible(false)} title={t.training.gym}>
-        <Input
-          icon="search-outline"
-          value={gymSearch}
-          onChangeText={setGymSearch}
-          placeholder={t.training.gym_search_ph}
-          containerStyle={styles.gymSearch}
-        />
-        {typedGym && !filteredGyms.some((gym) => gym.name.toLowerCase() === typedGym.toLowerCase()) ? (
-          <GymRow icon="add" name={i18n(t.training.gym_use, { name: typedGym })} onPress={() => pickGym(typedGym)} />
-        ) : (
-          <GymRow icon="home-outline" name={t.training.home_gym} onPress={() => pickGym(t.training.home_gym)} />
-        )}
-        <ScrollView style={styles.gymList} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          {gymState.status === 'loading' ? <CardSkeleton /> : null}
-          {gymState.status === 'denied' ? (
-            <View style={styles.gymMessage}>
-              <AppText variant="body14" color={colors.text.secondary} align="center">
-                {t.training.gym_location_needed}
-              </AppText>
-              <Button
-                label={t.training.gym_allow_location}
-                variant="outline"
-                icon="location-outline"
-                onPress={() => void canAskForLocation().then((can) => { if (can) openGymSheet(); })}
-              />
-            </View>
-          ) : null}
-          {gymState.status === 'error' ? (
-            <AppText variant="body14" color={colors.text.secondary} align="center" style={styles.gymMessage}>
-              {t.training.gym_empty}
-            </AppText>
-          ) : null}
-          {gymState.status === 'ready' && filteredGyms.length === 0 ? (
-            <AppText variant="body14" color={colors.text.secondary} align="center" style={styles.gymMessage}>
-              {t.training.gym_empty}
-            </AppText>
-          ) : null}
-          {filteredGyms.map((gym) => (
-            <GymRow
-              key={gym.id}
-              icon="location-outline"
-              name={gym.name}
-              detail={`${decimal(gym.distanceKm, 2)} km${gym.address ? ` — ${gym.address}` : ''}`}
-              onPress={() => pickGym(gym.name)}
-            />
-          ))}
-        </ScrollView>
-      </BottomSheet>
+      <LocationSheet
+        visible={gymSheetVisible}
+        value={gymName}
+        onClose={() => setGymSheetVisible(false)}
+        onChange={(name) => { hapticSelect(); setGymName(name); }}
+      />
 
       <BottomSheet visible={visibilitySheet} onClose={() => setVisibilitySheet(false)} title={t.training.visibility} subtitle={t.settings.coach_always}>
         {[false, true].map((value) => (
@@ -670,6 +517,8 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
             checked={isPublic === value}
             onPress={() => {
               setIsPublic(value);
+              // Corregir uno viejo no cambia lo que se eligió para los próximos.
+              if (!edit && userId) void useSocialStore.getState().rememberVisibility(userId, value ? 'public' : 'private');
               setVisibilitySheet(false);
             }}
           />
@@ -677,14 +526,8 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
       </BottomSheet>
 
       <BottomSheet visible={effortSheet} onClose={() => setEffortSheet(false)} title={t.training.effort} subtitle={t.training.rpe_question}>
-        <RpeScale
-          value={rpe}
-          onChange={(value) => {
-            hapticSelect();
-            setRpe(value);
-            setEffortSheet(false);
-          }}
-        />
+        <EffortDial value={rpe} onChange={setRpe} showReps={!isCardioLog} />
+        <Button label={t.ui.save} fullWidth disabled={rpe === null} onPress={() => setEffortSheet(false)} style={styles.sheetButton} />
       </BottomSheet>
 
       <BottomSheet visible={durationText !== null} onClose={() => setDurationText(null)} title={t.training.duration}>
@@ -700,23 +543,10 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
 
       {/* Sincronización con servicios externos */}
       <BottomSheet visible={syncSheetVisible} onClose={() => setSyncSheetVisible(false)} title={t.training.sync_with}>
-        <View style={styles.syncRow}>
-          <Ionicons name="heart-outline" size={20} color={colors.text.secondary} />
-          <View style={styles.gymInfo}>
-            <AppText variant="body14SemiBold" color={colors.text.primary}>
-              Apple Health
-            </AppText>
-          </View>
-          <Switch
-            value={appleHealth}
-            onValueChange={(v) => {
-              hapticSelect();
-              setAppleHealth(v);
-            }}
-            trackColor={{ true: colors.primary.dark, false: colors.surface.elevated }}
-            thumbColor={appleHealth ? colors.primary.default : colors.text.tertiary}
-          />
-        </View>
+        {Platform.OS === 'ios' ? (
+          <ListRow icon="heart-outline" label="Apple Health" toggle={{ value: appleHealth, onChange: setAppleHealth }} />
+        ) : null}
+        <StravaSyncRow />
       </BottomSheet>
     </KeyboardAvoidingView>
   );
@@ -790,30 +620,4 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   photoBoxFilled: { height: 220, borderStyle: 'solid', borderWidth: 0 },
   discard: { minHeight: layout.minHitTarget, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md },
 
-  gymSearch: { marginBottom: spacing.sm },
-  gymList: { maxHeight: 340 },
-  gymMessage: { paddingVertical: spacing.md, gap: spacing.md },
-  gymRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    minHeight: layout.minHitTarget,
-  },
-  gymIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface.elevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gymInfo: { flex: 1, minWidth: 0 },
-  syncRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    minHeight: layout.minHitTarget,
-  },
 });

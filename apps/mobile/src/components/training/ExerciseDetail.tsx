@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EQUIPMENT_LABELS, canShowExerciseImage, equipmentKind, getExercise3dModel, muscleName } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { localizedExercise } from '../../lib/exerciseI18n';
+import { exerciseImage } from '../../lib/exerciseImage';
 import { hapticSelect } from '../../lib/haptics';
 import { useTranslation } from '../../stores/i18nStore';
 import { fetchExercises, knownExercise, type ExerciseInfo } from '../../services/exerciseDetails';
@@ -101,7 +102,7 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
           {loading ? <Exercise3DLoading thumbnail={image} />
             : exercise?.video_url ? <LoopingVideo uri={exercise.video_url} />
               : model ? <Exercise3DView model={model} thumbnail={image} style={StyleSheet.absoluteFill} onError={() => setFailed3d(true)} onTouch={setTouching} />
-                : canShowExerciseImage(image, exercise?.external_source) ? <Image source={{ uri: image! }} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
+                : canShowExerciseImage(image, exercise?.external_source) ? <Image source={exerciseImage(image!)} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
                   : <Ionicons name="barbell-outline" size={48} color={colors.text.tertiary} />}
         </View>
 

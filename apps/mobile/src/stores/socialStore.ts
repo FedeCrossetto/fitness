@@ -9,6 +9,8 @@ interface SocialState {
   followById: Record<string, FollowState>;
   loadMe: () => Promise<void>;
   save: (patch: SocialSettings) => Promise<'ok' | 'username_taken' | 'error'>;
+  /** Quién ve los entrenamientos nuevos: lo último que se eligió al terminar uno. */
+  rememberVisibility: (userId: string, value: SocialMe['default_visibility']) => Promise<void>;
   setFollow: (person: Pick<SocialPerson, 'id' | 'is_private'>, value: boolean) => Promise<boolean>;
   forget: (userId: string) => void;
   reset: () => void;
@@ -35,6 +37,12 @@ export const useSocialStore = create<SocialState>((set, get) => ({
     if (result !== 'ok') set({ me: before });
     else if (patch.is_private === false) void get().loadMe();
     return result;
+  },
+
+  rememberVisibility: async (userId, value) => {
+    // No hace falta tener el perfil cargado: al terminar un entrenamiento puede no estarlo.
+    const result = await saveSocialSettings(userId, { default_visibility: value });
+    if (result === 'ok') set((s) => (s.me ? { me: { ...s.me, default_visibility: value } } : s));
   },
 
   setFollow: async (person, value) => {

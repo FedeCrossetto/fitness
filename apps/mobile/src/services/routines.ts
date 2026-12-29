@@ -7,16 +7,16 @@ import type { ExerciseRow, WorkoutExerciseRow } from '../types/database';
 export interface RoutineSummary {
   id: string;
   title: string;
-  exercises: { es: string; en: string }[];
+  exercises: { id: string; es: string; en: string }[];
 }
 
-type NameRow = { sort_order: number; exercise: { name: string; es: string | null; en: string | null } | null };
+type NameRow = { sort_order: number; exercise: { id: string; name: string; es: string | null; en: string | null } | null };
 
 /** Rutinas que armó el alumno, la última tocada primero. */
 export async function fetchMyRoutines(userId: string): Promise<RoutineSummary[]> {
   const { data, error } = await supabase
     .from('workouts')
-    .select('id, title, exercises:workout_exercises(sort_order, exercise:exercises(name, es:metadata->i18n->es->>name, en:metadata->i18n->en->>name))')
+    .select('id, title, exercises:workout_exercises(sort_order, exercise:exercises(id, name, es:metadata->i18n->es->>name, en:metadata->i18n->en->>name))')
     .eq('client_id', userId)
     .eq('format', 'gym')
     .order('updated_at', { ascending: false });
@@ -26,7 +26,7 @@ export async function fetchMyRoutines(userId: string): Promise<RoutineSummary[]>
     title: row.title,
     exercises: [...row.exercises]
       .sort((a, b) => a.sort_order - b.sort_order)
-      .flatMap(({ exercise }) => (exercise ? [{ es: exercise.es || exercise.name, en: exercise.en || exercise.name }] : [])),
+      .flatMap(({ exercise }) => (exercise ? [{ id: exercise.id, es: exercise.es || exercise.name, en: exercise.en || exercise.name }] : [])),
   }));
 }
 

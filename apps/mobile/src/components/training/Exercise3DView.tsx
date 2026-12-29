@@ -11,6 +11,7 @@ import {
   type WorkedZoneEntry,
 } from '@reset-fitness/shared';
 import { EXERCISE_3D_EMBED_HTML } from '../../generated/exercise3dEmbed';
+import { exerciseImage } from '../../lib/exerciseImage';
 import { exercise3dFiles } from '../../services/exercise3dFiles';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../stores/i18nStore';
@@ -88,7 +89,7 @@ export function Exercise3DLoading({ thumbnail }: { thumbnail?: string | null }):
   const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.waiting}>
-      {thumbnail?.includes('/talktofit/') ? <Image source={{ uri: thumbnail }} style={styles.thumb} contentFit="cover" /> : null}
+      {thumbnail?.includes('/talktofit/') ? <Image source={exerciseImage(thumbnail)} style={styles.thumb} contentFit="cover" /> : null}
       <ActivityIndicator color={colors.text.secondary} />
     </View>
   );

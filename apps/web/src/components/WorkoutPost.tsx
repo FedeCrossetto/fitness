@@ -6,7 +6,7 @@ import {
 } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
 import { Spinner } from '@/components/ui';
-import { HeartIcon, ShareIcon, TrashIcon } from '@/components/icons';
+import { LikeIcon, ShareIcon, TrashIcon } from '@/components/icons';
 import { resolveAvatarUrl, initials } from '@/lib/avatarUrl';
 import { useWorkoutSocial, type WorkoutSocial } from '@/hooks/useWorkoutSocial';
 
@@ -311,7 +311,7 @@ export function WorkoutPost({
 
       <div className="wp-actions">
         <button type="button" className={`wp-action${liked ? ' liked' : ''}`} onClick={() => void social.toggleLike(w.id)}>
-          <HeartIcon size={18} filled={liked} /> Me gusta
+          <LikeIcon size={18} filled={liked} /> Me gusta
         </button>
         <button
           type="button"
@@ -392,6 +392,9 @@ export function WorkoutPost({
         .wp-action { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: none; border: none; cursor: pointer; padding: 9px 0; font-size: 13px; font-weight: 600; color: var(--text-secondary); border-radius: 8px; transition: background 120ms ease, color 120ms ease; }
         .wp-action:hover { background: var(--surface-elevated); color: var(--text-primary); }
         .wp-action.liked { color: var(--accent-text); }
+        .wp-action.liked svg { transform-origin: left bottom; animation: wp-like 420ms ease-out; }
+        @keyframes wp-like { 0% { transform: rotate(14deg) scale(0.78); } 45% { transform: rotate(-16deg) scale(1.18); } 75% { transform: rotate(4deg) scale(0.97); } 100% { transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .wp-action.liked svg { animation: none; } }
         .wp-comments { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
         .wp-comment { display: flex; align-items: flex-start; gap: 8px; }
         .wp-comment-body { background: var(--surface-elevated); border-radius: 12px; padding: 7px 11px; font-size: 13px; min-width: 0; }
