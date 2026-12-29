@@ -10,6 +10,7 @@
 //   APP_BASE_URL     — URL base para back_url (ej: https://resetfit.app)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { billedMonths } from '../_shared/billing.ts';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
@@ -53,7 +54,7 @@ Deno.serve(async (req) => {
   // anti-doble-suscripción (evita crear un segundo preapproval si ya hay uno activo).
   const { data: existingSubs } = await admin
     .from('subscriptions')
-    .select('id, status, mp_status, mp_preapproval_id, expires_at, created_at')
+    .select('id, status, mp_status, mp_preapproval_id, expires_at, created_at, plan:plans(plan_type)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(5);
@@ -157,17 +158,19 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Plan inválido' }), { status: 400 });
   }
 
-  // La frecuencia elegida (ej. "8 meses") ya no es lo que se cobra de una
+  // Pro se cobra entero una vez por período (mes o año). En los planes con
+  // entrenador, la frecuencia elegida (ej. "8 meses") no es lo que se cobra de una
   // sola vez — fija la tarifa MENSUAL con descuento que MP va a cobrar todos
   // los meses hasta que se cancele.
   const months = Math.max(1, Math.round(Number(plan.duration_days) / 30));
-  let monthlyRate = Math.round(unitPrice / months);
+  const frequency = billedMonths(plan);
+  let charge = Math.round((unitPrice / months) * frequency);
 
   // TEMPORAL: mientras se sigue probando el flujo de pago recurrente, el
-  // plan mensual cobra $15 reales en la pasarela (mínimo de MP para
-  // suscripciones) aunque el front muestre el precio de lista. Sacar esta
+  // plan mensual y R3SET Pro cobran $15 reales en la pasarela (mínimo de MP
+  // para suscripciones) aunque el front muestre el precio de lista. Sacar esta
   // línea cuando se cierre la etapa de pruebas con montos bajos.
-  if (plan.id === 'monthly') monthlyRate = 15;
+  if (plan.id === 'monthly' || plan.plan_type === 'pro') charge = 15;
 
   // Guard anti-doble-suscripción: si el alumno YA tiene una suscripción activa
   // Y VIGENTE, no creamos otro preapproval (era la raíz de los cobros
@@ -176,9 +179,12 @@ Deno.serve(async (req) => {
   // nunca se pasa a 'expired' automáticamente (se recalcula al leer, ver
   // payments.ts), así que sin el chequeo de expires_at un cliente con el plan
   // vencido quedaba bloqueado para siempre sin poder volver a pagar.
+  // Pasar de Pro a un plan con entrenador sí se puede: al autorizarse el nuevo,
+  // se corta el cobro de Pro (stopOtherSubscriptions).
   const now = Date.now();
-  const activeSub = (existingSubs as { id: string; status: string | null; expires_at: string | null }[] | null)?.find(
-    (s) => s.status === 'active' && (!s.expires_at || new Date(s.expires_at).getTime() > now),
+  const activeSub = (existingSubs as unknown as { id: string; status: string | null; expires_at: string | null; plan: { plan_type: string } | null }[] | null)?.find(
+    (s) => s.status === 'active' && (!s.expires_at || new Date(s.expires_at).getTime() > now)
+      && (s.plan?.plan_type !== 'pro' || plan.plan_type === 'pro'),
   );
   if (activeSub) {
     return new Response(
@@ -215,9 +221,9 @@ Deno.serve(async (req) => {
     back_url: `${appBaseUrl}/pago/exito?sub=${subscription.id}`,
     status: 'pending',
     auto_recurring: {
-      frequency: 1,
+      frequency,
       frequency_type: 'months',
-      transaction_amount: monthlyRate,
+      transaction_amount: charge,
       currency_id: 'ARS',
     },
     // El webhook necesita saber a qué entrenador (token) consultar la suscripción.

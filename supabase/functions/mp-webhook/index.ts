@@ -16,6 +16,7 @@
 //   notificación; sin ella, la función procesa igual pero loguea una advertencia.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { accessUntil, paidUntil, PROGRAM_REF, settleProgramPayment, stopOtherSubscriptions } from '../_shared/billing.ts';
 
 type SupabaseAdmin = ReturnType<typeof createClient>;
 
@@ -24,6 +25,7 @@ interface MpPayment {
   status: string;
   external_reference?: string;
   metadata?: { subscription_id?: string };
+  transaction_amount?: number;
 }
 
 interface MpPreapproval {
@@ -39,10 +41,7 @@ interface MpAuthorizedPayment {
   transaction_amount?: number;
 }
 
-/** Cuánto se extiende `expires_at` en cada cobro recurrente exitoso — ventana
- * de gracia sobre el ciclo mensual, para tolerar cobros que lleguen unos
- * días tarde sin cortar el acceso de golpe. */
-const RECURRING_GRACE_DAYS = 35;
+type PlanPeriod = { duration_days: number; plan_type: string } | null;
 
 /** Comparación en tiempo constante para evitar timing attacks. */
 function timingSafeEqual(a: string, b: string): boolean {
@@ -116,6 +115,12 @@ async function handlePayment(admin: SupabaseAdmin, queryToken: string, paymentId
   }
   const payment = (await paymentResponse.json()) as MpPayment;
 
+  // Programa de Explorar: se entrega (o se da de baja) y listo.
+  if (payment.external_reference?.startsWith(PROGRAM_REF)) {
+    await settleProgramPayment(admin, payment);
+    return new Response('ok', { status: 200 });
+  }
+
   const subscriptionId = payment.external_reference ?? payment.metadata?.subscription_id;
   if (!subscriptionId) {
     return new Response('sin referencia de suscripción', { status: 200 });
@@ -146,14 +151,6 @@ async function handlePayment(admin: SupabaseAdmin, queryToken: string, paymentId
         expires_at: expiresAt.toISOString(),
       })
       .eq('id', subscriptionId);
-
-    // Pago aprobado = activar el acceso del alumno (se integra con is_active_client()).
-    if (subscription.user_id) {
-      await admin
-        .from('profiles')
-        .update({ client_status: 'active' })
-        .eq('id', subscription.user_id);
-    }
   } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
     await admin
       .from('subscriptions')
@@ -169,6 +166,8 @@ async function handlePayment(admin: SupabaseAdmin, queryToken: string, paymentId
   return new Response('ok', { status: 200 });
 }
 
+const PREAPPROVAL_COLUMNS = 'id, user_id, status, expires_at, plan:plans(duration_days, plan_type)';
+
 /** Cambios de estado de una suscripción recurrente (autorizada/pausada/cancelada). */
 async function handlePreapproval(admin: SupabaseAdmin, queryToken: string, preapprovalId: string): Promise<Response> {
   const resp = await fetch(`https://api.mercadopago.com/preapproval/${preapprovalId}`, {
@@ -182,30 +181,27 @@ async function handlePreapproval(admin: SupabaseAdmin, queryToken: string, preap
 
   const subscriptionId = preapproval.external_reference;
   const { data: subscription } = subscriptionId
-    ? await admin.from('subscriptions').select('id, user_id').eq('id', subscriptionId).maybeSingle()
-    : await admin.from('subscriptions').select('id, user_id').eq('mp_preapproval_id', preapprovalId).maybeSingle();
+    ? await admin.from('subscriptions').select(PREAPPROVAL_COLUMNS).eq('id', subscriptionId).maybeSingle()
+    : await admin.from('subscriptions').select(PREAPPROVAL_COLUMNS).eq('mp_preapproval_id', preapprovalId).maybeSingle();
 
   if (!subscription) {
     return new Response('suscripción no encontrada', { status: 200 });
   }
 
   if (preapproval.status === 'authorized') {
-    const startedAt = new Date();
-    const expiresAt = new Date(startedAt.getTime() + RECURRING_GRACE_DAYS * 24 * 60 * 60 * 1000);
+    // Ya activa: es un aviso repetido o de otro cambio, no un período nuevo.
+    if (subscription.status === 'active') return new Response('ok', { status: 200 });
     await admin
       .from('subscriptions')
       .update({
         status: 'active',
         mp_preapproval_id: preapproval.id,
         mp_status: preapproval.status,
-        started_at: startedAt.toISOString(),
-        expires_at: expiresAt.toISOString(),
+        started_at: new Date().toISOString(),
+        expires_at: accessUntil(subscription.plan as unknown as PlanPeriod),
       })
       .eq('id', subscription.id);
-
-    if (subscription.user_id) {
-      await admin.from('profiles').update({ client_status: 'active' }).eq('id', subscription.user_id);
-    }
+    if (subscription.user_id) await stopOtherSubscriptions(admin, queryToken, subscription.user_id, subscription.id);
   } else if (preapproval.status === 'paused') {
     await admin
       .from('subscriptions')
@@ -214,7 +210,13 @@ async function handlePreapproval(admin: SupabaseAdmin, queryToken: string, preap
   } else if (preapproval.status === 'cancelled') {
     await admin
       .from('subscriptions')
-      .update({ status: 'cancelled', mp_preapproval_id: preapproval.id, mp_status: preapproval.status })
+      .update({
+        status: 'cancelled',
+        mp_preapproval_id: preapproval.id,
+        mp_status: preapproval.status,
+        // Cancelada desde Mercado Pago: conserva lo que ya pagó.
+        ...(subscription.status === 'active' ? { expires_at: paidUntil(subscription.expires_at) } : {}),
+      })
       .eq('id', subscription.id);
   } else {
     await admin
@@ -239,7 +241,7 @@ async function handleAuthorizedPayment(admin: SupabaseAdmin, queryToken: string,
 
   const { data: subscription } = await admin
     .from('subscriptions')
-    .select('id')
+    .select('id, plan:plans(duration_days, plan_type)')
     .eq('mp_preapproval_id', charge.preapproval_id)
     .maybeSingle();
 
@@ -260,10 +262,9 @@ async function handleAuthorizedPayment(admin: SupabaseAdmin, queryToken: string,
   // registrado — sin reintentos/dunning en esta primera versión, el acceso
   // se corta solo si no llega un próximo cobro exitoso a tiempo.
   if (charge.status === 'processed' || charge.status === 'approved') {
-    const expiresAt = new Date(Date.now() + RECURRING_GRACE_DAYS * 24 * 60 * 60 * 1000);
     await admin
       .from('subscriptions')
-      .update({ status: 'active', expires_at: expiresAt.toISOString(), mp_status: charge.status })
+      .update({ status: 'active', expires_at: accessUntil(subscription.plan as unknown as PlanPeriod), mp_status: charge.status })
       .eq('id', subscription.id);
   }
 

@@ -12,9 +12,7 @@
 // Requiere usuario autenticado (valida que la suscripción sea suya).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-
-/** Misma ventana de gracia que usa mp-webhook al autorizar/cobrar. */
-const RECURRING_GRACE_DAYS = 35;
+import { accessUntil, stopOtherSubscriptions } from '../_shared/billing.ts';
 
 type SupabaseAdmin = ReturnType<typeof createClient>;
 
@@ -82,8 +80,9 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Suscripción no encontrada' }), { status: 404 });
   }
 
-  if (subscription.status === 'active') {
-    return new Response(JSON.stringify({ status: 'active' }), {
+  // Una cancelada no se reactiva desde acá, aunque Mercado Pago todavía no lo refleje.
+  if (subscription.status === 'active' || subscription.status === 'cancelled') {
+    return new Response(JSON.stringify({ status: subscription.status }), {
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -123,18 +122,17 @@ Deno.serve(async (req) => {
   const preapproval = (await resp.json()) as { id: string; status: string };
 
   if (preapproval.status === 'authorized') {
-    const startedAt = new Date();
-    const expiresAt = new Date(startedAt.getTime() + RECURRING_GRACE_DAYS * 24 * 60 * 60 * 1000);
+    const { data: plan } = await admin.from('plans').select('duration_days, plan_type').eq('id', subscription.plan_id).maybeSingle();
     await admin
       .from('subscriptions')
       .update({
         status: 'active',
         mp_status: preapproval.status,
-        started_at: startedAt.toISOString(),
-        expires_at: expiresAt.toISOString(),
+        started_at: new Date().toISOString(),
+        expires_at: accessUntil(plan as { duration_days: number; plan_type: string } | null),
       })
       .eq('id', subscription.id);
-    await admin.from('profiles').update({ client_status: 'active' }).eq('id', userId);
+    await stopOtherSubscriptions(admin, sellerToken, userId, subscription.id);
     return new Response(JSON.stringify({ status: 'active', mp_status: preapproval.status }), {
       headers: { 'Content-Type': 'application/json' },
     });

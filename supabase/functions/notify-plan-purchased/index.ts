@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
 
   const { data: sub } = await admin
     .from('subscriptions')
-    .select('user_id, plan_id, amount_ars, started_at, mp_status')
+    .select('user_id, plan_id, amount_ars, started_at, mp_status, apple_original_id')
     .eq('id', subscription_id)
     .maybeSingle();
   if (!sub) {
@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
 
   const [{ data: profile }, { data: plan }] = await Promise.all([
     admin.from('profiles').select('full_name, phone, trainer_id').eq('id', sub.user_id).maybeSingle(),
-    admin.from('plans').select('name, duration_days, plan_type').eq('id', sub.plan_id).maybeSingle(),
+    admin.from('plans').select('name, duration_days, plan_type, price_usd').eq('id', sub.plan_id).maybeSingle(),
   ]);
   if (!profile?.trainer_id) {
     return new Response(JSON.stringify({ skipped: 'sin_trainer' }), { headers: { 'Content-Type': 'application/json' } });
@@ -68,9 +68,9 @@ Deno.serve(async (req) => {
   const clientName = profile.full_name ?? 'Sin nombre';
   const months = plan ? Math.max(1, Math.round(Number(plan.duration_days) / 30)) : null;
   const durationLabel = months ? (months === 1 ? '1 mes' : `${months} meses`) : 'duración no disponible';
-  const planLabel = plan ? `${plan.plan_type === 'mentoria' ? 'Mentoría 1 a 1' : 'Base'} — ${durationLabel}` : 'Plan no disponible';
-  const amountLabel = sub.amount_ars != null ? `$${Number(sub.amount_ars).toLocaleString('es-AR')}` : 'monto no disponible';
-  const paymentMethod = sub.mp_status === 'manual' ? 'Pago manual' : 'Mercado Pago';
+  const planLabel = plan ? `${{ mentoria: 'Mentoría 1 a 1', pro: 'R3SET Pro' }[plan.plan_type as string] ?? 'Base'} — ${durationLabel}` : 'Plan no disponible';
+  const amountLabel = sub.amount_ars != null ? `$${Number(sub.amount_ars).toLocaleString('es-AR')}` : sub.apple_original_id && plan?.price_usd ? `USD ${plan.price_usd}` : 'monto no disponible';
+  const paymentMethod = sub.apple_original_id ? 'App Store' : sub.mp_status === 'manual' ? 'Pago manual' : 'Mercado Pago';
 
   const { ok } = await sendResendEmail({
     to: trainerEmail,

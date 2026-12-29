@@ -7,10 +7,13 @@
 // necesarios acá, solo lectura de token existente — no se refresca).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { paidUntil } from '../_shared/billing.ts';
+import { cors, json } from '../_shared/http.ts';
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Método no permitido' }), { status: 405 });
+    return json({ error: 'Método no permitido' }, 405);
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -23,24 +26,24 @@ Deno.serve(async (req) => {
   });
   const { data: userData, error: userError } = await supabaseAuth.auth.getUser();
   if (userError || !userData.user) {
-    return new Response(JSON.stringify({ error: 'No autenticado' }), { status: 401 });
+    return json({ error: 'No autenticado' }, 401);
   }
   const callerId = userData.user.id;
 
   const { subscription_id } = (await req.json()) as { subscription_id?: string };
   if (!subscription_id) {
-    return new Response(JSON.stringify({ error: 'subscription_id requerido' }), { status: 400 });
+    return json({ error: 'subscription_id requerido' }, 400);
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
 
   const { data: subscription, error: subError } = await admin
     .from('subscriptions')
-    .select('id, user_id, status, mp_preapproval_id')
+    .select('id, user_id, status, mp_preapproval_id, expires_at')
     .eq('id', subscription_id)
     .maybeSingle();
   if (subError || !subscription) {
-    return new Response(JSON.stringify({ error: 'Suscripción no encontrada' }), { status: 404 });
+    return json({ error: 'Suscripción no encontrada' }, 404);
   }
 
   const { data: callerProfile } = await admin
@@ -60,18 +63,15 @@ Deno.serve(async (req) => {
   const isOwnTrainer = callerProfile?.role === 'trainer' && studentProfile?.trainer_id === callerId;
 
   if (!isSelf && !isAdmin && !isOwnTrainer) {
-    return new Response(JSON.stringify({ error: 'No autorizado' }), { status: 403 });
+    return json({ error: 'No autorizado' }, 403);
   }
 
   if (!subscription.mp_preapproval_id) {
-    return new Response(
-      JSON.stringify({ error: 'not_a_recurring_subscription' }),
-      { status: 409, headers: { 'Content-Type': 'application/json' } },
-    );
+    return json({ error: 'not_a_recurring_subscription' }, 409);
   }
 
   if (subscription.status === 'cancelled') {
-    return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+    return json({ ok: true });
   }
 
   // El token para cancelar es el del entrenador del alumno (la suscripción
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
   }
 
   if (!sellerToken) {
-    return new Response(JSON.stringify({ error: 'trainer_payments_not_configured' }), { status: 409 });
+    return json({ error: 'trainer_payments_not_configured' }, 409);
   }
 
   const mpResponse = await fetch(`https://api.mercadopago.com/preapproval/${subscription.mp_preapproval_id}`, {
@@ -103,13 +103,13 @@ Deno.serve(async (req) => {
   if (!mpResponse.ok) {
     const detail = await mpResponse.text();
     console.error('Error cancelando preapproval en Mercado Pago:', detail);
-    return new Response(JSON.stringify({ error: 'No pudimos cancelar la suscripción en Mercado Pago' }), { status: 502 });
+    return json({ error: 'No pudimos cancelar la suscripción en Mercado Pago' }, 502);
   }
 
   await admin
     .from('subscriptions')
-    .update({ status: 'cancelled' })
+    .update({ status: 'cancelled', mp_status: 'cancelled', expires_at: paidUntil(subscription.expires_at) })
     .eq('id', subscription.id);
 
-  return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+  return json({ ok: true });
 });
