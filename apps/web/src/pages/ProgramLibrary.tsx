@@ -68,14 +68,15 @@ export function ProgramLibraryPage(): React.JSX.Element {
       const phases = (phaseRows as Pick<TrainingPhaseRow, 'id' | 'program_key'>[] | null) ?? [];
       const phaseIds = phases.map((p) => p.id);
 
-      let days: Pick<TrainingDayRow, 'phase_id' | 'title' | 'day_number'>[] = [];
+      let days: Pick<TrainingDayRow, 'phase_id' | 'title' | 'day_number' | 'day_of_week'>[] = [];
       if (phaseIds.length > 0) {
         const { data: dayRows } = await supabase
           .from('training_days')
-          .select('phase_id, title, day_number')
+          .select('phase_id, title, day_number, day_of_week')
           .in('phase_id', phaseIds)
           .order('day_number');
-        days = (dayRows as typeof days | null) ?? [];
+        // De lunes a domingo; los que no tienen día fijo, al final.
+        days = ((dayRows as typeof days | null) ?? []).sort((a, b) => (a.day_of_week ?? 7) - (b.day_of_week ?? 7));
       }
       const phaseIdToKey = new Map(phases.map((p) => [p.id, p.program_key]));
       const daysByKey = new Map<string, string[]>();

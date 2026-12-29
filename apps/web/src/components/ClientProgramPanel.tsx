@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { describeCardioPlan, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import type {
@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/useToast';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localizedExercise } from '@/lib/exerciseI18n';
 import { CardMenu } from '@/components/CardMenu';
+import { ProgramPickerModal } from '@/components/ProgramPickerModal';
 import { ConfirmDialog } from '@/components/ui';
 import { addDaysIso as addDays, fmtEsAr as fmt, isCurrentProgram, parseIsoDateLocal, resolveActiveProgramKey, todayIso } from '@/lib/activeProgram';
 
@@ -40,6 +41,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const [days, setDays] = useState<DayWithWorkout[]>([]);
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ProgramRow | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<ProgramRow | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -120,7 +122,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   }, [active]);
 
   // ── Acciones ──────────────────────────────────────────────────
-  const assignProgram = async (program: ProgramRow): Promise<string | null> => {
+  const assignProgram = async (program: ProgramRow, silent = false): Promise<string | null> => {
     if (assigning) return null;
     setAssigning(true);
     const cloneName = clientName ? `${program.name} · ${clientName}` : program.name;
@@ -129,8 +131,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
     });
     setAssigning(false);
     if (error || !newId) { showToast('error', 'No pudimos asignar el programa.'); return null; }
-    showToast('success', 'Programa asignado.');
-    void load();
+    if (!silent) { showToast('success', 'Programa asignado.'); void load(); }
     return newId as string;
   };
 
@@ -169,18 +170,22 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const currentPrograms = useMemo(() => programs.filter((p) => isCurrentProgram(p)), [programs]);
 
   const doReplace = async (newTemplate: ProgramRow) => {
-    if (!replaceTarget) return;
+    if (!replaceTarget || replacing) return;
     const old = replaceTarget;
-    setReplaceTarget(null);
-    const newId = await assignProgram(newTemplate);
-    if (!newId) return;
+    setReplacing(true);
+    const newId = await assignProgram(newTemplate, true);
+    if (!newId) { setReplacing(false); return; }
     if (old.start_date && old.duration_weeks) {
       await supabase.from('programs').update({ start_date: old.start_date, duration_weeks: old.duration_weeks }).eq('id', newId);
     }
     await deleteClientProgram(old);
+    setReplacing(false);
+    setReplaceTarget(null);
     showToast('success', 'Programa reemplazado.');
     void load();
   };
+
+  const closePicker = useCallback(() => { setReplaceTarget(null); setAssignOpen(false); }, []);
 
   const assignNew = (program: ProgramRow) => {
     setAssignOpen(false);
@@ -277,24 +282,19 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
       />
 
       {(replaceTarget || assignOpen) && (
-        <div className="invite-qr-backdrop" onClick={() => { setReplaceTarget(null); setAssignOpen(false); }}>
-          <div className="assign-program-modal" style={{ width: 'min(420px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
-              {replaceTarget ? `Reemplazar "${replaceTarget.name}"` : 'Asignar programa'}
-            </div>
-            <p className="muted" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
-              {replaceTarget
-                ? 'Elegí el programa nuevo — conserva la misma fecha/duración y se borra el anterior.'
-                : 'Elegí un programa de tu biblioteca para asignárselo a este cliente.'}
-            </p>
-            <SearchableAssign
-              templates={templates}
-              assigning={assigning}
-              buttonLabel={replaceTarget ? 'Reemplazar' : 'Asignar'}
-              onAssign={(program) => (replaceTarget ? void doReplace(program) : assignNew(program))}
-            />
-          </div>
-        </div>
+        <ProgramPickerModal
+          templates={templates}
+          title={replaceTarget ? 'Reemplazar programa' : 'Asignar programa'}
+          subtitle={replaceTarget
+            ? `Elegí el que va a reemplazar a "${replaceTarget.name}".${replaceTarget.start_date && replaceTarget.duration_weeks ? ' Mantiene la misma fecha de inicio y duración.' : ''}`
+            : `Elegí un programa de tu biblioteca${clientName ? ` para ${clientName}` : ''}.`}
+          warning={replaceTarget ? 'El programa anterior y sus rutinas se borran. Los entrenamientos que ya registró el cliente se conservan.' : undefined}
+          confirmLabel={replaceTarget ? 'Reemplazar' : 'Asignar'}
+          busyLabel={replaceTarget ? 'Reemplazando…' : 'Asignando…'}
+          busy={assigning || replacing}
+          onConfirm={(program) => (replaceTarget ? void doReplace(program) : assignNew(program))}
+          onClose={closePicker}
+        />
       )}
     </>
   );
@@ -421,73 +421,6 @@ function ProgramRowItem({
           { label: 'Quitar programa', onClick: onRemove, danger: true },
         ]}
       />
-    </div>
-  );
-}
-
-// ── Selector buscable de programas de la biblioteca ──
-function SearchableAssign({
-  templates, assigning, onAssign, buttonLabel = 'Asignar',
-}: {
-  templates: ProgramRow[];
-  assigning: boolean;
-  onAssign: (program: ProgramRow) => void;
-  buttonLabel?: string;
-}): React.JSX.Element {
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<ProgramRow | null>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return templates;
-    return templates.filter((t) => t.name.toLowerCase().includes(q));
-  }, [templates, query]);
-
-  return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-      <div ref={boxRef} style={{ position: 'relative', flex: 1 }}>
-        <input
-          className="inline-select" style={{ width: '100%' }}
-          placeholder="Buscar programa…"
-          value={selected ? selected.name : query}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => { setSelected(null); setQuery(e.target.value); setOpen(true); }}
-        />
-        {open && (
-          <div className="searchable-assign-pop">
-            {filtered.length === 0 ? (
-              <div className="searchable-assign-empty">Sin resultados.</div>
-            ) : (
-              filtered.map((t) => (
-                <button key={t.id} type="button" className="searchable-assign-item"
-                  onClick={() => { setSelected(t); setQuery(''); setOpen(false); }}>
-                  {t.name}
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-      <button type="button" className="btn primary sm" disabled={!selected || assigning}
-        onClick={() => { if (selected) { onAssign(selected); setSelected(null); setQuery(''); } }}>
-        {assigning ? '…' : buttonLabel}
-      </button>
-      <style>{`
-        .searchable-assign-pop { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); max-height: 220px; overflow-y: auto; padding: 4px; }
-        .searchable-assign-item { display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer; padding: 8px 10px; font-size: 13px; border-radius: 6px; color: var(--text-primary); }
-        .searchable-assign-item:hover { background: var(--surface-hover, rgba(0,0,0,0.04)); }
-        .searchable-assign-empty { padding: 8px 10px; font-size: 12.5px; color: var(--text-tertiary); }
-      `}</style>
     </div>
   );
 }

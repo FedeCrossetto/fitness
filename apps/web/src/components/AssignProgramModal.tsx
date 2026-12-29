@@ -372,10 +372,6 @@ export function AssignProgramModal({
       />
 
       <style>{`
-        .assign-program-modal {
-          background: var(--surface); border-radius: 16px; padding: 24px;
-          width: min(760px, 92vw); max-height: 88vh; overflow-y: auto;
-        }
         .assign-program-body { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; }
         .assign-program-section-label { font-size: 11.5px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; margin: 6px 0; }
         .assign-toggle { width: 40px; height: 24px; border-radius: 999px; border: none; background: var(--border-strong); position: relative; cursor: pointer; padding: 0; transition: background-color 0.15s; }

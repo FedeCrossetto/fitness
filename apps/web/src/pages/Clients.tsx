@@ -965,7 +965,6 @@ export function ClientsPage(): React.JSX.Element {
         }
         .clients-tab:hover { color: var(--text-primary); }
         .clients-tab.active { color: var(--hevy-blue); border-bottom-color: var(--hevy-blue); }
-        .cell-sub { font-size: 11.5px; color: var(--text-tertiary); margin-top: 1px; }
 
         /* Últimos 7 días — look & feel de app.hevycoach.com/clients */
         .last7-row { display: flex; gap: 4px; }

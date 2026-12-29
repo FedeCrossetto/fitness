@@ -435,8 +435,8 @@ export function AnnouncementsPage(): React.JSX.Element {
           font-size: 12.5px; font-weight: 600; cursor: pointer;
         }
         .ann-target-tab.active {
-          background: var(--primary-soft); border-color: var(--primary);
-          color: var(--primary-strong);
+          background: var(--accent-soft); border-color: var(--primary);
+          color: var(--accent-text);
         }
         .ann-pick-list {
           margin-top: 10px; max-height: 180px; overflow: auto;

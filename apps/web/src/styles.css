@@ -96,6 +96,8 @@ body {
 }
 
 a { color: inherit; text-decoration: none; }
+/* Los controles no heredan la tipografía por defecto. */
+button, input, select, textarea { font-family: inherit; }
 
 ::selection { background: rgba(20, 22, 26, 0.13); }
 
@@ -1776,7 +1778,7 @@ tr.row-clickable.dragging { opacity: 0.55; }
   align-items: center;
   justify-content: center;
   color: var(--text-tertiary);
-  background-color: var(--surface-base);
+  background-color: var(--surface-elevated);
 }
 .ex-name {
   min-width: 0;
@@ -3442,7 +3444,7 @@ tr.row-clickable.dragging { opacity: 0.55; }
   justify-content: flex-end;
 }
 .foods-table-delete {
-  color: var(--error);
+  color: #dc2626;
 }
 .foods-table-toolbar {
   flex-wrap: wrap;
@@ -3908,6 +3910,57 @@ tr.row-clickable.dragging { opacity: 0.55; }
   background: var(--surface); border-radius: var(--radius-lg); padding: 28px;
   box-shadow: 0 24px 80px rgba(0,0,0,.25); width: 100%; max-width: 440px;
 }
+
+/* Ventana de "Copiar programa a clientes" y "Registrar medición". */
+.assign-program-modal {
+  background: var(--surface); border-radius: var(--radius-lg); padding: 24px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.25);
+  width: min(760px, 92vw); max-height: 88vh; overflow-y: auto;
+}
+
+/* Segunda línea en celdas de tabla (Clientes, Alimentos). */
+.cell-sub { font-size: 11.5px; color: var(--text-tertiary); margin-top: 1px; }
+
+/* Selector de programa (asignar / reemplazar desde la ficha del cliente). */
+.program-picker {
+  display: flex; flex-direction: column; width: min(480px, 92vw); max-height: min(640px, 88vh);
+  background: var(--surface); border-radius: var(--radius-lg);
+  box-shadow: 0 24px 80px rgba(0,0,0,.25); overflow: hidden;
+}
+.program-picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px 16px; }
+.program-picker-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary); }
+.program-picker-sub { margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.program-picker-close {
+  flex-shrink: 0; width: 32px; height: 32px; border: none; border-radius: 8px;
+  background: var(--surface-elevated); color: var(--text-secondary); font-size: 13px; cursor: pointer;
+}
+.program-picker-close:hover { color: var(--text-primary); }
+.program-picker-search {
+  display: flex; align-items: center; gap: 9px; flex-shrink: 0; margin: 0 24px 12px; padding: 0 12px; height: 42px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-tertiary);
+}
+.program-picker-search:focus-within { border-color: var(--hevy-blue); }
+.program-picker-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: none; box-shadow: none; font-size: 14px; color: var(--text-primary); }
+.program-picker-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding: 2px 24px 18px; }
+.program-picker-item {
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0; width: 100%; padding: 12px 14px; text-align: left;
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.program-picker-item:hover { border-color: var(--border-strong); }
+.program-picker-item:focus-visible { outline: 2px solid var(--hevy-blue); outline-offset: 1px; }
+.program-picker-item.selected { border-color: var(--hevy-blue); background: var(--hevy-blue-soft); }
+.program-picker-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.program-picker-name { font-size: 14px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
+.program-picker-meta { font-size: 12px; color: var(--text-tertiary); }
+.program-picker-check {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px;
+  border: 1.5px solid var(--border-strong); border-radius: 50%; color: #fff;
+}
+.program-picker-item.selected .program-picker-check { border-color: var(--hevy-blue); background: var(--hevy-blue); }
+.program-picker-empty { margin: 0; padding: 14px 24px 20px; font-size: 13px; color: var(--text-secondary); text-align: center; }
+.program-picker-warning { margin: 0; padding: 12px 24px; font-size: 12.5px; line-height: 1.5; color: #92400e; background: #fffbeb; border-top: 1px solid #fde68a; }
+.program-picker-foot { display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; padding: 14px 24px; border-top: 1px solid var(--border); }
 
 /* Modal "Nueva rutina" — elegir formato (Gimnasio / Intervalos / Cardio). */
 .new-routine-modal {
