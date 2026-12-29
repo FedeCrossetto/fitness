@@ -78,6 +78,7 @@ export type ProgressStackParamList = {
   ProgressPhotoCompare: { position?: PhotoPosition };
   Measurements: undefined;
   Hydration: undefined;
+  Records: undefined;
 };
 
 export type MainTabsParamList = {

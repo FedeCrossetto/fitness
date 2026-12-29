@@ -230,12 +230,13 @@ async function undo(rows) {
   for (let i = 0; i < ours.length; i += 100) {
     const ids = ours.slice(i, i + 100);
     const inUse = await retry('uso', () => supabase.from('workout_exercises').select('exercise_id').in('exercise_id', ids));
-    const used = new Set(inUse.map((row) => row.exercise_id));
+    const inRecords = await retry('récords', () => supabase.from('personal_records').select('exercise_id').in('exercise_id', ids));
+    const used = new Set([...inUse, ...inRecords].map((row) => row.exercise_id));
     const free = ids.filter((id) => !used.has(id));
     if (free.length > 0) await retry('borrar', () => supabase.from('exercises').delete().in('id', free));
     removed += free.length;
   }
-  console.log(`✓ Rollback: ${linked.length} ejercicios restaurados, ${removed} agregados quitados, ${ours.length - removed} conservados por estar en rutinas.`);
+  console.log(`✓ Rollback: ${linked.length} ejercicios restaurados, ${removed} agregados quitados, ${ours.length - removed} conservados por estar en rutinas o récords.`);
 }
 
 async function main() {

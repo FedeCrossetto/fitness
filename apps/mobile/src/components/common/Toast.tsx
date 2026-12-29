@@ -41,10 +41,8 @@ export function ToastHost(): React.JSX.Element | null {
       <View
         style={[
           styles.toast,
-          toast.kind === 'success' && {
-            backgroundColor: 'rgba(49, 243, 123, 0.16)',
-            borderColor: 'rgba(49, 243, 123, 0.35)',
-          },
+          // Fondo opaco: el aviso tapa el encabezado y tiene que poder leerse.
+          toast.kind === 'success' && { borderColor: 'rgba(49, 243, 123, 0.5)' },
         ]}
       >
         <Ionicons name={ICONS[toast.kind]} size={20} color={iconColors[toast.kind]} />

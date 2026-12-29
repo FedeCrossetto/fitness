@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { describeSetTargets, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { describeSetTargets, sessionRecords, setBadges, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../../theme';
 import { hapticSelect } from '../../../lib/haptics';
 import { formatRestCountdown } from '../../../lib/trainingSession';
@@ -19,6 +19,7 @@ interface LiveExerciseBlockProps {
   onPreview: (exercise: WorkoutSessionExercise) => void;
   onMenu: (exercise: WorkoutSessionExercise) => void;
   onRest: (exercise: WorkoutSessionExercise) => void;
+  onSetOptions: (exercise: WorkoutSessionExercise, set: WorkoutSessionSet) => void;
   onToggleSet: (exercise: WorkoutSessionExercise, set: WorkoutSessionSet) => void;
 }
 
@@ -29,6 +30,7 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
   onPreview,
   onMenu,
   onRest,
+  onSetOptions,
   onToggleSet,
 }: LiveExerciseBlockProps): React.JSX.Element {
   const { colors, isDark } = useTheme();
@@ -43,6 +45,8 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
   // El lima sobre blanco no se lee: en modo claro usamos el tono profundo.
   const accent = isDark ? colors.primary.default : colors.primary.deep;
   const restOn = restEnabled && Boolean(exercise.restSeconds);
+  const badges = setBadges(exercise.sets);
+  const records = sessionRecords(exercise);
   const showNotes = notesOpen || exercise.notes.length > 0;
 
   return (
@@ -144,11 +148,14 @@ export const LiveExerciseBlock = memo(function LiveExerciseBlock({
         </View>
       </View>
 
-      {exercise.sets.map((set) => (
+      {exercise.sets.map((set, index) => (
         <LiveSetRow
           key={set.id}
           exercise={exercise}
           set={set}
+          badge={badges[index]!}
+          isRecord={records.has(set.id)}
+          onOptions={() => onSetOptions(exercise, set)}
           onChange={(patch) => updateSet(exercise.workoutExerciseId, set.id, patch)}
           onToggle={() => onToggleSet(exercise, set)}
           onRemove={exercise.sets.length > 1 ? () => removeSet(exercise.workoutExerciseId, set.id) : null}

@@ -3,17 +3,20 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { WorkoutSessionExercise, WorkoutSessionSet } from '@reset-fitness/shared';
+import { RECORD_LABELS, sessionRecords, setMarks, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
 import { layout, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
-import { nextInSuperset, suggestedSetValues, supersetLabels } from '../../lib/trainingSession';
+import { nextExerciseIndex, suggestedSetValues, supersetLabels, workingWeight } from '../../lib/trainingSession';
 import { hapticSelect, hapticSuccess } from '../../lib/haptics';
 import { AppText, BottomSheet, Button, EmptyState, IconButton } from '../../components/common';
 import { ExerciseSearchSheet } from '../../components/training/ExerciseSearchSheet';
+import { formatKg } from '../../components/training/ExerciseProgress';
 import { ExercisePreviewSheet } from '../../components/training/ExercisePreviewSheet';
 import { LiveExerciseBlock } from '../../components/training/live/LiveExerciseBlock';
 import { LiveStatsBar } from '../../components/training/live/LiveStatsBar';
+import { PlateCalculatorSheet } from '../../components/training/live/PlateCalculatorSheet';
 import { RestPickerSheet } from '../../components/training/live/RestPickerSheet';
 import { REST_BAR_HEIGHT, RestTimerBar } from '../../components/training/live/RestTimerBar';
+import { SetOptionsSheet } from '../../components/training/live/SetOptionsSheet';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
@@ -25,7 +28,7 @@ type Props = NativeStackScreenProps<TrainingStackParamList, 'LiveSession'>;
 
 export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
 
   const insets = useSafeAreaInsets();
@@ -39,6 +42,8 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const setExerciseRest = useTrainingStore((s) => s.setExerciseRest);
   const startRest = useTrainingStore((s) => s.startRest);
   const addExerciseToSession = useTrainingStore((s) => s.addExerciseToSession);
+  const replaceExercise = useTrainingStore((s) => s.replaceExerciseInSession);
+  const addWarmupSets = useTrainingStore((s) => s.addWarmupSets);
   const finishSession = useTrainingStore((s) => s.finishSession);
   const discardSession = useTrainingStore((s) => s.discardSession);
 
@@ -48,6 +53,9 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const [timerVisible, setTimerVisible] = useState(false);
   const [restFor, setRestFor] = useState<WorkoutSessionExercise | null>(null);
   const [menuFor, setMenuFor] = useState<WorkoutSessionExercise | null>(null);
+  const [replacing, setReplacing] = useState<WorkoutSessionExercise | null>(null);
+  const [platesFor, setPlatesFor] = useState<WorkoutSessionExercise | null>(null);
+  const [optionsFor, setOptionsFor] = useState<{ exerciseId: string; setId: string } | null>(null);
   const [previewExercise, setPreviewExercise] = useState<WorkoutSessionExercise | null>(null);
 
   const exercises = activeSession?.exercises;
@@ -104,25 +112,43 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
       }
 
       // Tildar sin escribir nada toma lo sugerido en gris (la última vez, o el objetivo).
-      const suggested = suggestedSetValues(exercise, set.setNumber);
+      const suggested = suggestedSetValues(exercise, set.id);
       const weightKg = set.weightKg ?? suggested.weightKg;
       const reps = set.reps ?? suggested.reps;
       updateSet(exercise.workoutExerciseId, set.id, { completed: true, weightKg, reps });
 
-      const bestPrevious = exercise.previousSets.reduce((max, item) => Math.max(max, item.weightKg), 0);
-      if (weightKg != null && reps != null && bestPrevious > 0 && weightKg > bestPrevious) {
+      const session = useTrainingStore.getState().activeSession;
+      const updated = session?.exercises.find((item) => item.workoutExerciseId === exercise.workoutExerciseId);
+      const kind = updated ? sessionRecords(updated).get(set.id)?.[0] : undefined;
+      if (kind && weightKg != null && reps != null) {
+        const value = kind === 'oneRm' ? formatKg(setMarks(weightKg, reps).oneRm) : `${formatKg(weightKg)} × ${reps}`;
         hapticSuccess();
-        useUiStore.getState().showToast('success', `¡Nuevo récord! ${weightKg} kg × ${reps}`);
+        useUiStore.getState().showToast('success', i18n(t.training.record_new, { kind: RECORD_LABELS[kind][language], value }));
       }
 
-      const session = useTrainingStore.getState().activeSession;
-      const next = session ? nextInSuperset(session, exercise.workoutExerciseId) : null;
-      if (session && next) {
-        listRef.current?.scrollToIndex({ index: session.exercises.indexOf(next), animated: true });
-      }
+      const next = session ? nextExerciseIndex(session, exercise.workoutExerciseId) : null;
+      if (next !== null) listRef.current?.scrollToIndex({ index: next, animated: true });
     },
-    [updateSet],
+    [updateSet, t, i18n, language],
   );
+
+  const onSetOptions = useCallback((exercise: WorkoutSessionExercise, set: WorkoutSessionSet) => {
+    setOptionsFor({ exerciseId: exercise.workoutExerciseId, setId: set.id });
+  }, []);
+
+  const onReplace = useCallback((exercise: WorkoutSessionExercise) => {
+    if (!exercise.sets.some((set) => set.completed)) { setReplacing(exercise); return; }
+    Alert.alert(t.training.replace_exercise, i18n(t.training.replace_confirm, { name: exercise.exerciseName }), [
+      { text: t.ui.cancel, style: 'cancel' },
+      { text: t.training.replace_action, style: 'destructive', onPress: () => setReplacing(exercise) },
+    ]);
+  }, [t, i18n]);
+
+  const onAddWarmup = useCallback((exercise: WorkoutSessionExercise) => {
+    const canAdd = (workingWeight(exercise) ?? 0) > 0;
+    if (canAdd) addWarmupSets(exercise.workoutExerciseId);
+    useUiStore.getState().showToast(canAdd ? 'success' : 'error', canAdd ? t.training.warmup_added : t.training.add_warmup_no_weight);
+  }, [addWarmupSets, t]);
 
   const restEnabled = activeSession?.restEnabled ?? true;
   const renderExercise = useCallback(
@@ -134,10 +160,11 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
         onPreview={onPreview}
         onMenu={onMenu}
         onRest={onRest}
+        onSetOptions={onSetOptions}
         onToggleSet={onToggleSet}
       />
     ),
-    [labels, restEnabled, onPreview, onMenu, onRest, onToggleSet],
+    [labels, restEnabled, onPreview, onMenu, onRest, onSetOptions, onToggleSet],
   );
 
   if (!activeSession) {
@@ -165,6 +192,9 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const menuItems: { icon: keyof typeof Ionicons.glyphMap; label: string; run: (exercise: WorkoutSessionExercise) => void }[] = [
     { icon: 'eye-outline', label: t.training.view_exercise, run: setPreviewExercise },
     { icon: 'timer-outline', label: t.training.rest_pick_title, run: setRestFor },
+    { icon: 'flame-outline', label: t.training.add_warmup, run: onAddWarmup },
+    { icon: 'calculator-outline', label: t.training.plate_calculator, run: setPlatesFor },
+    { icon: 'swap-horizontal-outline', label: t.training.replace_exercise, run: onReplace },
   ];
 
   return (
@@ -267,6 +297,36 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
           </Pressable>
         ))}
       </BottomSheet>
+
+      <SetOptionsSheet
+        exercise={activeSession.exercises.find((item) => item.workoutExerciseId === optionsFor?.exerciseId) ?? null}
+        setId={optionsFor?.setId ?? null}
+        onChange={(patch) => { if (optionsFor) updateSet(optionsFor.exerciseId, optionsFor.setId, patch); }}
+        onClose={() => setOptionsFor(null)}
+      />
+
+      <PlateCalculatorSheet
+        visible={platesFor !== null}
+        initialKg={platesFor ? workingWeight(platesFor) : null}
+        subtitle={platesFor?.exerciseName}
+        onClose={() => setPlatesFor(null)}
+      />
+
+      <ExerciseSearchSheet
+        visible={replacing !== null}
+        title={t.training.replace_exercise}
+        subtitle={t.training.replace_hint}
+        onClose={() => setReplacing(null)}
+        onPick={(exercise) => {
+          if (!userId || !replacing) return;
+          setReplacing(null);
+          if (activeSession.exercises.some((item) => item.exerciseId === exercise.id)) {
+            useUiStore.getState().showToast('error', t.training.replace_repeated);
+            return;
+          }
+          void replaceExercise(userId, replacing.workoutExerciseId, exercise);
+        }}
+      />
 
       <ExerciseSearchSheet
         visible={exerciseSheetVisible}

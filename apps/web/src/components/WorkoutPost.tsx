@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutLogRow } from '@reset-fitness/shared/types/database';
 import {
   CARDIO_KIND_COLOR, cardioKindLabel, formatCardioDuration, formatCardioTarget, formatCardioTime, formatLogDistance, formatPace,
-  formatWorkoutVolume, summarizeWorkoutForFeed, type CardioSessionResult,
+  countSessionRecords, formatWorkoutVolume, sessionRecords, summarizeWorkoutForFeed, type CardioSessionResult,
 } from '@reset-fitness/shared';
 import { supabase } from '@/lib/supabase';
 import { Spinner } from '@/components/ui';
@@ -89,7 +89,7 @@ export function WorkoutFeed({
   );
 }
 
-interface ExerciseLine { name: string; sets: number; imageUrl: string | null }
+interface ExerciseLine { name: string; sets: number; imageUrl: string | null; hasRecord: boolean }
 
 /** Las columnas `date` son YYYY-MM-DD; `new Date(iso)` las lee como UTC y en
  * zonas UTC-negativas (Argentina) las corre un día atrás. Parseamos en local. */
@@ -210,10 +210,13 @@ export function WorkoutPost({
         name: ex.exerciseName,
         sets: ex.sets.filter((s) => s.completed).length || ex.sets.length || ex.targetSets,
         imageUrl: ex.imageUrl,
+        hasRecord: sessionRecords(ex).size > 0,
       }));
     }
-    return summarizeWorkoutForFeed(w.session_detail).map((l) => ({ name: l.name, sets: l.completedSets, imageUrl: null }));
+    return summarizeWorkoutForFeed(w.session_detail).map((l) => ({ name: l.name, sets: l.completedSets, imageUrl: null, hasRecord: false }));
   }, [w.session_detail]);
+
+  const recordCount = useMemo(() => countSessionRecords(w.session_detail?.exercises ?? []), [w.session_detail]);
 
   const visible = expanded ? lines : lines.slice(0, 3);
   const hidden = lines.length - visible.length;
@@ -269,6 +272,7 @@ export function WorkoutPost({
             <div><span className="wp-stat-v">{w.completed_sets || '—'}</span><span className="wp-stat-l">Series</span></div>
           </>
         )}
+        {recordCount > 0 && <div><span className="wp-stat-v">🏆 {recordCount}</span><span className="wp-stat-l">{recordCount === 1 ? 'Récord' : 'Récords'}</span></div>}
         <div><span className="wp-stat-v">{w.rpe != null ? `${w.rpe}/10` : '—'}</span><span className="wp-stat-l">RPE</span></div>
       </div>
 
@@ -294,7 +298,7 @@ export function WorkoutPost({
               ) : (
                 <span className="wp-ex-thumb wp-ex-thumb--empty" aria-hidden />
               )}
-              <span className="wp-ex-name">{ex.sets} sets · {ex.name}</span>
+              <span className="wp-ex-name">{ex.sets} sets · {ex.name}{ex.hasRecord && <span title="Récord"> 🏆</span>}</span>
             </div>
           ))}
           {hidden > 0 && (

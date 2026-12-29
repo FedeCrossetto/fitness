@@ -53,6 +53,7 @@ import { VoiceLogScreen } from '../screens/nutrition/VoiceLogScreen';
 
 import { ProgressDashboardScreen } from '../screens/progress/ProgressDashboardScreen';
 import { WeightDetailScreen } from '../screens/progress/WeightDetailScreen';
+import { RecordsScreen } from '../screens/progress/RecordsScreen';
 import { ProgressPhotosScreen } from '../screens/progress/ProgressPhotosScreen';
 import { ProgressPhotoCompareScreen } from '../screens/progress/ProgressPhotoCompareScreen';
 import { MeasurementsScreen } from '../screens/progress/MeasurementsScreen';
@@ -158,6 +159,7 @@ export function ProgressStack(): React.JSX.Element {
       <Progress.Screen name="ProgressPhotoCompare" component={ProgressPhotoCompareScreen} />
       <Progress.Screen name="Measurements" component={MeasurementsScreen} />
       <Progress.Screen name="Hydration" component={HydrationScreen} />
+      <Progress.Screen name="Records" component={RecordsScreen} />
     </Progress.Navigator>
     </ErrorBoundary>
   );

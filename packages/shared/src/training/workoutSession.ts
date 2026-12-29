@@ -1,4 +1,18 @@
 import type { CardioSessionResult } from './cardioSession';
+import type { RecordMarks } from './records';
+
+export const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'] as const;
+/** Sin tipo = normal. El calentamiento no suma volumen ni récords. */
+export type SetType = (typeof SET_TYPES)[number];
+
+export const SET_TYPE_LABELS: Record<SetType, { es: string; en: string }> = {
+  normal: { es: 'Normal', en: 'Normal' },
+  warmup: { es: 'Calentamiento', en: 'Warm-up' },
+  drop: { es: 'Drop set', en: 'Drop set' },
+  failure: { es: 'Al fallo', en: 'Failure' },
+};
+
+export const SET_TYPE_COLORS: Record<Exclude<SetType, 'normal'>, string> = { warmup: '#F59E0B', drop: '#3B82F6', failure: '#EF4444' };
 
 export interface WorkoutSessionSet {
   id: string;
@@ -6,18 +20,23 @@ export interface WorkoutSessionSet {
   weightKg: number | null;
   reps: number | null;
   completed: boolean;
+  type?: SetType;
+  /** Esfuerzo que marcó el alumno en esta serie (6–10). */
+  rpe?: number | null;
 }
 
 export interface WorkoutSessionPreviousSet {
   setNumber: number;
   weightKg: number;
   reps: number;
+  type?: SetType;
 }
 
 export interface SetTarget {
   reps: string | null;
   kg: number | null;
   rpe?: number | null;
+  type?: SetType;
 }
 
 export interface WorkoutSessionExercise {
@@ -37,6 +56,8 @@ export interface WorkoutSessionExercise {
   /** @deprecated Usar previousSets — resumen de la última serie completada */
   previousLabel: string | null;
   previousSets: WorkoutSessionPreviousSet[];
+  /** Récords del alumno en este ejercicio al empezar la sesión. */
+  bestMarks?: RecordMarks | null;
   /** Ejercicios con el mismo valor se alternan en superserie. */
   supersetGroup?: string | null;
   /** Indicación del entrenador para este ejercicio (no la edita el alumno). */
@@ -61,7 +82,10 @@ export function parseRepsNumber(reps: string | null | undefined): number | null 
 }
 
 /** "3 × 10 · 20 kg · RPE 8", o cada valor separado con "/" si cambia entre series. */
-export function describeSetTargets(targets: SetTarget[]): string {
+export function describeSetTargets(all: SetTarget[]): string {
+  const working = all.filter((s) => s.type !== 'warmup');
+  const targets = working.length > 0 ? working : all;
+  const warmups = all.length - targets.length;
   const list = (values: string[]): string => (new Set(values).size === 1 ? values[0]! : values.join(' / '));
   const present = (values: (string | number | null | undefined)[]): string[] | null =>
     values.some((v) => v != null && v !== '') ? values.map((v) => (v == null || v === '' ? '–' : String(v).replace('.', ','))) : null;
@@ -71,7 +95,28 @@ export function describeSetTargets(targets: SetTarget[]): string {
   const parts = [reps ? (new Set(reps).size === 1 ? `${targets.length} × ${reps[0]}` : `${reps.join(' / ')} reps`) : `${targets.length} series`];
   if (kg) parts.push(`${list(kg)} kg`);
   if (rpe) parts.push(`RPE ${list(rpe)}`);
-  return parts.join(' · ');
+  return `${warmups > 0 ? `${warmups} de calentamiento + ` : ''}${parts.join(' · ')}`;
+}
+
+/** Lo que se ve en la columna "Serie": C, D, F o el número (el calentamiento no se numera). */
+export function setBadges(sets: { type?: SetType }[]): string[] {
+  let n = 0;
+  return sets.map(({ type }) => {
+    if (type === 'warmup') return 'C';
+    n += 1;
+    return type === 'drop' ? 'D' : type === 'failure' ? 'F' : String(n);
+  });
+}
+
+/**
+ * La serie equivalente de otra lista (la vez anterior, o lo que pidió el
+ * entrenador): la 2.ª de trabajo con la 2.ª de trabajo, aunque se hayan
+ * agregado calentamientos antes.
+ */
+export function matchingSet<T extends { type?: SetType }>(list: T[], sets: { type?: SetType }[], index: number): T | undefined {
+  const warmup = sets[index]?.type === 'warmup';
+  const same = (s: { type?: SetType }): boolean => (s.type === 'warmup') === warmup;
+  return list.filter(same)[sets.slice(0, index).filter(same).length];
 }
 
 export function createDefaultSets(
@@ -79,21 +124,26 @@ export function createDefaultSets(
   count: number,
   _defaultWeightKg: number | null,
   _defaultReps: string,
+  targets?: SetTarget[] | null,
 ): WorkoutSessionSet[] {
-  return Array.from({ length: Math.max(1, count) }, (_, index) => ({
-    id: `${workoutExerciseId}-set-${index + 1}`,
-    setNumber: index + 1,
-    weightKg: null,
-    reps: null,
-    completed: false,
-  }));
+  return Array.from({ length: Math.max(1, count) }, (_, index) => {
+    const type = targets?.[index]?.type;
+    return {
+      id: `${workoutExerciseId}-set-${index + 1}`,
+      setNumber: index + 1,
+      weightKg: null,
+      reps: null,
+      completed: false,
+      ...(type && type !== 'normal' ? { type } : {}),
+    };
+  });
 }
 
 export function computeSessionVolumeKg(detail: Pick<WorkoutSessionDetail, 'exercises'>): number {
   let total = 0;
   for (const exercise of detail.exercises) {
     for (const set of exercise.sets) {
-      if (!set.completed || set.weightKg == null || set.reps == null) continue;
+      if (!set.completed || set.type === 'warmup' || set.weightKg == null || set.reps == null) continue;
       total += set.weightKg * set.reps;
     }
   }
@@ -127,6 +177,7 @@ export function findPreviousSetsForExercise(
         setNumber: set.setNumber,
         weightKg: set.weightKg!,
         reps: set.reps!,
+        ...(set.type ? { type: set.type } : {}),
       }));
     if (sets.length > 0) return sets;
   }

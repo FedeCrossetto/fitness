@@ -6,16 +6,20 @@ import {
   cardioSportLabel,
   createCardioSession,
   expandCardioPlan,
+  recordToMarks,
   suggestedCardioMeters,
   type CardioPlan,
   type CardioSegment,
   type CardioSessionState,
   type CardioSport,
+  type RecordMarks,
   type WorkoutSessionDetail,
+  type WorkoutSessionSet,
 } from '@reset-fitness/shared';
 import { supabase } from '../lib/supabase';
 import { invalidateCache, staleWhileRevalidate } from '../lib/cache';
 import { todayISO, toISODate } from '../lib/dates';
+import { fetchPersonalRecords } from '../services/records';
 import { syncCardioAlerts } from '../services/cardioAlerts';
 import { defaultClientConfig } from '../config/clientConfig';
 import { useAuthStore } from './authStore';
@@ -25,12 +29,14 @@ import { useUiStore } from './uiStore';
 import {
   addExerciseToSession,
   addSetToExercise,
+  addWarmupSets,
   adjustActiveRest,
   buildFinishPayload,
   buildSessionExercises,
   clearActiveRest,
   normalizeStoredSession,
   removeSetFromExercise,
+  replaceExerciseInSession,
   setExerciseRestSeconds,
   startManualRest,
   startRestAfterSet,
@@ -169,6 +175,12 @@ async function fetchPreviousLogs(userId: string): Promise<{ session_detail: Work
   return (data ?? []) as { session_detail: WorkoutSessionDetail | null }[];
 }
 
+/** Récords actuales de esos ejercicios; null = no se pudieron traer (se compara con la última vez). */
+async function fetchBestMarks(userId: string, exerciseIds: string[]): Promise<Map<string, RecordMarks> | null> {
+  const records = await fetchPersonalRecords(userId, exerciseIds);
+  return records && new Map(records.map((record) => [record.exercise_id, recordToMarks(record)]));
+}
+
 interface TrainingState {
   phases: PhaseWithDays[];
   phasesLoading: boolean;
@@ -216,7 +228,7 @@ interface TrainingState {
   updateSet: (
     workoutExerciseId: string,
     setId: string,
-    patch: Partial<{ weightKg: number | null; reps: number | null; completed: boolean }>,
+    patch: Partial<Pick<WorkoutSessionSet, 'weightKg' | 'reps' | 'completed' | 'type' | 'rpe'>>,
   ) => void;
   addSet: (workoutExerciseId: string) => void;
   setExerciseNotes: (workoutExerciseId: string, notes: string) => void;
@@ -228,6 +240,12 @@ interface TrainingState {
   /** Primero los que tienen modelo 3D (TalktoFit), después el resto de la librería. */
   searchExercises: (query: string) => Promise<ExerciseSearchResult[]>;
   addExerciseToSession: (userId: string, exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>) => Promise<void>;
+  replaceExerciseInSession: (
+    userId: string,
+    workoutExerciseId: string,
+    exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>,
+  ) => Promise<void>;
+  addWarmupSets: (workoutExerciseId: string) => void;
   updateSessionMeta: (data: Partial<Pick<ActiveSession, 'notes' | 'rpe' | 'heartRate' | 'calories'>>) => void;
   finishSession: (userId: string) => Promise<WorkoutLogRow | null>;
   discardSession: () => Promise<void>;
@@ -591,8 +609,11 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     }
     if (!detail) return;
 
-    const previousLogs = await fetchPreviousLogs(userId);
-    const exercises = await buildSessionExercises(detail, previousLogs);
+    const [previousLogs, bestMarks] = await Promise.all([
+      fetchPreviousLogs(userId),
+      fetchBestMarks(userId, detail.exercises.flatMap((item) => item.exercise_id ?? [])),
+    ]);
+    const exercises = await buildSessionExercises(detail, previousLogs, bestMarks);
     const session: ActiveSession = {
       workoutId,
       workoutTitle,
@@ -723,10 +744,30 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     if (!workoutExerciseId) return;
     persistedId = workoutExerciseId;
 
-    const previousLogs = await fetchPreviousLogs(userId);
-    const updated = addExerciseToSession(session, exercise, previousLogs, persistedId);
+    const [previousLogs, bestMarks] = await Promise.all([fetchPreviousLogs(userId), fetchBestMarks(userId, [exercise.id])]);
+    const updated = addExerciseToSession(get().activeSession ?? session, exercise, previousLogs, persistedId, bestMarks?.get(exercise.id) ?? null);
     set({ activeSession: updated });
     await persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
+  },
+
+  replaceExerciseInSession: async (userId, workoutExerciseId, exercise) => {
+    const [previousLogs, bestMarks] = await Promise.all([fetchPreviousLogs(userId), fetchBestMarks(userId, [exercise.id])]);
+    // La sesión pudo cambiar (o terminar) mientras se traían los datos.
+    const session = get().activeSession;
+    if (!session) return;
+    const updated = replaceExerciseInSession(session, workoutExerciseId, exercise, previousLogs, bestMarks?.get(exercise.id) ?? null);
+    set({ activeSession: updated });
+    await persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
+  },
+
+  addWarmupSets: (workoutExerciseId) => {
+    const session = get().activeSession;
+    if (!session) return;
+    const updated = addWarmupSets(session, workoutExerciseId);
+    set({ activeSession: updated });
+    void persistSession(updated);
     void updateLiveWorkout(liveStateFrom(updated));
   },
 

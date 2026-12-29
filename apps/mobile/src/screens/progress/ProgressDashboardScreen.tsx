@@ -314,6 +314,7 @@ export function ProgressDashboardScreen({ navigation }: Props): React.JSX.Elemen
             </AppText>
             <ProgressToolsMenu
               onMeasurements={goMeasurements}
+              onRecords={() => navigation.navigate('Records')}
               onPhotos={() => navigation.navigate('ProgressPhotos')}
               onHydration={() => navigation.navigate('Hydration')}
               onWeightDetail={() => navigation.navigate('WeightDetail')}

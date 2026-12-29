@@ -4,7 +4,8 @@
  */
 
 import type { ServingUnit } from '../nutrition/servingUnits';
-import type { WorkoutSessionDetail } from '../training/workoutSession';
+import type { SetType, WorkoutSessionDetail } from '../training/workoutSession';
+import type { PersonalRecord } from '../training/records';
 
 export type { ServingUnit };
 
@@ -288,6 +289,8 @@ export interface WorkoutSet {
    * valor elegido todavía. Se guarda dentro de `sets_detail` (JSONB), sin
    * columna propia. */
   rpe?: number | null;
+  /** Sin tipo = normal. */
+  type?: SetType;
 }
 
 export interface TrainingDayRow {
@@ -411,6 +414,19 @@ export interface HydrationLogRow {
   goal_ml: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Récord cargado a mano. Los de los entrenamientos se calculan (`get_personal_records`). */
+export interface PersonalRecordRow {
+  id: string;
+  user_id: string;
+  exercise_id: string;
+  weight_kg: number;
+  reps: number;
+  achieved_on: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
 }
 
 export interface BodyMeasurementRow {
@@ -729,6 +745,7 @@ export interface Database {
       food_images: TableDef<FoodImageRow, 'key' | 'image_url'>;
       hydration_logs: TableDef<HydrationLogRow, 'user_id'>;
       body_measurements: TableDef<BodyMeasurementRow, 'user_id'>;
+      personal_records: TableDef<PersonalRecordRow, 'user_id' | 'exercise_id' | 'weight_kg'>;
       progress_photos: TableDef<ProgressPhotoRow, 'user_id' | 'position' | 'photo_url' | 'week_number'>;
       push_tokens: TableDef<PushTokenRow, 'user_id' | 'expo_token'>;
       plans: TableDef<PlanRow, 'name' | 'price_ars' | 'duration_days' | 'plan_type'>;
@@ -862,6 +879,10 @@ export interface Database {
       resolve_active_program_key: {
         Args: { p_client_id: string };
         Returns: string | null;
+      };
+      get_personal_records: {
+        Args: { p_user_id: string };
+        Returns: PersonalRecord[];
       };
       get_my_strava_status: {
         Args: Record<string, never>;

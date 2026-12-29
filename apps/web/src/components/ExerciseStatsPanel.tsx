@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SET_TYPE_COLORS, estimateOneRm, isWorkingSet, setBadges, type WorkoutSessionSet } from '@reset-fitness/shared';
 import type { WorkoutLogRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 
@@ -12,14 +13,9 @@ function fmtShort(d: Date): string {
 function fmtLong(iso: string): string {
   return parseIsoDateLocal(iso).toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
 }
-/** 1RM estimado (fórmula de Epley) a partir de una serie completada. */
-function epley1RM(weightKg: number, reps: number): number {
-  return reps <= 1 ? weightKg : weightKg * (1 + reps / 30);
-}
-
 interface ExerciseOption { id: string; name: string; imageUrl: string | null; lastUsed: string }
 interface StatPoint { date: string; value: number }
-interface HistoryEntry { date: string; workoutName: string; sets: { setNumber: number; weightKg: number | null; reps: number | null }[] }
+interface HistoryEntry { date: string; workoutName: string; sets: WorkoutSessionSet[] }
 
 function LineChart({ points, unit }: { points: StatPoint[]; unit: string }): React.JSX.Element {
   const [hover, setHover] = useState<number | null>(null);
@@ -71,8 +67,8 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
       setLoading(true);
       const { data } = await supabase
         .from('workout_logs').select('*').eq('user_id', clientId)
-        .not('session_detail', 'is', null).order('date', { ascending: true }).limit(200);
-      setLogs((data as WorkoutLogRow[] | null) ?? []);
+        .not('session_detail', 'is', null).order('date', { ascending: false }).limit(200);
+      setLogs(((data as WorkoutLogRow[] | null) ?? []).reverse());
       setLoading(false);
     })();
   }, [clientId]);
@@ -110,15 +106,15 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
       const ex = log.session_detail?.exercises.find((e) => e.exerciseId === selected);
       if (!ex) continue;
       name = ex.exerciseName;
-      const completed = ex.sets.filter((s) => s.completed && s.weightKg != null && s.reps != null);
+      const completed = ex.sets.filter(isWorkingSet);
       if (completed.length === 0) continue;
-      const heaviest = Math.max(...completed.map((s) => s.weightKg!));
-      const best1rm = Math.max(...completed.map((s) => epley1RM(s.weightKg!, s.reps!)));
-      const bestVol = Math.max(...completed.map((s) => s.weightKg! * s.reps!));
+      const heaviest = Math.max(...completed.map((s) => s.weightKg));
+      const best1rm = Math.max(...completed.map((s) => estimateOneRm(s.weightKg, s.reps)));
+      const bestVol = Math.max(...completed.map((s) => s.weightKg * s.reps));
       weightSeries.push({ date: log.date, value: heaviest });
-      oneRmSeries.push({ date: log.date, value: Math.round(best1rm) });
+      oneRmSeries.push({ date: log.date, value: best1rm });
       volumeSeries.push({ date: log.date, value: Math.round(bestVol) });
-      history.push({ date: log.date, workoutName: log.workout_name, sets: ex.sets.map((s) => ({ setNumber: s.setNumber, weightKg: s.weightKg, reps: s.reps })) });
+      history.push({ date: log.date, workoutName: log.workout_name, sets: ex.sets });
     }
     return { weightSeries, oneRmSeries, volumeSeries, history: history.reverse(), exName: name };
   }, [logs, selected]);
@@ -185,10 +181,11 @@ export function ExerciseStatsPanel({ clientId }: { clientId: string }): React.JS
               <div key={i} className="exs-history-block">
                 <div style={{ fontWeight: 650, fontSize: 13.5 }}>{h.workoutName}</div>
                 <div className="muted" style={{ fontSize: 11.5, marginBottom: 6, textTransform: 'capitalize' }}>{fmtLong(h.date)}</div>
-                {h.sets.map((s) => (
-                  <div key={s.setNumber} className="exs-set-row">
-                    <span className="exs-set-num">{s.setNumber}</span>
+                {h.sets.map((s, n) => (
+                  <div key={s.id} className="exs-set-row">
+                    <span className="exs-set-num" style={s.type && s.type !== 'normal' ? { color: SET_TYPE_COLORS[s.type] } : undefined}>{setBadges(h.sets)[n]}</span>
                     <span>{s.weightKg != null && s.reps != null ? `${s.weightKg}kg × ${s.reps} reps` : '—'}</span>
+                    {s.rpe ? <span className="muted">RPE {String(s.rpe).replace('.', ',')}</span> : null}
                   </div>
                 ))}
               </div>

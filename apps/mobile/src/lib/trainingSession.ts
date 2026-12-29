@@ -4,7 +4,10 @@ import {
   createDefaultSets,
   findPreviousExerciseLabel,
   findPreviousSetsForExercise,
+  matchingSet,
   parseRepsNumber,
+  warmupPlan,
+  type RecordMarks,
   type WorkoutSessionDetail,
   type WorkoutSessionExercise,
   type WorkoutSessionSet,
@@ -110,6 +113,7 @@ export function resolveLiveActivityFocus(session: ActiveSession): {
 export async function buildSessionExercises(
   detail: WorkoutDetailForSession,
   previousLogs: { session_detail: WorkoutSessionDetail | null }[],
+  bestMarks: Map<string, RecordMarks> | null,
 ): Promise<WorkoutSessionExercise[]> {
   return detail.exercises
     .filter((item): item is WorkoutExerciseRow & { exercise: ExerciseRow } => item.exercise != null)
@@ -130,8 +134,9 @@ export async function buildSessionExercises(
     setTargets: item.sets_detail?.length ? item.sets_detail : null,
     previousLabel: findPreviousExerciseLabel(previousLogs, item.exercise_id ?? ''),
     previousSets: findPreviousSetsForExercise(previousLogs, item.exercise_id ?? ''),
+    bestMarks: bestMarks?.get(item.exercise_id ?? '') ?? null,
     notes: '',
-    sets: createDefaultSets(item.id, item.sets, item.weight_kg, item.reps),
+    sets: createDefaultSets(item.id, item.sets, item.weight_kg, item.reps, item.sets_detail),
   }));
 }
 
@@ -139,7 +144,7 @@ export function updateSetInSession(
   session: ActiveSession,
   workoutExerciseId: string,
   setId: string,
-  patch: Partial<Pick<WorkoutSessionSet, 'weightKg' | 'reps' | 'completed'>>,
+  patch: Partial<Pick<WorkoutSessionSet, 'weightKg' | 'reps' | 'completed' | 'type' | 'rpe'>>,
 ): ActiveSession {
   return {
     ...session,
@@ -167,8 +172,9 @@ export function addSetToExercise(session: ActiveSession, workoutExerciseId: stri
           {
             id: `${workoutExerciseId}-set-${nextNumber}-${Date.now()}`,
             setNumber: nextNumber,
-            weightKg: last?.weightKg ?? exercise.targetWeightKg,
-            reps: last?.reps ?? null,
+            // Después de un calentamiento viene una serie de trabajo: su peso no sirve de base.
+            weightKg: last?.type === 'warmup' ? null : last?.weightKg ?? exercise.targetWeightKg,
+            reps: last?.type === 'warmup' ? null : last?.reps ?? null,
             completed: false,
           },
         ],
@@ -182,6 +188,7 @@ export function addExerciseToSession(
   exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>,
   previousLogs: { session_detail: WorkoutSessionDetail | null }[],
   persistedWorkoutExerciseId?: string,
+  bestMarks: RecordMarks | null = null,
 ): ActiveSession {
   const workoutExerciseId = persistedWorkoutExerciseId ?? `adhoc-${exercise.id}-${Date.now()}`;
   const entry: WorkoutSessionExercise = {
@@ -198,6 +205,7 @@ export function addExerciseToSession(
     restSeconds: 90,
     previousLabel: findPreviousExerciseLabel(previousLogs, exercise.id),
     previousSets: findPreviousSetsForExercise(previousLogs, exercise.id),
+    bestMarks,
     notes: '',
     sets: createDefaultSets(workoutExerciseId, 3, null, '10'),
   };
@@ -219,21 +227,83 @@ export function removeSetFromExercise(session: ActiveSession, workoutExerciseId:
   };
 }
 
+/** Cambia un ejercicio por otro solo en esta sesión (el plan no se toca). */
+export function replaceExerciseInSession(
+  session: ActiveSession,
+  workoutExerciseId: string,
+  exercise: Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'body_part' | 'target_muscles'> & Pick<Partial<ExerciseRow>, 'secondary_muscles'>,
+  previousLogs: { session_detail: WorkoutSessionDetail | null }[],
+  bestMarks: RecordMarks | null,
+): ActiveSession {
+  return {
+    ...session,
+    activeRest: session.activeRest?.workoutExerciseId === workoutExerciseId ? null : session.activeRest,
+    exercises: session.exercises.map((current) => {
+      if (current.workoutExerciseId !== workoutExerciseId) return current;
+      return {
+        ...current,
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        imageUrl: exercise.image_url,
+        bodyPart: exercise.body_part,
+        targetMuscles: exercise.target_muscles,
+        secondaryMuscles: exercise.secondary_muscles,
+        // Las reps pedidas siguen valiendo; el peso y la indicación eran del otro ejercicio.
+        targetWeightKg: null,
+        setTargets: current.setTargets?.map((target) => ({ ...target, kg: null })) ?? null,
+        coachNotes: null,
+        previousLabel: findPreviousExerciseLabel(previousLogs, exercise.id),
+        previousSets: findPreviousSetsForExercise(previousLogs, exercise.id),
+        bestMarks,
+        // El calentamiento agregado por el alumno estaba calculado para el otro peso.
+        sets: current.sets
+          .filter((set) => set.type !== 'warmup' || current.setTargets?.some((target) => target.type === 'warmup'))
+          .map(({ rpe: _rpe, ...set }, i) => ({ ...set, setNumber: i + 1, weightKg: null, reps: null, completed: false })),
+      };
+    }),
+  };
+}
+
+/** Peso de la primera serie de trabajo: lo escrito, lo pedido o lo de la última vez. */
+export function workingWeight(exercise: WorkoutSessionExercise): number | null {
+  const index = exercise.sets.findIndex((set) => set.type !== 'warmup');
+  if (index < 0) return null;
+  return exercise.sets[index]!.weightKg ?? suggestedSetValues(exercise, exercise.sets[index]!.id).weightKg;
+}
+
+/** Agrega las series de aproximación al principio. Sin cambios si no hay peso de trabajo. */
+export function addWarmupSets(session: ActiveSession, workoutExerciseId: string): ActiveSession {
+  return {
+    ...session,
+    exercises: session.exercises.map((exercise) => {
+      if (exercise.workoutExerciseId !== workoutExerciseId) return exercise;
+      const stamp = Date.now();
+      const warmups = warmupPlan(workingWeight(exercise) ?? 0).map((step, i) => ({
+        id: `${workoutExerciseId}-warmup-${i}-${stamp}`, setNumber: 0, ...step, completed: false, type: 'warmup' as const,
+      }));
+      return { ...exercise, sets: [...warmups, ...exercise.sets].map((set, i) => ({ ...set, setNumber: i + 1 })) };
+    }),
+  };
+}
+
 /**
  * Peso y reps sugeridos para una serie vacía. Manda lo que pidió el entrenador
  * para esa serie; lo que no fijó (casi siempre el peso) sale de la última vez.
  */
 export function suggestedSetValues(
   exercise: WorkoutSessionExercise,
-  setNumber: number,
+  setId: string,
 ): { weightKg: number | null; reps: number | null } {
-  const previous =
-    exercise.previousSets.find((set) => set.setNumber === setNumber) ??
-    exercise.previousSets[exercise.previousSets.length - 1];
-  const target = exercise.setTargets?.[setNumber - 1];
+  const index = exercise.sets.findIndex((set) => set.id === setId);
+  const target = matchingSet(exercise.setTargets ?? [], exercise.sets, index);
+  const previous = matchingSet(exercise.previousSets, exercise.sets, index);
+  if (exercise.sets[index]?.type === 'warmup') {
+    return { weightKg: target?.kg ?? previous?.weightKg ?? null, reps: parseRepsNumber(target?.reps) ?? previous?.reps ?? null };
+  }
+  const last = previous ?? exercise.previousSets.filter((set) => set.type !== 'warmup').at(-1);
   return {
-    weightKg: target?.kg ?? previous?.weightKg ?? exercise.targetWeightKg,
-    reps: parseRepsNumber(target?.reps) ?? previous?.reps ?? parseRepsNumber(exercise.targetReps),
+    weightKg: target?.kg ?? last?.weightKg ?? exercise.targetWeightKg,
+    reps: parseRepsNumber(target?.reps) ?? last?.reps ?? parseRepsNumber(exercise.targetReps),
   };
 }
 
@@ -264,6 +334,21 @@ export function nextInSuperset(session: ActiveSession, workoutExerciseId: string
         item.sets.some((set) => !set.completed),
     ) ?? null
   );
+}
+
+/**
+ * A qué ejercicio bajar después de tildar una serie. Solo cuando el actual quedó
+ * completo, y siempre hacia abajo. null = quedarse donde está.
+ */
+export function nextExerciseIndex(session: ActiveSession, workoutExerciseId: string): number | null {
+  const pending = (item: WorkoutSessionExercise) => item.sets.some((set) => !set.completed);
+  const index = session.exercises.findIndex((item) => item.workoutExerciseId === workoutExerciseId);
+  const current = session.exercises[index];
+  if (!current || pending(current)) return null;
+  // Falta el compañero de superserie que está arriba: no lo salteamos.
+  if (current.supersetGroup && session.exercises.some((item, i) => i < index && item.supersetGroup === current.supersetGroup && pending(item))) return null;
+  const next = session.exercises.findIndex((item, i) => i > index && pending(item));
+  return next >= 0 ? next : null;
 }
 
 /** Descanso de un ejercicio para esta sesión; null = apagado. */
@@ -431,7 +516,7 @@ export function normalizeStoredSession(raw: unknown, detail: WorkoutDetailForSes
     previousLabel: null,
     previousSets: [],
     notes: '',
-    sets: createDefaultSets(item.id, item.sets, item.weight_kg, item.reps).map((set) => ({
+    sets: createDefaultSets(item.id, item.sets, item.weight_kg, item.reps, item.sets_detail).map((set) => ({
       ...set,
       completed: (value.completedExerciseIds ?? []).includes(item.id),
     })),

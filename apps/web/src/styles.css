@@ -3962,6 +3962,36 @@ tr.row-clickable.dragging { opacity: 0.55; }
 .program-picker-warning { margin: 0; padding: 12px 24px; font-size: 12.5px; line-height: 1.5; color: #92400e; background: #fffbeb; border-top: 1px solid #fde68a; }
 .program-picker-foot { display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; padding: 14px 24px; border-top: 1px solid var(--border); }
 
+/* Récords de peso del alumno. */
+.records-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.records-head .btn { display: inline-flex; align-items: center; gap: 6px; }
+.records-empty { margin: 0; padding: 10px 0; font-size: 13px; }
+.records-search { margin: 0 0 10px; }
+.records-scroll { max-height: 420px; overflow: auto; }
+.records-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.records-table th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; text-align: left; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); background: var(--surface); border-bottom: 1px solid var(--border); }
+.records-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.records-table tr:last-child td { border-bottom: none; }
+.records-table td b { display: block; font-weight: 650; }
+.records-table td > span:not(.records-ex) { font-size: 11.5px; color: var(--text-tertiary); }
+.records-ex { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.records-thumb { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 9px; overflow: hidden; background: var(--surface-elevated); color: var(--text-tertiary); }
+.records-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.records-manual { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.records-manual-title { margin-bottom: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); }
+.records-manual-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 28px; align-items: center; gap: 14px; padding: 5px 0; font-size: 13px; }
+.records-manual-row button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 7px; background: none; color: var(--text-tertiary); cursor: pointer; }
+.records-manual-row button:hover { background: var(--surface-elevated); color: #dc2626; }
+.records-pick { padding: 8px 12px; }
+.records-form { padding: 2px 24px 20px; }
+.records-chosen { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-size: 14px; }
+.records-chosen b { flex: 1; min-width: 0; }
+.records-fields { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 12px; }
+.records-fields label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.records-fields input { width: 100%; }
+.records-error { margin: 12px 0 0; font-size: 12.5px; color: #dc2626; }
+@media (max-width: 480px) { .records-fields { grid-template-columns: 1fr 1fr; } .records-fields label:last-child { grid-column: 1 / -1; } }
+
 /* Modal "Nueva rutina" — elegir formato (Gimnasio / Intervalos / Cardio). */
 .new-routine-modal {
   background: var(--surface); border-radius: var(--radius-lg); padding: 28px;
@@ -4390,6 +4420,12 @@ textarea.hevy-input { resize: vertical; min-height: 88px; line-height: 1.5; }
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-tertiary);
 }
 .rex-sets3-row { padding: 6px 4px; }
+/* El número de serie abre el tipo: normal, calentamiento, drop o al fallo. */
+.rex-settype { position: relative; cursor: pointer; }
+.rex-settype:hover { filter: brightness(0.96); }
+.rex-settype:focus-within { outline: 2px solid var(--hevy-blue); outline-offset: 1px; }
+.rex-settype select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 13px; }
+.rex-settype option { color: var(--text-primary); }
 .rex-rpe-select { cursor: pointer; padding: 6px 4px; }
 .rex-rpe-toggle { align-items: center; gap: 7px; margin-left: auto; }
 .rex-rpe-toggle-label { font-size: 12.5px; color: var(--text-secondary); font-weight: 600; }

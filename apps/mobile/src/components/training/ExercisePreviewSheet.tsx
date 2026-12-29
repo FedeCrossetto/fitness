@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { canShowExerciseImage, getExercise3dModel } from '@reset-fitness/shared';
-import { AppText, BottomSheet, Chip } from '../common';
+import { AppText, BottomSheet, Chip, SegmentedTabs } from '../common';
 import { radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { supabase } from '../../lib/supabase';
 import { useTranslation } from '../../stores/i18nStore';
 import { localizedExercise } from '../../lib/exerciseI18n';
 import { Exercise3DView } from './Exercise3DView';
+import { ExerciseProgress } from './ExerciseProgress';
 import type { ExerciseRow } from '../../types/database';
 
 type ExerciseDetail = Pick<
@@ -16,12 +17,17 @@ type ExerciseDetail = Pick<
   'id' | 'name' | 'image_url' | 'video_url' | 'external_source' | 'target_muscles' | 'secondary_muscles' | 'equipment' | 'instructions' | 'body_part' | 'metadata'
 >;
 
+const WINDOW_HEIGHT = Dimensions.get('window').height;
+const TABS = ['how', 'history', 'records'] as const;
+
 interface ExercisePreviewSheetProps {
   visible: boolean;
   onClose: () => void;
   exerciseId: string | null;
   subtitle?: string;
   fallback?: Pick<ExerciseDetail, 'name' | 'image_url'>;
+  initialTab?: (typeof TABS)[number];
+  onRecordsChanged?: () => void;
 }
 
 function LoopingVideo({ uri, style }: { uri: string; style: StyleProp<ViewStyle> }): React.JSX.Element {
@@ -37,6 +43,8 @@ export function ExercisePreviewSheet({
   exerciseId,
   subtitle,
   fallback,
+  initialTab = 'how',
+  onRecordsChanged,
 }: ExercisePreviewSheetProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t, language } = useTranslation();
@@ -44,6 +52,11 @@ export function ExercisePreviewSheet({
 
   const [loading, setLoading] = useState(false);
   const [exercise, setExercise] = useState<ExerciseDetail | null>(null);
+  const [tab, setTab] = useState(0);
+
+  useEffect(() => {
+    if (visible) setTab(TABS.indexOf(initialTab));
+  }, [visible, exerciseId, initialTab]);
 
   useEffect(() => {
     if (!visible || !exerciseId) {
@@ -106,7 +119,14 @@ export function ExercisePreviewSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={title} subtitle={subtitle}>
-      {loading ? (
+      <View style={styles.tabs}>
+        <SegmentedTabs tabs={[t.training.how_to, t.training.history, t.training.records]} activeIndex={tab} onChange={setTab} />
+      </View>
+      {tab > 0 && exerciseId ? (
+        <ScrollView style={styles.progress} showsVerticalScrollIndicator={false}>
+          <ExerciseProgress exerciseId={exerciseId} view={tab === 1 ? 'history' : 'records'} onChanged={onRecordsChanged} />
+        </ScrollView>
+      ) : loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.text.secondary} />
         </View>
@@ -183,9 +203,11 @@ export function ExercisePreviewSheet({
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
     center: { paddingVertical: spacing.xl, alignItems: 'center' },
-    scroll: { maxHeight: 520, flexShrink: 1 },
-    scrollWith3d: { maxHeight: 260 },
-    model: { height: 340, marginBottom: spacing.md },
+    scroll: { maxHeight: WINDOW_HEIGHT * 0.6, flexShrink: 1 },
+    scrollWith3d: { maxHeight: WINDOW_HEIGHT * 0.2 },
+    model: { height: WINDOW_HEIGHT * 0.44, marginBottom: spacing.md },
+    tabs: { marginBottom: spacing.md },
+    progress: { height: WINDOW_HEIGHT * 0.62 },
     mediaWrap: {
       width: '100%',
       height: 280,

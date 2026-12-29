@@ -22,7 +22,7 @@ interface Config {
   controls?: boolean;
   mistakes: MistakeConfig[];
   theme: { text: string; muted: string; surface: string; accent: string; onAccent: string };
-  labels: { play: string; pause: string; speed: string; mistakes: string; good: string; wrong: string };
+  labels: { play: string; pause: string; speed: string; whole: string; mistakes: string; technique: string; good: string; wrong: string };
 }
 
 declare global {
@@ -55,8 +55,31 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
 const PLAY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 
+const BODY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="4.2" r="2.2"/><path d="M6 8h12v2h-4v11h-1.6v-5.5h-.8V21H10V10H6z"/></svg>';
+
+/** Dos toques seguidos en el mismo lugar, con un solo dedo (girar o hacer zoom no cuentan). */
+function onDoubleTap(el: HTMLElement, run: () => void): void {
+  let down = { x: 0, y: 0, time: 0 };
+  let last = { x: 0, y: 0, time: 0 };
+  const near = (a: { x: number; y: number }, x: number, y: number, max: number): boolean => Math.hypot(a.x - x, a.y - y) < max;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) down = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+    else down.time = last.time = -Infinity;
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (!e.isPrimary || e.timeStamp - down.time > 300 || !near(down, e.clientX, e.clientY, 12)) return;
+    if (e.timeStamp - last.time < 350 && near(last, e.clientX, e.clientY, 40)) {
+      last.time = -Infinity;
+      run();
+    } else {
+      last = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+    }
+  });
+}
+
 function buildControls(player: ExercisePlayer, config: Config): void {
   const { labels, mistakes } = config;
+  let current: MistakeConfig | null = null;
 
   const play = button('', () => {
     if (player.playing) player.pause();
@@ -78,22 +101,39 @@ function buildControls(player: ExercisePlayer, config: Config): void {
   speed.setAttribute('aria-label', labels.speed);
 
   const side = document.getElementById('side')!;
-  side.append(play, speed);
+  // Con un error elegido la cámara está cerca: alterna entre el cuerpo entero y ese lugar.
+  let close = false;
+  const showWhole = (): void => {
+    player.showWhole(close);
+    close = !close && current !== null;
+  };
+  const whole = button('', showWhole);
+  whole.className = 'round';
+  whole.innerHTML = BODY;
+  whole.setAttribute('aria-label', labels.whole);
+  side.append(play, speed, whole);
+  onDoubleTap(player.canvas, showWhole);
 
   if (mistakes.length === 0) return;
 
-  const bar = document.getElementById('mistakes')!;
+  const track = document.getElementById('track')!;
   const form = document.getElementById('form')!;
-  let current: MistakeConfig | null = null;
+  const count = document.createElement('span');
   let wrong = true;
 
-  const chips = mistakes.map((mistake) =>
-    button(mistake.label, () => {
-      current = current?.id === mistake.id ? null : mistake;
-      wrong = true;
-      apply();
-    }),
-  );
+  // Primero la técnica correcta; al deslizar, cada error se elige solo.
+  const slides: (MistakeConfig | null)[] = [null, ...mistakes];
+  const cards = slides.map((slide, i) => {
+    const card = button(slide?.label ?? labels.technique, () => {
+      select(i);
+      moving = true;
+      track.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: 'smooth' });
+      settle();
+    });
+    card.className = 'card';
+    if (!slide) card.dataset.tone = 'good';
+    return card;
+  });
   const bad = button(labels.wrong, () => { wrong = true; apply(); });
   const good = button(labels.good, () => { wrong = false; apply(); });
   bad.dataset.tone = 'bad';
@@ -101,15 +141,41 @@ function buildControls(player: ExercisePlayer, config: Config): void {
 
   const apply = (): void => {
     player.compare(current ? { id: current.id, region: current.region } : null, wrong);
-    chips.forEach((chip, i) => chip.setAttribute('aria-pressed', String(mistakes[i].id === current?.id)));
+    cards.forEach((card, i) => card.setAttribute('aria-pressed', String(slides[i] === current)));
+    count.textContent = current ? `${slides.indexOf(current)}/${mistakes.length}` : String(mistakes.length);
     form.hidden = !current;
     bad.setAttribute('aria-pressed', String(wrong));
     good.setAttribute('aria-pressed', String(!wrong));
   };
+  const select = (i: number): void => {
+    if (slides[i] === current) return;
+    current = slides[i];
+    wrong = true;
+    close = current !== null;
+    apply();
+  };
+
+  // Al tocar una tarjeta, el desplazamiento que sigue no tiene que elegir las del medio.
+  let moving = false;
+  let timer = 0;
+  const settle = (): void => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { moving = false; }, 160);
+  };
+  const nearest = (): number => {
+    const x = track.scrollLeft + cards[0].offsetLeft;
+    return cards.reduce((best, card, i) => (Math.abs(card.offsetLeft - x) < Math.abs(cards[best].offsetLeft - x) ? i : best), 0);
+  };
+  track.addEventListener('scroll', () => {
+    if (!moving) select(nearest());
+    settle();
+  }, { passive: true });
 
   const title = document.createElement('span');
   title.textContent = labels.mistakes;
-  bar.append(title, ...chips);
+  document.getElementById('mistakes-title')!.append(title, count);
+  track.append(...cards);
+  document.getElementById('mistakes')!.hidden = false;
   form.append(bad, good);
   apply();
 }

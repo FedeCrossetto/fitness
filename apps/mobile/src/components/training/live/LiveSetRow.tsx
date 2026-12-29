@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Ionicons } from '@expo/vector-icons';
-import { formatPreviousSetLine, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
+import { SET_TYPE_COLORS, formatPreviousSetLine, matchingSet, type WorkoutSessionExercise, type WorkoutSessionSet } from '@reset-fitness/shared';
 import { Colors, fontFamily, layout, radius, spacing, useTheme, useThemedStyles } from '../../../theme';
 import { hapticSelect, hapticWarning } from '../../../lib/haptics';
 import { suggestedSetValues } from '../../../lib/trainingSession';
@@ -60,19 +60,24 @@ function NumberCell({ value, placeholder, decimals = false, label, onChange }: N
 interface LiveSetRowProps {
   exercise: WorkoutSessionExercise;
   set: WorkoutSessionSet;
+  /** Número de serie, o la letra del tipo (C, D, F). */
+  badge: string;
+  /** Con esta serie se batió un récord. */
+  isRecord: boolean;
+  onOptions: () => void;
   onChange: (patch: Partial<Pick<WorkoutSessionSet, 'weightKg' | 'reps'>>) => void;
   onToggle: () => void;
   /** null = no se puede quitar (es la única serie). */
   onRemove: (() => void) | null;
 }
 
-export function LiveSetRow({ exercise, set, onChange, onToggle, onRemove }: LiveSetRowProps): React.JSX.Element {
+export function LiveSetRow({ exercise, set, badge, isRecord, onOptions, onChange, onToggle, onRemove }: LiveSetRowProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const styles = useThemedStyles(createStyles);
   const swipeRef = useRef<SwipeableMethods>(null);
-  const previous = exercise.previousSets.find((item) => item.setNumber === set.setNumber);
-  const suggested = suggestedSetValues(exercise, set.setNumber);
+  const previous = matchingSet(exercise.previousSets, exercise.sets, exercise.sets.indexOf(set));
+  const suggested = suggestedSetValues(exercise, set.id);
 
   const handleRemove = (): void => {
     hapticWarning();
@@ -101,9 +106,16 @@ export function LiveSetRow({ exercise, set, onChange, onToggle, onRemove }: Live
       {/* Fondo opaco: si no, el rojo se ve a través de la fila al deslizar. */}
       <View style={styles.rowBackground}>
         <View style={[styles.row, set.completed && styles.rowDone]}>
-          <View style={[styles.badge, set.completed && styles.badgeDone]}>
-            <AppText variant="body14SemiBold" color={colors.text.primary}>{set.setNumber}</AppText>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={i18n(t.training.set_options, { n: badge })}
+            onPress={() => { hapticSelect(); onOptions(); }}
+            style={({ pressed }) => [styles.badge, set.completed && styles.badgeDone, pressed && styles.pressed]}
+          >
+            <AppText variant="body14SemiBold" color={set.type && set.type !== 'normal' ? SET_TYPE_COLORS[set.type] : colors.text.primary}>{badge}</AppText>
+            {set.rpe ? <AppText variant="caps11" color={colors.text.tertiary} style={styles.rpe}>RPE {String(set.rpe).replace('.', ',')}</AppText> : null}
+            {isRecord ? <Ionicons name="trophy" size={12} color="#F59E0B" style={styles.trophy} /> : null}
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -180,6 +192,8 @@ const createStyles = (colors: Colors) =>
       backgroundColor: colors.surface.elevated,
     },
     badgeDone: { backgroundColor: 'transparent' },
+    rpe: { fontSize: 9, lineHeight: 10, letterSpacing: 0 },
+    trophy: { position: 'absolute', top: 1, right: 1 },
     checkDone: { backgroundColor: colors.primary.default },
     input: {
       height: 40,

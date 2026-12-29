@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { cardioEstimatedMinutes, createDefaultCardioPlan, parseCardioPlan, type CardioPlan } from '@reset-fitness/shared';
+import {
+  SET_TYPES, SET_TYPE_COLORS, SET_TYPE_LABELS, cardioEstimatedMinutes, createDefaultCardioPlan, parseCardioPlan, setBadges, type CardioPlan, type SetType,
+} from '@reset-fitness/shared';
 import type { ExerciseRow, Json, TrainingDayRow, TrainingPhaseRow, WorkoutExerciseRow, WorkoutRow, WorkoutSet } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { Spinner } from '@/components/ui';
@@ -798,6 +800,8 @@ function ExerciseCard({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusReps]);
 
+  const badges = setBadges(sets);
+
   // Warning no bloqueante: alguna serie sin repeticiones.
   const missingReps = sets.some((s) => !String(s.reps ?? '').trim());
   // RPE objetivo activado = alguna serie ya tiene la key `rpe` (aunque sea null).
@@ -806,7 +810,7 @@ function ExerciseCard({
   // Persiste el array de sets + un resumen (sets/reps/weight_kg) para compat.
   const persistSets = (next: WorkoutSet[]) => {
     setSets(next);
-    const first = next[0];
+    const first = next.find((s) => s.type !== 'warmup') ?? next[0];
     onSave({ sets_detail: next, sets: next.length, reps: first?.reps ?? '', weight_kg: first?.kg ?? null });
   };
   const setLocal = (i: number, field: 'reps' | 'kg', value: string) =>
@@ -814,6 +818,12 @@ function ExerciseCard({
   const addSet = () => persistSets([...sets, sets.length ? { ...sets[sets.length - 1] } : { reps: '', kg: null, ...(rpeEnabled ? { rpe: null } : {}) }]);
   const removeSet = (i: number) => persistSets(sets.filter((_, idx) => idx !== i));
 
+  const setType = (i: number, type: SetType) =>
+    persistSets(sets.map((s, idx) => {
+      if (idx !== i) return s;
+      const { type: _drop, ...rest } = s;
+      return type === 'normal' ? rest : { ...rest, type };
+    }));
   const setRpeLocal = (i: number, value: string) =>
     persistSets(sets.map((s, idx) => (idx === i ? { ...s, rpe: value === '' ? null : Number(value) } : s)));
   // Toggle "RPE objetivo": ON agrega la key `rpe` (null) a cada serie; OFF la
@@ -898,7 +908,12 @@ function ExerciseCard({
       </div>
       {sets.map((s, i) => (
         <div className={`rex-sets3-row${rpeEnabled ? ' with-rpe' : ''}`} key={i}>
-          <span className="rex-setnum">{i + 1}</span>
+          <span className="rex-setnum rex-settype" title="Tipo de serie" style={s.type && s.type !== 'normal' ? { color: SET_TYPE_COLORS[s.type] } : undefined}>
+            {badges[i]}
+            <select aria-label={`Tipo de la serie ${i + 1}`} value={s.type ?? 'normal'} onChange={(e) => setType(i, e.target.value as SetType)}>
+              {SET_TYPES.map((type) => <option key={type} value={type}>{SET_TYPE_LABELS[type].es}</option>)}
+            </select>
+          </span>
           <input
             className="rex-input"
             inputMode="decimal"

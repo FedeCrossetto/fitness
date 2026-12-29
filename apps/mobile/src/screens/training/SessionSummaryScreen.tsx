@@ -39,13 +39,17 @@ import { useTrainingStore } from '../../stores/trainingStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { useUiStore } from '../../stores/uiStore';
 import {
+  RECORD_LABELS,
   formatPace,
   formatWorkoutDuration,
   formatWorkoutVolume,
+  sessionRecords,
+  setMarks,
   summarizeWorkoutForFeed,
 } from '@reset-fitness/shared';
 import type { WorkoutLogRow } from '../../types/database';
 import { CardioResultCard } from '../../components/training/CardioSteps';
+import { formatKg } from '../../components/training/ExerciseProgress';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
 import { CompletionHero } from '../../components/training/CompletionHero';
 import type { BodyGender } from '../../components/progress';
@@ -124,7 +128,7 @@ type GymSheetState =
 
 export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.Element {
   const { colors } = useTheme();
-  const { t, i18n } = useTranslation();
+  const { t, i18n, language } = useTranslation();
   const styles = useThemedStyles(createStyles);
 
   const { logId, celebrate = true } = route.params;
@@ -412,6 +416,12 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
     }
 
     const exerciseLines = summarizeWorkoutForFeed(log.session_detail);
+    const records = (log.session_detail?.exercises ?? []).flatMap((exercise) =>
+      [...sessionRecords(exercise)].flatMap(([setId, kinds]) => {
+        const set = exercise.sets.find((item) => item.id === setId);
+        return kinds.map((kind) => ({ key: `${setId}-${kind}`, name: exercise.exerciseName, kind, set: set! }));
+      }),
+    );
     const durationLabel = formatWorkoutDuration(log.duration_min, log.elapsed_seconds ?? log.duration_seconds);
     const volumeLabel = isCardioLog ? null : formatWorkoutVolume(log.total_volume_kg);
     const cardioSeconds = log.elapsed_seconds ?? log.duration_seconds ?? 0;
@@ -541,6 +551,29 @@ export function SessionSummaryScreen({ navigation, route }: Props): React.JSX.El
                 {t.cardio.distance_hint}
               </AppText>
             )}
+          </Card>
+        ) : null}
+
+        {/* Récords batidos en esta sesión */}
+        {records.length > 0 ? (
+          <Card style={styles.recordsCard}>
+            <View style={styles.recordsHead}>
+              <Ionicons name="trophy" size={18} color="#F59E0B" />
+              <AppText variant="body16SemiBold" color={colors.text.primary}>
+                {records.length === 1 ? t.training.record_one : i18n(t.training.records_count, { n: records.length })}
+              </AppText>
+            </View>
+            {records.map(({ key, name, kind, set }) => (
+              <View key={key} style={styles.recordLine}>
+                <View style={styles.exerciseLineName}>
+                  <AppText variant="body13Medium" color={colors.text.primary}>{name}</AppText>
+                  <AppText variant="body12" color={colors.text.tertiary}>{RECORD_LABELS[kind][language]}</AppText>
+                </View>
+                <AppText variant="body13SemiBold" color={colors.text.primary}>
+                  {kind === 'oneRm' ? formatKg(setMarks(set.weightKg!, set.reps!).oneRm) : `${formatKg(set.weightKg!)} × ${set.reps}`}
+                </AppText>
+              </View>
+            ))}
           </Card>
         ) : null}
 
@@ -964,6 +997,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   statCell: { flex: 1, gap: 2 },
   distanceHint: { marginTop: spacing.xs },
 
+  recordsCard: { gap: spacing.sm },
+  recordsHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  recordLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rpeCard: { gap: spacing.sm, paddingVertical: spacing.sm },
   rpeTitle: { letterSpacing: 0.4 },
   rpeHint: { marginTop: spacing.xxs },

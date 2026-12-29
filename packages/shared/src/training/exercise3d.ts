@@ -32,7 +32,7 @@ export interface Exercise3dConfig {
   shares: number[];
   mistakes: { id: string; region: string; label: string }[];
   theme: { text: string; muted: string; surface: string; accent: string; onAccent: string };
-  labels: { play: string; pause: string; speed: string; mistakes: string; good: string; wrong: string };
+  labels: { play: string; pause: string; speed: string; whole: string; mistakes: string; technique: string; good: string; wrong: string };
 }
 
 export function getExercise3dModel(metadata: unknown): Exercise3dModel | null {
@@ -48,8 +48,8 @@ export function getExercise3dModel(metadata: unknown): Exercise3dModel | null {
 }
 
 const LABELS: Record<Language, Exercise3dConfig['labels']> = {
-  es: { play: 'Reproducir', pause: 'Pausar', speed: 'Velocidad', mistakes: 'Errores comunes', good: 'Correcto', wrong: 'Error' },
-  en: { play: 'Play', pause: 'Pause', speed: 'Speed', mistakes: 'Common mistakes', good: 'Correct', wrong: 'Mistake' },
+  es: { play: 'Reproducir', pause: 'Pausar', speed: 'Velocidad', whole: 'Ver cuerpo entero', mistakes: 'Errores comunes', technique: 'Técnica correcta', good: 'Correcto', wrong: 'Error' },
+  en: { play: 'Play', pause: 'Pause', speed: 'Speed', whole: 'Show whole body', mistakes: 'Common mistakes', technique: 'Correct technique', good: 'Correct', wrong: 'Mistake' },
 };
 
 export function buildExercise3dConfig(

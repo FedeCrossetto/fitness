@@ -8,6 +8,7 @@ export * from './nutrition/macroServing';
 export * from './nutrition/defaults';
 export * from './trophies';
 export * from './training/workoutSession';
+export * from './training/records';
 export * from './training/cardioPlan';
 export * from './training/cardioSession';
 export * from './training/exerciseDisplay';

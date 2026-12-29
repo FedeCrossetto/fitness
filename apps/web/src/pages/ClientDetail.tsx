@@ -24,6 +24,7 @@ import { BodyMeasurementsPanel } from '@/components/BodyMeasurementsPanel';
 import { GoalsPanel } from '@/components/GoalsPanel';
 import { ClientOverview } from '@/components/ClientOverview';
 import { NutritionPanel } from '@/components/NutritionPanel';
+import { RecordsPanel } from '@/components/RecordsPanel';
 import { ExerciseStatsPanel } from '@/components/ExerciseStatsPanel';
 import { AdvancedStatsPanel } from '@/components/AdvancedStatsPanel';
 import { ClientSettingsPanel } from '@/components/ClientSettingsPanel';
@@ -526,7 +527,10 @@ export function ClientDetailPage(): React.JSX.Element {
         {/* ESTADÍSTICAS (ejercicios + avanzadas) */}
         {tab === 'exstats' && clientId && (
           <div>
-            <ExerciseStatsPanel clientId={clientId} />
+            <RecordsPanel clientId={clientId} />
+            <div style={{ marginTop: 20 }}>
+              <ExerciseStatsPanel clientId={clientId} />
+            </div>
             <div style={{ marginTop: 20 }}>
               <AdvancedStatsPanel clientId={clientId} />
             </div>

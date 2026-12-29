@@ -18,6 +18,7 @@ interface ProgressToolsMenuProps {
   onMeasurements: () => void;
   onPhotos: () => void;
   onHydration: () => void;
+  onRecords: () => void;
   onWeightDetail?: () => void;
   showWeightDetail?: boolean;
 }
@@ -26,6 +27,7 @@ export function ProgressToolsMenu({
   onMeasurements,
   onPhotos,
   onHydration,
+  onRecords,
   onWeightDetail,
   showWeightDetail = false,
 }: ProgressToolsMenuProps): React.JSX.Element {
@@ -50,6 +52,13 @@ export function ProgressToolsMenu({
           onPress: onWeightDetail,
         }]
       : []),
+    {
+      key: 'records',
+      icon: 'trophy-outline',
+      title: t.progress.records_title,
+      subtitle: t.progress.records_sub,
+      onPress: onRecords,
+    },
     {
       key: 'photos',
       icon: 'camera-outline',

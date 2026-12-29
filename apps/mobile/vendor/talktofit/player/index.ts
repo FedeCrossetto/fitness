@@ -249,6 +249,15 @@ export class ExercisePlayer {
     this.wake()
   }
 
+  /** Show the whole body, or go back to the place of the mistake. (Added by Reset Fitness.) */
+  showWhole(whole: boolean) {
+    if (!this.home) return
+    const guide = this.mistake && this.loaded?.skin.clip.header.guides?.[this.mistake.id]
+    this.go(!whole && guide ? this.view(guide) : this.home)
+    this.controls.autoRotate = !still()
+    this.wake()
+  }
+
   setColors(accent: THREE.ColorRepresentation, background: THREE.ColorRepresentation | null) {
     this.accent.set(accent)
     this.scene.background = background === null ? null : new THREE.Color(background)

@@ -10,11 +10,13 @@ import { useTrainingStore, type ExerciseSearchResult as CatalogExercise } from '
 
 interface ExerciseSearchSheetProps {
   visible: boolean;
+  title?: string;
+  subtitle?: string;
   onClose: () => void;
   onPick: (exercise: CatalogExercise) => void;
 }
 
-export function ExerciseSearchSheet({ visible, onClose, onPick }: ExerciseSearchSheetProps): React.JSX.Element {
+export function ExerciseSearchSheet({ visible, title, subtitle, onClose, onPick }: ExerciseSearchSheetProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
@@ -48,7 +50,7 @@ export function ExerciseSearchSheet({ visible, onClose, onPick }: ExerciseSearch
   }, [visible, query, searchExercises]);
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={t.training.add_exercise}>
+    <BottomSheet visible={visible} onClose={onClose} title={title ?? t.training.add_exercise} subtitle={subtitle}>
       <Input
         placeholder={t.training.search_exercise_placeholder}
         value={query}
