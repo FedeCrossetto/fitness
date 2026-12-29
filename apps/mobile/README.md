@@ -77,6 +77,13 @@ Habilitar los providers en Supabase Auth y agregar el redirect `reset-fitness://
 
 > La app usa módulos nativos propios (`expo-dev-client`, HealthKit, reconocimiento de voz) y **no corre en Expo Go**. Siempre se necesita un *development build*.
 
+**La carpeta `ios/` no está en el repositorio.** La arma Expo a partir de `app.json` la primera vez que corrés `npm run dev` o `npm run dev:device`.
+
+- Si quedó una carpeta de una versión anterior y pregunta si querés borrarla y rehacerla, decí que sí.
+- Cuando cambie `app.json` o un paquete nativo, rehacela desde `apps/mobile` con `npx expo prebuild --platform ios --clean`.
+- Con una cuenta de Apple gratuita, Xcode no puede firmar las notificaciones push ([capacidades por tipo de cuenta](https://developer.apple.com/help/account/reference/supported-capabilities-ios/)). Si falla por eso, borrá `aps-environment` del archivo `.entitlements` que está dentro de `ios/` y volvé a correr el comando.
+- `Gemfile` fija las versiones de CocoaPods para Xcode 26. Si usás Bundler, corré los comandos con `bundle exec`.
+
 #### Opción A — Simulador iOS (sin cable, solo Mac)
 
 Requisito: Xcode instalado con al menos un simulador descargado.
@@ -173,6 +180,7 @@ Si la app no está instalada en el iPhone → `npm run dev:device` con el cable.
 | `npm run dev:device` | Primera vez en iPhone físico (requiere cable USB) |
 | `npm run metro` | **Uso diario**: arranca el servidor JS, app ya instalada |
 | `npm run dev:android` | Emulador o dispositivo Android conectado |
+| `npx expo prebuild --platform ios --clean` | Rehacer la carpeta `ios/` (desde `apps/mobile`) |
 
 ---
 

@@ -43,9 +43,11 @@ supabase/.temp/
 # typescript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
+# generated native folders (Expo las arma desde apps/mobile/app.json)
+/apps/mobile/ios/
+/apps/mobile/android/
+# gemas de CocoaPods (apps/mobile/Gemfile)
+/apps/mobile/vendor/bundle/
 packages/shared/src/types/database.generated.ts
 
 # Cosas locales de Sebas
