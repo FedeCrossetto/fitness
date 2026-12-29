@@ -7,6 +7,7 @@ import {
 } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { hapticSelect } from '../../lib/haptics';
+import { preload3dBody } from '../../services/exercise3dFiles';
 import { loadCatalog, type CatalogExercise, type CatalogItem } from '../../services/exerciseCatalog';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -96,6 +97,8 @@ export function ExercisePicker({ visible, title, multiple = false, taken, onClos
     load();
     if (userId && useTrainingStore.getState().recentLogs.length === 0) void loadRecentLogs(userId);
   }, [visible, load, userId, loadRecentLogs]);
+
+  useEffect(() => { if (visible) void preload3dBody(gender); }, [visible, gender]);
 
   const sections = useMemo((): { key: string; title: string | null; data: CatalogItem[] }[] => {
     const found = filterExercises(items ?? [], { query, equipment, muscle });

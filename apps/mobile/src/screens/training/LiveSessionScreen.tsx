@@ -24,6 +24,7 @@ import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useWorkoutPrefs } from '../../stores/workoutPrefsStore';
+import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { useTabBarFooterBottom, useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import type { TrainingStackParamList } from '../../types/navigation';
 
@@ -65,6 +66,7 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
   const [previewExercise, setPreviewExercise] = useState<WorkoutSessionExercise | null>(null);
 
   const exercises = activeSession?.exercises;
+  usePreloadExercises(exercises?.map((item) => item.exerciseId).join(','));
   const labels = useMemo(() => supersetLabels((exercises ?? []).map((e) => ({ id: e.workoutExerciseId, group: e.supersetGroup })), t.training.superset), [exercises, t]);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { matchesSearch, type SocialPerson } from '@reset-fitness/shared';
@@ -7,8 +7,8 @@ import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../.
 import { AppText, Avatar, Button, CardSkeleton, Input, ScreenHeader, SegmentedTabs } from '../../components/common';
 import { FollowButton } from '../../components/social/FollowButton';
 import { PersonRow, useReason } from '../../components/social/PersonRow';
-import { inviteFriend } from '../../lib/share';
-import { findContacts, type ContactsResult, type PhoneContact } from '../../services/contacts';
+import { inviteFriend, inviteMessage } from '../../lib/share';
+import { chooseContacts, findContacts, type ContactsResult, type PhoneContact } from '../../services/contacts';
 import { fetchPeople } from '../../services/social';
 import { useSuggestions } from '../../hooks/useSuggestions';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
@@ -114,7 +114,7 @@ type Row = { type: 'label'; key: string; text: string } | { type: 'person'; key:
 function ContactsTab(): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const paddingBottom = useTabBarScrollPadding();
   const me = useSocialStore((s) => s.me);
   const save = useSocialStore((s) => s.save);
@@ -124,6 +124,8 @@ function ContactsTab(): React.JSX.Element {
   const [filter, setFilter] = useState('');
   const live = useRef(true);
 
+  const inSettings = useRef(false);
+
   const load = useCallback((ask: boolean) => {
     setResult(null);
     void findContacts(ask).then((value) => { if (live.current) setResult(value); });
@@ -131,8 +133,23 @@ function ContactsTab(): React.JSX.Element {
   useEffect(() => {
     live.current = true;
     load(false);
-    return () => { live.current = false; };
+    // Al volver de Ajustes puede haber cambiado el permiso.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !inSettings.current) return;
+      inSettings.current = false;
+      load(false);
+    });
+    return () => { live.current = false; sub.remove(); };
   }, [load]);
+
+  const openSettings = () => { inSettings.current = true; void Linking.openSettings(); };
+  const chooseMore = () => {
+    void chooseContacts().then((opened) => {
+      if (!live.current) return;
+      if (opened) load(false);
+      else openSettings();
+    });
+  };
 
   const rows = useMemo<Row[]>(() => {
     if (result?.status !== 'ok') return [];
@@ -156,8 +173,21 @@ function ContactsTab(): React.JSX.Element {
         <AppText variant="h3" color={colors.text.primary} align="center">{t.social.contacts_title}</AppText>
         <AppText variant="body14" color={colors.text.secondary} align="center">{text}</AppText>
         {status === 'ask' ? <Button label={t.social.contacts_connect} onPress={() => load(true)} fullWidth /> : null}
-        {status === 'denied' ? <Button label={t.social.open_settings} onPress={() => void Linking.openSettings()} fullWidth /> : null}
+        {status === 'denied' ? <Button label={t.social.open_settings} onPress={openSettings} fullWidth /> : null}
         {status === 'error' ? <Button label={t.ui.retry} onPress={() => load(false)} fullWidth /> : null}
+        <InviteLink />
+      </View>
+    );
+  }
+
+  // Compartió algunos contactos y todavía no eligió ninguno.
+  if (result.limited && result.people.length + result.others.length === 0) {
+    return (
+      <View style={styles.connect}>
+        <Ionicons name="people-outline" size={44} color={colors.text.secondary} />
+        <AppText variant="h3" color={colors.text.primary} align="center">{t.social.contacts_title}</AppText>
+        <AppText variant="body14" color={colors.text.secondary} align="center">{t.social.contacts_choose_msg}</AppText>
+        <Button label={t.social.contacts_choose} onPress={chooseMore} fullWidth />
         <InviteLink />
       </View>
     );
@@ -165,7 +195,7 @@ function ContactsTab(): React.JSX.Element {
 
   const toFollow = result.people.filter((person) => (followById[person.id] ?? person.follow) === 'none');
   const invite = (contact: PhoneContact) => {
-    const text = encodeURIComponent(i18n(t.social.invite_msg, { user: me?.username ?? '' }));
+    const text = encodeURIComponent(inviteMessage(me?.username, t.social));
     // iOS separa el texto con "&", Android con "?": "?&body=" lo entienden los dos.
     if (contact.phone) void Linking.openURL(`sms:${contact.phone.replace(/[^\d+]/g, '')}?&body=${text}`).catch(() => inviteFriend(me?.username, t.social));
     else inviteFriend(me?.username, t.social);
@@ -182,8 +212,8 @@ function ContactsTab(): React.JSX.Element {
         <View style={styles.head}>
           <Input icon="search" value={filter} onChangeText={setFilter} placeholder={t.social.contacts_search} autoCorrect={false} />
           {result.limited ? (
-            <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
-              <AppText variant="body13" color={colors.text.tertiary}>{t.social.contacts_limited} <AppText variant="body13SemiBold" color={colors.primary.text}>{t.ui.open_settings}</AppText></AppText>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={chooseMore}>
+              <AppText variant="body13" color={colors.text.tertiary}>{t.social.contacts_limited} <AppText variant="body13SemiBold" color={colors.primary.text}>{t.social.contacts_more}</AppText></AppText>
             </Pressable>
           ) : null}
           {me && !me.discoverable ? (

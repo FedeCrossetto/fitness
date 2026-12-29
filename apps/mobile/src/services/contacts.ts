@@ -26,6 +26,16 @@ function loadModule(): typeof import('expo-contacts') | null {
   }
 }
 
+/** iOS 18: el selector del teléfono para sumar o quitar contactos compartidos. false si no se pudo abrir. */
+export async function chooseContacts(): Promise<boolean> {
+  try {
+    await loadModule()!.Contact.presentAccessPicker();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Compara la agenda con las personas de la app. A la base va solo el sha-256 de
  * cada teléfono o email; los nombres no salen del teléfono.

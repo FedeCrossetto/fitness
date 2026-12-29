@@ -22,6 +22,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useTrainingStore } from '../../stores/trainingStore';
 import { useUiStore } from '../../stores/uiStore';
+import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { useWorkoutPrefs } from '../../stores/workoutPrefsStore';
 import type { TrainingStackParamList } from '../../types/navigation';
 
@@ -99,6 +100,7 @@ export function RoutineEditorScreen({ navigation, route }: Props): React.JSX.Ele
   }, [update]);
 
   const exercises = useMemo(() => routine?.exercises ?? [], [routine]);
+  usePreloadExercises(routine?.exercises.map((item) => item.exerciseId).join(','));
   const find = (id: string | null | undefined) => exercises.find((item) => item.workoutExerciseId === id) ?? null;
   const labels = useMemo(() => supersetLabels(exercises.map((item) => ({ id: item.workoutExerciseId, group: item.supersetGroup })), t.training.superset), [exercises, t]);
 

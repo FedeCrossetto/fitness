@@ -24,6 +24,7 @@ import { useTrainingStore, type WorkoutWithExercises } from '../../stores/traini
 import { CardioPlanSteps, CardioProfileBars } from '../../components/training/CardioSteps';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
 import { ExerciseDetail } from '../../components/training/ExerciseDetail';
+import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { useStartGuard } from '../../hooks/useStartGuard';
 import { useTabBarFooterBottom, useTabBarFooterScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import type { TrainingStackParamList } from '../../types/navigation';
@@ -65,6 +66,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
   useFocusEffect(useCallback(() => { void loadWorkoutDetail(workoutId); }, [workoutId, loadWorkoutDetail]));
 
   const detail = workoutDetail?.id === workoutId ? workoutDetail : null;
+  usePreloadExercises(detail?.exercises.map((item) => item.exercise_id).join(','));
   const isResume = [activeSession?.workoutId, activeIntervalSession?.workoutId, activeCardioSession?.state.workoutId].includes(workoutId);
   const isCardio = detail?.format === 'cardio';
   const cardioPlan = useMemo(() => (isCardio ? parseCardioPlan(detail?.cardio_plan) : null), [isCardio, detail?.cardio_plan]);

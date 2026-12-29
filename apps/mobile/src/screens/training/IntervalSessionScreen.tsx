@@ -6,6 +6,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppText } from '../../components/common';
 import { Exercise3DView } from '../../components/training/Exercise3DView';
 import { ExerciseDetail } from '../../components/training/ExerciseDetail';
+import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { hapticMedium, hapticSuccess, hapticTap } from '../../lib/haptics';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -66,6 +67,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
   const detail = workoutDetail?.id === workoutId ? workoutDetail : null;
   const timeline = useMemo<IntervalSegment[]>(() => (detail ? buildIntervalTimeline(detail.exercises, language) : []), [detail, language]);
+  usePreloadExercises(detail?.exercises.map((item) => item.exercise_id).join(','));
   const cumulativeMs = useMemo(() => {
     const arr: number[] = [];
     let sum = 0;
@@ -241,6 +243,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
                 key={current.model3d.id}
                 model={current.model3d}
                 controls={false}
+                thumbnail={current.imageUrl}
                 style={styles.canvasImg}
                 onError={() => setFailed3dId(current.model3d?.id ?? null)}
               />

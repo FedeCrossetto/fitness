@@ -89,7 +89,13 @@ export function readClip(bytes: ArrayBuffer): Asset<ClipHeader> {
   return new Asset(header, bytes, start)
 }
 
-async function get(url: string, signal?: AbortSignal) {
+/** Added by Reset Fitness: files the app already has, in base64, by their path under the data folder. */
+const local = (path: string) => (globalThis as { __EXERCISE_3D_FILES__?: Record<string, string> }).__EXERCISE_3D_FILES__?.[path]
+
+async function get(base: string, path: string, signal?: AbortSignal) {
+  const file = local(path)
+  if (file) return new Response(Uint8Array.from(atob(file), (c) => c.charCodeAt(0)))
+  const url = `${base}/${path}`
   const response = await fetch(url, { signal })
   if (!response.ok) throw new Error(`${response.status} for ${url}`)
   return response
@@ -102,7 +108,7 @@ export class Library {
   constructor(readonly base: string) {}
 
   async clip(id: string, sex: Sex, signal?: AbortSignal) {
-    return readClip(await (await get(`${this.base}/clips/${id}-${sex}.bin`, signal)).arrayBuffer())
+    return readClip(await (await get(this.base, `clips/${id}-${sex}.bin`, signal)).arrayBuffer())
   }
 
   rig(name: string) {
@@ -114,16 +120,17 @@ export class Library {
   }
 
   skin(sex: Sex) {
-    return `${this.base}/skins/${sex}.jpg`
+    const file = local(`skins/${sex}.jpg`)
+    return file ? `data:image/jpeg;base64,${file}` : `${this.base}/skins/${sex}.jpg`
   }
 
   private pair(folder: string, name: string) {
-    const path = `${this.base}/${folder}/${name}`
+    const path = `${folder}/${name}`
     let asset = this.shared.get(path)
     if (!asset) {
       asset = Promise.all([
-        get(`${path}.json`).then((r) => r.json() as Promise<Header>),
-        get(`${path}.bin`).then((r) => r.arrayBuffer()),
+        get(this.base, `${path}.json`).then((r) => r.json() as Promise<Header>),
+        get(this.base, `${path}.bin`).then((r) => r.arrayBuffer()),
       ]).then(([header, bytes]) => new Asset(header, bytes))
       // A failed download may be tried again.
       asset.catch(() => this.shared.delete(path))

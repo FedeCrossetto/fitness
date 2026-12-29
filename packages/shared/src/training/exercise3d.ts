@@ -55,12 +55,28 @@ const LABELS: Record<Language, Exercise3dConfig['labels']> = {
   en: { play: 'Play', pause: 'Pause', speed: 'Speed', whole: 'Show whole body', mistakes: 'Common mistakes', technique: 'Correct technique', good: 'Correct', wrong: 'Mistake' },
 };
 
+/** Carpeta pública de una versión de los modelos. */
+export function exercise3dDataUrl(supabaseUrl: string, version: string = EXERCISE_3D_VERSION): string {
+  return `${supabaseUrl}/storage/v1/object/public/exercise-media/talktofit/${version}`;
+}
+
+/** Archivos que usa un clip además de la piel: el cuerpo y el equipamiento, según su encabezado (JSON desde el byte 8). */
+export function clip3dAssets(clip: Uint8Array): string[] {
+  const start = new DataView(clip.buffer, clip.byteOffset, clip.byteLength).getUint32(4, true);
+  let json = '';
+  for (let i = 8; i < start; i += 1) json += String.fromCharCode(clip[i]!);
+  const header = JSON.parse(json) as { rig: string; prop?: string; stationary?: string; pieces?: [string, ...number[]][]; rigid?: string[] };
+  const equipment = [header.prop, header.stationary, ...(header.pieces ?? []).map(([name]) => name), ...(header.rigid ?? [])];
+  return [`rigs/${header.rig}`, ...new Set(equipment.flatMap((name) => (name ? [`equipment/${name}`] : [])))]
+    .flatMap((path) => [`${path}.json`, `${path}.bin`]);
+}
+
 export function buildExercise3dConfig(
   model: Exercise3dModel,
   options: { controls?: boolean; supabaseUrl: string; sex: Exercise3dSex; language: Language; theme: Exercise3dConfig['theme'] },
 ): Exercise3dConfig {
   return {
-    data: `${options.supabaseUrl}/storage/v1/object/public/exercise-media/talktofit/${model.version}`,
+    data: exercise3dDataUrl(options.supabaseUrl, model.version),
     id: model.id,
     sex: options.sex,
     shares: model.shares,

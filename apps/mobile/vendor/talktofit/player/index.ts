@@ -133,6 +133,8 @@ export class ExercisePlayer {
   async load(id: string, sex: Sex, opacity: number[] = [], groups?: Uint8Array) {
     this.request?.abort()
     const request = (this.request = new AbortController())
+    // Added by Reset Fitness: the skin doesn't depend on the clip, so it downloads at the same time.
+    this.texture(sex).catch(() => undefined)
     const clip = await this.library.clip(id, sex, request.signal)
     if (groups) regroup(clip, groups)
     const { rig, prop, stationary, pieces = [], rigid = [] } = clip.header

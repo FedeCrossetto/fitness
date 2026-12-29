@@ -1,24 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EQUIPMENT_LABELS, canShowExerciseImage, equipmentKind, getExercise3dModel, muscleName } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
-import { supabase } from '../../lib/supabase';
 import { localizedExercise } from '../../lib/exerciseI18n';
 import { hapticSelect } from '../../lib/haptics';
 import { useTranslation } from '../../stores/i18nStore';
-import type { ExerciseRow } from '../../types/database';
+import { fetchExercises, knownExercise, type ExerciseInfo } from '../../services/exerciseDetails';
 import { AppText, IconButton } from '../common';
-import { Exercise3DView } from './Exercise3DView';
+import { Exercise3DLoading, Exercise3DView } from './Exercise3DView';
 import { ExerciseProgress } from './ExerciseProgress';
-
-type Exercise = Pick<
-  ExerciseRow,
-  'id' | 'name' | 'image_url' | 'video_url' | 'external_source' | 'target_muscles' | 'secondary_muscles' | 'equipment' | 'instructions' | 'body_part' | 'metadata'
->;
 
 const TABS = ['summary', 'history', 'how'] as const;
 type Tab = (typeof TABS)[number];
@@ -29,7 +23,7 @@ interface ExerciseDetailProps {
   exerciseId: string | null;
   /** Lo que hay que hacer en esta rutina: "3 × 10 · 20 kg". */
   subtitle?: string;
-  fallback?: Pick<Exercise, 'name' | 'image_url'>;
+  fallback?: Pick<ExerciseInfo, 'name' | 'image_url'>;
   initialTab?: Tab;
   onRecordsChanged?: () => void;
 }
@@ -55,24 +49,19 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
-  const [exercise, setExercise] = useState<Exercise | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [exercise, setExercise] = useState(() => knownExercise(exerciseId));
+  const [loading, setLoading] = useState(!exercise);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [failed3d, setFailed3d] = useState(false);
   const [touching, setTouching] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void supabase
-      .from('exercises')
-      .select('id, name, image_url, video_url, external_source, target_muscles, secondary_muscles, equipment, instructions, body_part, metadata')
-      .eq('id', exerciseId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!active) return;
-        setExercise(data as Exercise | null);
-        setLoading(false);
-      });
+    void fetchExercises([exerciseId]).then(() => {
+      if (!active) return;
+      setExercise(knownExercise(exerciseId));
+      setLoading(false);
+    });
     return () => { active = false; };
   }, [exerciseId]);
 
@@ -109,9 +98,9 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
       <ScrollView scrollEnabled={!touching} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
         {/* Se oculta en vez de desmontarse: volver a cargar el modelo al cambiar de pestaña tarda. */}
         <View style={[styles.media, { height: Math.min(360, height * 0.4) }, tab === 'history' && styles.hidden]}>
-          {loading ? <ActivityIndicator color={colors.text.secondary} />
+          {loading ? <Exercise3DLoading thumbnail={image} />
             : exercise?.video_url ? <LoopingVideo uri={exercise.video_url} />
-              : model ? <Exercise3DView model={model} style={StyleSheet.absoluteFill} onError={() => setFailed3d(true)} onTouch={setTouching} />
+              : model ? <Exercise3DView model={model} thumbnail={image} style={StyleSheet.absoluteFill} onError={() => setFailed3d(true)} onTouch={setTouching} />
                 : canShowExerciseImage(image, exercise?.external_source) ? <Image source={{ uri: image! }} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
                   : <Ionicons name="barbell-outline" size={48} color={colors.text.tertiary} />}
         </View>
