@@ -27,5 +27,10 @@ export function mealLabelKey(type: MealType): 'breakfast' | 'lunch' | 'snack' | 
   }
 }
 
+/** La inicial con la que se identifica cada comida. */
+export function mealLetterKey(type: MealType): `${ReturnType<typeof mealLabelKey>}_letter` {
+  return `${mealLabelKey(type)}_letter`;
+}
+
 /** El orden en que se muestran en toda la app. */
 export const MEAL_TYPES: MealType[] = ['DES', 'ALM', 'MER', 'CEN', 'COL', 'PRE'];

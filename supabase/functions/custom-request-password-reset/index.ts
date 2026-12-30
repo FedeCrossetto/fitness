@@ -2,7 +2,8 @@
 // Reemplaza a supabase.auth.resetPasswordForEmail() — Custom SMTP pide plan Pro
 // en este proyecto, así que el mail lo mandamos nosotros vía Resend.
 //
-// Body: { email: string, deep_link?: string }
+// Body: { email: string, deep_link?: string, panel?: boolean }
+//   panel — se pidió desde el panel web: el link abre su pantalla de contraseña nueva.
 //   deep_link — el `exp://ip:puerto/--/auth/callback` (o `reset-fitness://...`
 //   en build standalone) de ESTA sesión de Metro/dispositivo, calculado por la
 //   app en el momento (ver getPasswordResetRedirectUri). Sin esto, una página
@@ -21,18 +22,20 @@
 //   RESEND_FROM_EMAIL, APP_BASE_URL
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { cors, json } from '../_shared/http.ts';
 import { sendResendEmail, sha256Hex } from '../_shared/resend.ts';
 
 const TOKEN_TTL_MS = 30 * 60_000; // 30 min
+// Solo la app: con otra dirección, quien pida el cambio de otra persona se quedaría con su código.
+const APP_LINK = /^(exps?|reset-fitness):\/\//i;
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Método no permitido' }), { status: 405 });
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
-  const { email, deep_link } = (await req.json().catch(() => ({}))) as { email?: string; deep_link?: string };
+  const { email, deep_link, panel } = (await req.json().catch(() => ({}))) as { email?: string; deep_link?: string; panel?: boolean };
   if (!email?.trim()) {
-    return new Response(JSON.stringify({ error: 'email requerido' }), { status: 400 });
+    return json({ error: 'email requerido' }, 400);
   }
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -60,14 +63,12 @@ Deno.serve(async (req) => {
   }
 
   // Respuesta genérica siempre — no confirmamos/negamos si el mail existe.
-  const genericOk = new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+  const genericOk = json({ ok: true });
   if (!userId) return genericOk;
 
   // Cuenta de Google/Apple sin password propia: no hay nada que resetear.
   if (oauthProvider) {
-    return new Response(JSON.stringify({ ok: true, oauth_provider: oauthProvider }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return json({ ok: true, oauth_provider: oauthProvider });
   }
 
   const token = crypto.randomUUID().replace(/-/g, '');
@@ -87,9 +88,11 @@ Deno.serve(async (req) => {
 
   const appBaseUrl = Deno.env.get('APP_BASE_URL') ?? 'https://reset-fitness.vercel.app';
   const params = new URLSearchParams({ token, email: normalizedEmail, type: 'custom_recovery' });
-  if (deep_link) params.set('deep_link', deep_link);
-  const resetLink = `${appBaseUrl}/auth/mobile-callback?${params.toString()}`;
-  console.log('[custom-request-password-reset] deep_link recibido=', deep_link, '| resetLink=', resetLink);
+  if (deep_link && APP_LINK.test(deep_link)) params.set('deep_link', deep_link);
+  // En el panel el código va después del #: así no queda en los registros del servidor web.
+  const resetLink = panel
+    ? `${appBaseUrl}/restablecer#${new URLSearchParams({ token, email: normalizedEmail })}`
+    : `${appBaseUrl}/auth/mobile-callback?${params.toString()}`;
 
   const { ok, error: sendError } = await sendResendEmail({
     to: normalizedEmail,

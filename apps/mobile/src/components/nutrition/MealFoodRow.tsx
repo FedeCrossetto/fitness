@@ -7,7 +7,7 @@ import { CheckCircle } from './CheckCircle';
 import { Colors, radius, spacing, useThemedStyles, useTheme } from '../../theme';
 import { AppText } from '../common/AppText';
 import { formatPortionLabel } from './mealUiUtils';
-import { FoodIconThumb } from './FoodIconThumb';
+import { Image } from 'expo-image';
 import { hapticSelect, hapticWarning } from '../../lib/haptics';
 import type { MealLogRow } from '../../types/database';
 import { useTranslation } from '../../stores/i18nStore';
@@ -17,7 +17,6 @@ interface MealFoodRowProps {
   /** Dirección temporal de la foto de la comida, si tiene. */
   photoUrl?: string;
   brand?: string | null;
-  iconKey?: string | null;
   readOnly?: boolean;
   onPress: () => void;
   onToggleIncluded: () => void;
@@ -28,7 +27,6 @@ export const MealFoodRow = React.memo(function MealFoodRow({
   meal,
   photoUrl,
   brand,
-  iconKey,
   readOnly = false,
   onPress,
   onToggleIncluded,
@@ -71,10 +69,8 @@ export const MealFoodRow = React.memo(function MealFoodRow({
         pressed && styles.pressed,
       ]}
     >
-      <FoodIconThumb iconKey={iconKey ?? meal.icon_key} remoteUrl={photoUrl} size={44} />
-
       <View style={styles.main}>
-        <AppText variant="body16" color={colors.text.primary} numberOfLines={1}>
+        <AppText variant="body16" color={colors.text.primary} numberOfLines={2}>
           {title}
         </AppText>
         {subtitle ? (
@@ -83,6 +79,8 @@ export const MealFoodRow = React.memo(function MealFoodRow({
           </AppText>
         ) : null}
       </View>
+
+      {photoUrl ? <Image source={{ uri: photoUrl }} style={styles.thumb} contentFit="cover" accessibilityLabel={t.nutrition.meal_photo} /> : null}
 
       <View style={styles.meta}>
         <AppText variant="body14" color={colors.text.primary} numberOfLines={1}>
@@ -131,8 +129,9 @@ const createStyles = (colors: Colors) =>
       gap: spacing.sm,
       minHeight: 60,
       paddingVertical: spacing.xs,
-      backgroundColor: colors.background,
+      backgroundColor: colors.surface.base,
     },
+    thumb: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.surface.elevated },
     excluded: { opacity: 0.5 },
     pressed: { opacity: 0.75 },
     main: {

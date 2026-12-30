@@ -3,13 +3,13 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
-  withSequence,
+  Easing,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -20,13 +20,14 @@ import { hapticSelect, hapticTap } from '../lib/haptics';
 import { AppText } from '../components/common';
 import { useTranslation } from '../stores/i18nStore';
 import { useUiStore } from '../stores/uiStore';
+import { TabIcon, type TabIconName } from './TabIcon';
 import { tabBarBottomOffset } from '../hooks/useTabBarScrollPadding';
 
-const TAB_META: Record<string, { label: 'home' | 'training' | 'nutrition' | 'profile'; icon: keyof typeof Ionicons.glyphMap; iconActive: keyof typeof Ionicons.glyphMap }> = {
-  HomeTab:      { label: 'home',      icon: 'home-outline',        iconActive: 'home'        },
-  TrainingTab:  { label: 'training',  icon: 'barbell-outline',     iconActive: 'barbell'     },
-  NutritionTab: { label: 'nutrition', icon: 'nutrition-outline',   iconActive: 'nutrition'   },
-  ProfileTab:   { label: 'profile',   icon: 'person-outline',      iconActive: 'person'      },
+const TAB_META: Record<string, TabIconName> = {
+  HomeTab:      'home',
+  TrainingTab:  'training',
+  NutritionTab: 'nutrition',
+  ProfileTab:   'profile',
 };
 
 const TAB_ROOT_SCREEN: Partial<Record<string, string>> = {
@@ -41,18 +42,14 @@ const HIDE_ON_ROUTES = ['CoachChat', 'Messages', 'CommunityChat', 'IntervalSessi
 /** Padding horizontal interno de la fila (debe coincidir con styles.row). */
 const ROW_PAD = spacing.sm;
 /** Inset del capsule de selección respecto al ancho de cada slot. */
-const HL_INSET = 6;
+const HL_INSET = 0;
 /** Alto del capsule de selección. */
 const HL_HEIGHT = 52;
-const HL_SPRING = { damping: 18, stiffness: 220, mass: 0.7 };
-/** Distancia a la que los elementos de vidrio empiezan a fundirse (efecto líquido
- * al mover el capsule entre tabs). Ajustable en dispositivo. */
-const GLASS_MERGE_SPACING = 22;
+const HL_TIMING = { duration: 220, easing: Easing.out(Easing.cubic) };
 
 /** Componentes de vidrio nativo, cargados de forma perezosa. */
 type GlassModule = {
   GlassView: React.ComponentType<Record<string, unknown>>;
-  GlassContainer: React.ComponentType<Record<string, unknown>>;
 };
 
 /**
@@ -67,7 +64,7 @@ function loadLiquidGlass(): GlassModule | null {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('expo-glass-effect') as typeof import('expo-glass-effect');
     if (!mod.isLiquidGlassAvailable()) return null;
-    return { GlassView: mod.GlassView as never, GlassContainer: mod.GlassContainer as never };
+    return { GlassView: mod.GlassView as never };
   } catch {
     return null;
   }
@@ -79,31 +76,15 @@ interface TabItemProps {
   isFocused: boolean;
   activeColor: string;
   inactiveColor: string;
+  cutColor: string;
   onPress: () => void;
 }
 
-const SPRING = { damping: 12, stiffness: 300, mass: 0.6 };
-
-function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, onPress }: TabItemProps): React.JSX.Element {
+function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, cutColor, onPress }: TabItemProps): React.JSX.Element {
   const meta = TAB_META[routeName];
   const { t } = useTranslation();
-  const label = meta ? t.nav[meta.label] : routeName;
+  const label = meta ? t.nav[meta] : routeName;
   const styles = useThemedStyles(createStyles);
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    if (isFocused) {
-      scale.value = withSequence(
-        withSpring(0.75, SPRING),
-        withSpring(1.15, SPRING),
-        withSpring(1, SPRING),
-      );
-    }
-  }, [isFocused, scale]);
-
-  const iconAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
 
   return (
     <Pressable
@@ -114,13 +95,7 @@ function TabItem({ routeName, routeKey, isFocused, activeColor, inactiveColor, o
       onPress={onPress}
       style={styles.tab}
     >
-      <Animated.View style={iconAnimStyle}>
-        <Ionicons
-          name={isFocused ? meta?.iconActive ?? 'ellipse' : meta?.icon ?? 'ellipse-outline'}
-          size={22}
-          color={isFocused ? activeColor : inactiveColor}
-        />
-      </Animated.View>
+      {meta ? <TabIcon name={meta} focused={isFocused} color={inactiveColor} activeColor={activeColor} cutColor={cutColor} /> : null}
       <AppText variant="body12Medium" color={isFocused ? activeColor : inactiveColor}>
         {label}
       </AppText>
@@ -138,7 +113,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
   const glass = React.useMemo(loadLiquidGlass, []);
   const glassScheme: 'dark' | 'light' = isDark ? 'dark' : 'light';
   const activeColor = colors.primary.text;
-  const highlightColor = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(12,12,12,0.06)';
+  const barTint = isDark ? 'rgba(29,34,37,0.75)' : 'rgba(255,255,255,0.75)';
 
   const routeCount = state.routes.length;
   const fabIndex = state.routes.findIndex((r) => r.name === 'AddTab');
@@ -153,7 +128,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
   // Sincroniza el capsule cuando cambia el tab activo (tap normal, deep link, back, etc.).
   useEffect(() => {
     committed.value = state.index;
-    pos.value = withSpring(state.index, HL_SPRING);
+    pos.value = withTiming(state.index, HL_TIMING);
   }, [state.index, committed, pos]);
 
   const onRowLayout = (e: LayoutChangeEvent) => {
@@ -165,7 +140,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     if (!route || route.name === 'AddTab') return;
     hapticSelect();
     if (route.name === 'NutritionTab' && needsPro('nutrition')) {
-      pos.value = withSpring(state.index, HL_SPRING);
+      pos.value = withTiming(state.index, HL_TIMING);
       return;
     }
     const isFocused = state.index === index;
@@ -204,7 +179,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
       return;
     }
     fabHover.value = 0;
-    pos.value = withSpring(s, HL_SPRING);
+    pos.value = withTiming(s, HL_TIMING);
     if (s !== hoverInt.value) {
       hoverInt.value = s;
       runOnJS(hapticSelect)();
@@ -225,7 +200,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     .onEnd((e) => {
       const s = slotAt(e.x);
       if (s === fabIndex) {
-        pos.value = withSpring(committed.value, HL_SPRING);
+        pos.value = withTiming(committed.value, HL_TIMING);
         runOnJS(onFabPress)();
       } else {
         runOnJS(navigateToIndex)(s);
@@ -251,25 +226,25 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
   const bottomOffset = tabBarBottomOffset(insets.bottom);
 
   return (
+    <>
+    {/* El contenido se apaga antes de llegar a la barra: así nada compite con los nombres de las pestañas. */}
+    <LinearGradient
+      pointerEvents="none"
+      colors={[`${colors.background}00`, `${colors.background}D9`, colors.background]}
+      locations={[0, 0.5, 1]}
+      style={[styles.fade, { height: layout.tabBarHeight + bottomOffset + spacing.sm }]}
+    />
     <View style={[styles.wrapper, { bottom: bottomOffset }]}>
+      {/* Base casi sólida: el vidrio queda por encima y nunca toma el color de lo que pasa por detrás. */}
+      <View style={styles.base} />
       {glass ? (
-        // ── Liquid Glass nativo (iOS 26+): barra de vidrio + capsule interactivo
-        // que refracta el fondo y se funde con la barra al deslizarlo (efecto lupa). ──
-        <glass.GlassContainer spacing={GLASS_MERGE_SPACING} style={StyleSheet.absoluteFill}>
-          <glass.GlassView
-            glassEffectStyle="regular"
-            colorScheme={glassScheme}
-            style={styles.glassBase}
-          />
-          <Animated.View pointerEvents="none" style={[styles.capsule, highlightStyle]}>
-            <glass.GlassView
-              glassEffectStyle="clear"
-              colorScheme={glassScheme}
-              isInteractive
-              style={styles.capsuleGlass}
-            />
-          </Animated.View>
-        </glass.GlassContainer>
+        // ── Liquid Glass nativo (iOS 26+), teñido para que se lea sobre cualquier contenido. ──
+        <glass.GlassView
+          glassEffectStyle="regular"
+          colorScheme={glassScheme}
+          tintColor={barTint}
+          style={styles.glassBase}
+        />
       ) : (
         // ── Fallback (Android / iOS < 26 / Expo Go): vidrio esmerilado con blur. ──
         <View style={styles.glassSurface}>
@@ -280,12 +255,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
 
       <GestureDetector gesture={pan}>
         <View style={styles.row} onLayout={onRowLayout}>
-          {!glass ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.capsule, { backgroundColor: highlightColor }, highlightStyle]}
-            />
-          ) : null}
+          <Animated.View pointerEvents="none" style={[styles.capsule, highlightStyle]} />
 
           {state.routes.map((route, index) => {
             if (route.name === 'AddTab') {
@@ -318,7 +288,8 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
                 routeKey={route.key}
                 isFocused={isFocused}
                 activeColor={activeColor}
-                inactiveColor={colors.text.tertiary}
+                inactiveColor={colors.text.primary}
+                cutColor={colors.surface.elevated}
                 onPress={() => navigateToIndex(index)}
               />
             );
@@ -326,6 +297,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
         </View>
       </GestureDetector>
     </View>
+    </>
   );
 }
 
@@ -336,12 +308,15 @@ const createStyles = (colors: Colors) =>
       left: layout.tabBarFloatingMargin,
       right: layout.tabBarFloatingMargin,
       height: layout.tabBarHeight,
+      borderRadius: radius.pill,
       shadowColor: '#000000',
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.2,
       shadowRadius: 18,
       elevation: 14,
     },
+    fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+    base: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, backgroundColor: colors.surface.elevated, opacity: 0.82 },
     // Liquid Glass (iOS 26+)
     glassBase: {
       ...StyleSheet.absoluteFill,
@@ -353,10 +328,7 @@ const createStyles = (colors: Colors) =>
       top: (layout.tabBarHeight - HL_HEIGHT) / 2,
       height: HL_HEIGHT,
       borderRadius: radius.lg,
-    },
-    capsuleGlass: {
-      ...StyleSheet.absoluteFill,
-      borderRadius: radius.lg,
+      backgroundColor: colors.primary.muted,
     },
     // Fallback esmerilado
     glassSurface: {

@@ -6,12 +6,12 @@
 // Body: { email: string, token: string, new_password: string }
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { cors, json } from '../_shared/http.ts';
 import { sha256Hex } from '../_shared/resend.ts';
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Método no permitido' }), { status: 405 });
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
   const { email, token, new_password } = (await req.json().catch(() => ({}))) as {
     email?: string;
@@ -19,10 +19,10 @@ Deno.serve(async (req) => {
     new_password?: string;
   };
   if (!email?.trim() || !token?.trim() || !new_password) {
-    return new Response(JSON.stringify({ error: 'Faltan datos' }), { status: 400 });
+    return json({ error: 'Faltan datos' }, 400);
   }
   if (new_password.length < 8) {
-    return new Response(JSON.stringify({ error: 'La contraseña debe tener al menos 8 caracteres' }), { status: 400 });
+    return json({ error: 'La contraseña debe tener al menos 8 caracteres' }, 400);
   }
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -37,22 +37,22 @@ Deno.serve(async (req) => {
     .maybeSingle();
 
   if (lookupError || !row) {
-    return new Response(JSON.stringify({ error: 'Link inválido o vencido' }), { status: 400 });
+    return json({ error: 'Link inválido o vencido' }, 400);
   }
   if (row.used_at) {
-    return new Response(JSON.stringify({ error: 'Este link ya fue usado' }), { status: 400 });
+    return json({ error: 'Este link ya fue usado' }, 400);
   }
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    return new Response(JSON.stringify({ error: 'Este link venció. Pedí uno nuevo.' }), { status: 400 });
+    return json({ error: 'Este link venció. Pedí uno nuevo.' }, 400);
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(row.user_id, { password: new_password });
   if (updateError) {
     console.error('[custom-confirm-password-reset] updateUserById failed:', updateError.message);
-    return new Response(JSON.stringify({ error: 'No pudimos actualizar la contraseña' }), { status: 500 });
+    return json({ error: 'No pudimos actualizar la contraseña' }, 500);
   }
 
   await admin.from('password_reset_tokens').update({ used_at: new Date().toISOString() }).eq('id', row.id);
 
-  return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+  return json({ ok: true });
 });

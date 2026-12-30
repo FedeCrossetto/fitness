@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { PLATFORM_APP_NAME, PLATFORM_LOGO } from '@/lib/platformBrand';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -9,7 +9,7 @@ import { FullScreenLoader } from '@/components/ui';
 export function LoginPage(): React.JSX.Element {
   const { session, loading } = useAuth();
   const { t } = useTranslation();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(String((useLocation().state as { email?: string } | null)?.email ?? ''));
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -35,12 +35,13 @@ export function LoginPage(): React.JSX.Element {
         <p className="page-sub">{t.dashboard.trainer_panel}</p>
         {error ? <div className="toast error">{error}</div> : null}
         <div className="field">
-          <label>Email</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          <label htmlFor="login-email">Email</label>
+          <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         </div>
         <div className="field">
-          <label>Contraseña</label>
+          <label htmlFor="login-password">Contraseña</label>
           <input
+            id="login-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -51,6 +52,7 @@ export function LoginPage(): React.JSX.Element {
         <button className="btn" type="submit" disabled={submitting} style={{ width: '100%' }}>
           {submitting ? 'Ingresando…' : 'Ingresar'}
         </button>
+        <Link to="/olvide" state={{ email }} className="login-link">¿Olvidaste tu contraseña?</Link>
       </form>
     </div>
   );

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 const APP_SCHEME      = 'reset-fitness';
 const APP_CALLBACK_PATH = 'auth/callback';
+/** Solo se reenvía a la app: el código del mail no puede terminar en otra dirección. */
+const APP_LINK = /^(exps?|reset-fitness):\/\//i;
 
 /**
  * Puente OAuth/recovery mobile: Supabase redirige acá (HTTPS allowlisted) y esta página
@@ -17,7 +19,8 @@ export function AuthMobileCallbackPage(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
 
   const params = new URLSearchParams(window.location.search);
-  const knownExpoLink = params.get('deep_link');
+  const requestedLink = params.get('deep_link');
+  const knownExpoLink = requestedLink && APP_LINK.test(requestedLink) ? requestedLink : null;
 
   useEffect(() => {
     const { search, hash } = window.location;

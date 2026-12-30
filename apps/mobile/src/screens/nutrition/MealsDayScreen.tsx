@@ -9,13 +9,12 @@ import { AppText, CardSkeleton, ErrorState, HeaderAvatar, IconButton, WeekStrip 
 import { FoodSearchBar } from '../../components/nutrition/FoodSearchBar';
 import { FoodSearchSheet } from '../../components/nutrition/FoodSearchSheet';
 import { MacroDaySummary } from '../../components/nutrition/MacroDaySummary';
-import { MealPlanSection } from '../../components/nutrition/MealPlanSection';
 import { MealSectionActionsSheet } from '../../components/nutrition/MealSectionActionsSheet';
 import { MealSectionCard } from '../../components/nutrition/MealSectionCard';
 import { hapticSuccess, hapticTap } from '../../lib/haptics';
 import { isTodayDate, todayISO, toISODate } from '../../lib/dates';
 import { useSignedUrls } from '../../hooks/useSignedUrls';
-import { defaultMealTypeForNow, mealLabelKey, MEAL_TYPES } from '../../lib/meals';
+import { defaultMealTypeForNow, mealLabelKey, mealLetterKey, MEAL_TYPES } from '../../lib/meals';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { computeMacroTotals, useNutritionStore } from '../../stores/nutritionStore';
@@ -208,12 +207,6 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
               <MacroDaySummary totals={totals} goals={goals} />
             </View>
 
-            {userId && planned.length > 0 ? (
-              <View style={styles.block}>
-                <MealPlanSection userId={userId} items={planned} done={done} photoUrls={photoUrls} readOnly={!canEditDay} />
-              </View>
-            ) : null}
-
             {canEditDay ? (
               <View style={[styles.block, styles.search]}>
                 <View style={styles.headerTitle}>
@@ -226,15 +219,31 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
               </View>
             ) : null}
 
-            <View>
+            {planned.length > 0 || dayMeals.length > 0 || canEditDay ? (
+              <View style={styles.mealsHeader}>
+                <AppText variant="body17SemiBold" color={colors.text.primary} style={styles.headerTitle}>{t.nutrition.meals_title}</AppText>
+                {planned.length > 0 ? (
+                  <AppText variant="body13" color={colors.text.tertiary}>
+                    {`${t.nutrition.plan_title}: ${i18n(t.nutrition.plan_progress, { done: planned.filter((item) => done.has(item.id)).length, total: planned.length })}`}
+                  </AppText>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={styles.meals}>
               {MEAL_TYPES.map((type) => {
                 const sectionMeals = ownMeals.filter((m) => m.meal_type === type);
+                const sectionPlan = planned.filter((item) => item.meal_type === type);
                 // El pre entreno no es de todos los días: aparece cuando hay algo cargado. En otro día, solo lo registrado.
-                if ((type === 'PRE' || !canEditDay) && sectionMeals.length === 0) return null;
+                if ((type === 'PRE' || !canEditDay) && sectionMeals.length === 0 && sectionPlan.length === 0) return null;
                 return (
                   <MealSectionCard
                     key={type}
+                    userId={userId ?? ''}
                     title={t.nutrition[mealLabelKey(type)]}
+                    letter={t.nutrition[mealLetterKey(type)]}
+                    planned={sectionPlan}
+                    done={done}
                     meals={sectionMeals}
                     myFoods={myFoods}
                     photoUrls={photoUrls}
@@ -296,5 +305,7 @@ const createStyles = (colors: Colors) =>
     },
     block: { marginBottom: spacing.lg },
     search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    mealsHeader: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, marginBottom: spacing.sm },
+    meals: { gap: spacing.sm },
     attribution: { marginTop: spacing.xl },
   });

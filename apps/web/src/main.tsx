@@ -13,6 +13,7 @@ import { FullScreenLoader } from '@/components/ui';
 import { Layout } from '@/components/Layout';
 // Pre-auth y guard: eager (se necesitan en el primer render).
 import { LoginPage } from '@/pages/Login';
+import { ForgotPasswordPage, ResetPasswordPage } from '@/pages/PasswordReset';
 import { JoinPage } from '@/pages/Join';
 import { AuthCallbackPage, OAuthRedirectGuard } from '@/pages/AuthCallback';
 import { AuthMobileCallbackPage } from '@/pages/AuthMobileCallback';
@@ -82,6 +83,8 @@ function App(): React.JSX.Element {
       <Suspense fallback={<FullScreenLoader />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/olvide" element={<ForgotPasswordPage />} />
+          <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="/descargar" element={<DownloadPage />} />
           <Route path="/unirse" element={<JoinPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
