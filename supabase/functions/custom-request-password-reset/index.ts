@@ -11,7 +11,7 @@
 //
 // Siempre responde `{ok:true}` exista o no la cuenta (evita filtrar qué mails
 // están registrados) — EXCEPTO cuando la cuenta existe pero fue creada por
-// Google/Apple (sin identity "email"): ahí no tiene sentido mandar un mail
+// Google/Apple (sin el método "email"): ahí no tiene sentido mandar un mail
 // con link de reset porque no hay contraseña que cambiar, así que devolvemos
 // `{ok:true, oauth_provider:"google"|"apple"}` para que la app se lo diga al
 // usuario en vez de simular un envío que nunca va a llegar. Esto sí revela
@@ -53,10 +53,9 @@ Deno.serve(async (req) => {
     const match = data.users.find((u) => u.email?.toLowerCase() === normalizedEmail);
     if (match) {
       userId = match.id;
-      const hasEmailIdentity = match.identities?.some((i) => i.provider === 'email') ?? false;
-      if (!hasEmailIdentity) {
-        oauthProvider = match.identities?.[0]?.provider ?? match.app_metadata?.provider ?? 'google';
-      }
+      // listUsers no trae `identities`: los métodos de ingreso salen de app_metadata.
+      const providers = (match.app_metadata?.providers ?? [match.app_metadata?.provider]).filter(Boolean) as string[];
+      if (providers.length && !providers.includes('email')) oauthProvider = providers[0];
     }
     if (data.users.length < 200) break; // última página
     page += 1;

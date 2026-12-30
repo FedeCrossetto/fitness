@@ -1404,8 +1404,8 @@ button.plan-badge:hover { filter: brightness(0.94); }
   position: relative;
   width: 96px;
   height: 96px;
-  -webkit-mask: url('/logo_app_sin_fondo_cuadrado_1024.png') center / contain no-repeat;
-  mask: url('/logo_app_sin_fondo_cuadrado_1024.png') center / contain no-repeat;
+  -webkit-mask: url('/logo_reset_marca.png') center / contain no-repeat;
+  mask: url('/logo_reset_marca.png') center / contain no-repeat;
   background: color-mix(in srgb, var(--text-primary) 14%, transparent);
   overflow: hidden;
 }
@@ -1441,11 +1441,8 @@ button.plan-badge:hover { filter: brightness(0.94); }
   width: 60px;
   height: 60px;
   border-radius: var(--radius);
-  object-fit: contain;
+  object-fit: cover;
   margin: 0 auto 20px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
   box-shadow: var(--card-shadow);
 }
 /* Encabezado del login centrado (marca-first); los campos quedan a la izquierda. */
