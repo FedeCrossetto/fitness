@@ -17,7 +17,8 @@ export type HomeStackParamList = {
   HomeMain: undefined;
   Goals: undefined;
   Messages: undefined;
-  CommunityChat: { communityId: string; communityName?: string; communityAvatarUrl?: string | null };
+  CommunityChat: { communityId: string; communityName?: string; communityAvatarUrl?: string | null; /** Es la de quienes tienen plan: el nombre de arriba lleva a su pantalla. */ auto?: boolean };
+  Community: undefined;
   Subscription: undefined;
   /** Sin parámetros: la charla con mi entrenador. El entrenador pasa el alumno. */
   CoachChat: { clientId: string; name: string | null; avatarUrl?: string | null } | undefined;

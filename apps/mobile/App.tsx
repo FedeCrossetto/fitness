@@ -23,6 +23,7 @@ import {
   navigateToAchievements,
   navigateToProgress,
   navigateToSocial,
+  navigateToCommunityChat,
 } from './src/navigation/navigationRef';
 import { listenToNotificationTaps } from './src/services/notifications';
 import { AuthLoadingOverlay, BiometricLockScreen, NetworkBanner, ToastHost } from './src/components/common';
@@ -44,6 +45,7 @@ export default function App(): React.JSX.Element {
     onAchievement: () => navigateToAchievements(),
     onProgress:    () => navigateToProgress(),
     onSocial:      () => navigateToSocial(),
+    onCommunity:   ({ communityId, name, avatarUrl, auto }) => navigateToCommunityChat({ communityId, communityName: name, communityAvatarUrl: avatarUrl, auto }),
   }), []);
 
   useEffect(() => {

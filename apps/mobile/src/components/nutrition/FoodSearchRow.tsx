@@ -1,10 +1,10 @@
 import React, { useRef } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
-import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from './SwipeDeleteAction';
+import { DELETE_ACTION_WIDTH, DELETE_RED, SwipeDeleteAction } from './SwipeDeleteAction';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, spacing, useThemedStyles, useTheme } from '../../theme';
+import { spacing, useThemedStyles, useTheme } from '../../theme';
 import { AppText } from '../common/AppText';
 import { FoodIconThumb } from './FoodIconThumb';
 import { formatServingLabel, kcalForDefaultServing } from '@reset-fitness/shared';
@@ -135,7 +135,7 @@ export function FoodSearchRow({
   );
 }
 
-const createStyles = (colors: Colors) =>
+const createStyles = () =>
   StyleSheet.create({
     row: {
       flexDirection: 'row',
@@ -173,7 +173,7 @@ const createStyles = (colors: Colors) =>
     },
     deleteAction: {
       flex: 1,
-      backgroundColor: colors.states.error,
+      backgroundColor: DELETE_RED,
       justifyContent: 'center',
       alignItems: 'center',
       borderRadius: spacing.sm,

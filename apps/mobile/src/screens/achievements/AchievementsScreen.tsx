@@ -6,8 +6,8 @@ import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../.
 import { computeAchievements, type Achievement } from '../../services/streaks';
 import { getTrophyStats, type TrophyStats } from '../../services/trophies';
 import { AppText, CardSkeleton, ErrorState, IconButton, ScreenHeader } from '../../components/common';
-import { TrophyBadge } from '../../components/achievements/TrophyBadge';
-import { RotatableBadge3D } from '../../components/achievements/RotatableBadge3D';
+import { SpinningAward } from '../../components/achievements/SpinningAward';
+import { awardKind, TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { hapticSelect } from '../../lib/haptics';
 import { weekdayLetter } from '../../lib/dates';
 import { useAuthStore } from '../../stores/authStore';
@@ -95,7 +95,7 @@ export function AchievementsScreen(): React.JSX.Element {
         ) : null}
         {trophy ? (
           <View style={styles.achievementBadgeWrap}>
-            <TrophyBadge size={44} icon={item.icon as keyof typeof Ionicons.glyphMap} locked={!item.achieved} />
+            <TrophyBadge size={52} kind={awardKind(item.icon)} locked={!item.achieved} />
           </View>
         ) : (
           <View style={[styles.achievementIcon, item.achieved && styles.achievementIconDone]}>
@@ -131,7 +131,7 @@ export function AchievementsScreen(): React.JSX.Element {
       >
         <View style={styles.hero}>
           <View style={styles.heroRow}>
-            <TrophyBadge size={104} icon="trophy" />
+            {(trophies?.total ?? 1) > 0 ? <SpinningAward size={128} play={1} turns={1} duration={1500} draggable /> : <TrophyBadge size={128} locked />}
             <View style={styles.heroStats}>
               <AppText variant="metricLarge" color={colors.text.primary}>
                 {trophies?.total ?? 0}
@@ -153,7 +153,7 @@ export function AchievementsScreen(): React.JSX.Element {
             {(trophies?.lastWeek ?? Array.from({ length: 7 }, () => false)).map((earned, i) => (
               <View key={i} style={styles.weekDayWrap}>
                 {earned ? (
-                  <TrophyBadge size={32} icon="trophy" />
+                  <TrophyBadge size={32} />
                 ) : (
                   <View style={styles.weekEmpty} />
                 )}
@@ -204,14 +204,10 @@ export function AchievementsScreen(): React.JSX.Element {
             />
             {detail ? (
               <>
-                <RotatableBadge3D
-                  size={168}
-                  icon={detail.icon as keyof typeof Ionicons.glyphMap}
-                  locked={!detail.achieved}
-                />
-                <AppText variant="body12" color={colors.text.tertiary} align="center" style={styles.detailHint}>
-                  {a.spin}
-                </AppText>
+                {detail.achieved
+                  ? <SpinningAward key={detail.key} size={184} kind={awardKind(detail.icon)} play={1} draggable />
+                  : <TrophyBadge size={184} kind={awardKind(detail.icon)} locked />}
+                {detail.achieved ? <AppText variant="body12" color={colors.text.tertiary} align="center">{a.spin}</AppText> : null}
                 <AppText variant="h3" color={colors.text.primary} align="center" style={styles.detailTitle}>
                   {detail.title}
                 </AppText>
@@ -333,7 +329,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     gap: spacing.xs,
   },
   detailClose: { position: 'absolute', top: spacing.sm, right: spacing.sm },
-  detailHint: { marginTop: -spacing.xs },
   detailTitle: { marginTop: spacing.sm },
   detailStatus: {
     flexDirection: 'row',

@@ -30,8 +30,8 @@ export function MessagesScreen({ navigation }: Props): React.JSX.Element {
 
   useFocusEffect(useCallback(() => { void loadInbox(); }, [loadInbox]));
 
-  const open = ({ kind, id, name, avatarUrl }: InboxThread) => {
-    if (kind === 'group') navigation.navigate('CommunityChat', { communityId: id!, communityName: name ?? undefined, communityAvatarUrl: avatarUrl });
+  const open = ({ kind, id, name, avatarUrl, auto }: InboxThread) => {
+    if (kind === 'group') navigation.navigate('CommunityChat', { communityId: id!, communityName: name ?? undefined, communityAvatarUrl: avatarUrl, auto });
     else navigation.navigate('CoachChat', kind === 'client' ? { clientId: id!, name, avatarUrl } : undefined);
   };
 

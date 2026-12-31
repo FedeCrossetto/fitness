@@ -16,6 +16,8 @@ export type FeedScope = 'me' | 'user' | 'following' | 'discover';
 export const fetchMe = () => call<SocialMe>('social_me');
 export const fetchPeople = (kind: PeopleKind, options: { query?: string; userId?: string } = {}) =>
   call<SocialPerson[]>('social_people', { p_kind: kind, p_query: options.query ?? null, p_user: options.userId ?? null });
+/** A quienes les pedí seguir y todavía no aceptaron. */
+export const fetchSentRequests = () => call<SocialPerson[]>('social_sent_requests');
 export const fetchProfile = (userId: string) => call<SocialProfile | null>('social_profile', { p_user: userId });
 export const fetchWeekly = (userId: string, weeks: number) => call<WeekTotals[]>('social_weekly', { p_user: userId, p_weeks: weeks });
 export const fetchComparison = (userId: string) => call<SocialComparison | null>('social_compare', { p_user: userId });

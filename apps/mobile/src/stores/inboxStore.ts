@@ -16,6 +16,8 @@ export interface InboxThread {
   lastMessage: string | null;
   lastAt: string | null;
   unread: number;
+  /** Grupo de quienes tienen plan. */
+  auto?: boolean;
 }
 
 interface InboxState {
@@ -106,6 +108,7 @@ async function groupThreads(me: Me): Promise<InboxThread[]> {
       id: group.id,
       name: group.name,
       avatarUrl: group.avatar_url,
+      auto: group.auto_plan,
       lastMessage: chat[0]?.content ?? null,
       lastAt: chat[0]?.created_at ?? null,
       unread: chat.filter((message) => message.kind === 'user' && message.sender_id !== me.id && isAfterTimestamp(message.created_at, since)).length,

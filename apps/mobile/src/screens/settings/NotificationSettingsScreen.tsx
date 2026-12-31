@@ -8,7 +8,7 @@ import { ListLabel, ListRow } from '../../components/common';
 import {
   cancelReminder, disablePushMessages, enablePushMessages, getNotificationPermissionStatus, isPushMessagesEnabled, openNotificationSettings, scheduleDailyReminder,
 } from '../../services/notifications';
-import { useIsFree } from '../../stores/accessStore';
+import { useHasCoach, useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useSocialStore } from '../../stores/socialStore';
@@ -30,6 +30,7 @@ export function NotificationSettingsScreen(): React.JSX.Element {
   const prefs = useWorkoutPrefs();
   // Las comidas son de Pro. Si el aviso quedó prendido, se tiene que poder apagar.
   const free = useIsFree();
+  const hasCoach = useHasCoach();
   const [push, setPush] = useState<boolean | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [reminders, setReminders] = useState<Record<string, boolean>>({});
@@ -75,7 +76,7 @@ export function NotificationSettingsScreen(): React.JSX.Element {
     if (me && await save({ notify: { ...me.notify, [key]: value } }) !== 'ok') toast('error', t.social.action_error);
   };
 
-  const people: [NotifyKey, string][] = [['follow', s.push_follow], ['like', s.push_like], ['comment', s.push_comment], ['discussion', s.push_discussion]];
+  const people: [NotifyKey, string][] = [['follow', s.push_follow], ['like', s.push_like], ['comment', s.push_comment], ['discussion', s.push_discussion], ...(hasCoach ? [['community', s.push_community] as [NotifyKey, string]] : [])];
   return (
     <SettingsPage title={s.notifications}>
       {blocked ? <ListRow icon="notifications-off-outline" danger label={s.push_off} sub={t.social.open_settings} onPress={openNotificationSettings} /> : null}

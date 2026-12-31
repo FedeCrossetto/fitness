@@ -11,6 +11,7 @@ import { FoodSearchSheet } from '../../components/nutrition/FoodSearchSheet';
 import { MacroDaySummary } from '../../components/nutrition/MacroDaySummary';
 import { MealSectionActionsSheet } from '../../components/nutrition/MealSectionActionsSheet';
 import { MealSectionCard } from '../../components/nutrition/MealSectionCard';
+import { useTabReselect } from '../../lib/tabReselect';
 import { hapticSuccess, hapticTap } from '../../lib/haptics';
 import { isTodayDate, todayISO, toISODate } from '../../lib/dates';
 import { useSignedUrls } from '../../hooks/useSignedUrls';
@@ -110,6 +111,9 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
     setRefreshing(false);
   }, [userId, activeDate, loadDay, loadMyFoods, loadPlan]);
 
+  const scroller = useRef<ScrollView>(null);
+  useTabReselect('NutritionTab', scroller, () => void onRefresh());
+
   const hasOffData = dayMeals.some((m) => m.openfoodfacts_code !== null);
   const showSkeletons = loading && dayMeals.length === 0;
   const showError = !loading && error !== null && dayMeals.length === 0;
@@ -168,6 +172,7 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
   return (
     <View style={styles.flex}>
       <ScrollView
+        ref={scroller}
         contentContainerStyle={{
           paddingTop: insets.top + spacing.md,
           paddingBottom: scrollBottom,

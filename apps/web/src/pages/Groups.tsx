@@ -40,25 +40,17 @@ export function GroupsPage(): React.JSX.Element {
         .select('*')
         .eq('trainer_id', trainerId!)
         .eq('is_active', true)
+        .order('auto_plan', { ascending: false })
         .order('created_at', { ascending: false });
       if (fetchError) throw fetchError;
       const rows = (data as CommunityRow[] | null) ?? [];
       if (rows.length === 0) return [];
 
-      const ids = rows.map((r) => r.id);
-      const { data: members } = await supabase
-        .from('community_members')
-        .select('community_id')
-        .in('community_id', ids);
-
-      const countMap = new Map<string, number>();
-      for (const m of members ?? []) {
-        countMap.set(m.community_id, (countMap.get(m.community_id) ?? 0) + 1);
-      }
-
-      return rows.map((row) => ({
+      // Con el plan vencido siguen en la lista, pero no participan.
+      const rosters = await Promise.all(rows.map((row) => supabase.rpc('community_roster', { p_community: row.id })));
+      return rows.map((row, i) => ({
         ...row,
-        member_count: countMap.get(row.id) ?? 0,
+        member_count: (rosters[i]?.data ?? []).filter((member) => member.live).length,
       }));
     },
     [trainerId],
@@ -157,7 +149,7 @@ export function GroupsPage(): React.JSX.Element {
           <PlusIcon size={15} /> Nuevo grupo
         </button>
       </div>
-      <p className="page-sub">Creá comunidades con chat grupal y elegí qué alumnos participan.</p>
+      <p className="page-sub">A la comunidad entran solas las personas con plan Base o Mentoría. Además podés crear grupos y elegir quiénes participan.</p>
 
       <div className="table-toolbar" style={{ marginBottom: 12 }}>
         <div className="search-field">
@@ -194,12 +186,12 @@ export function GroupsPage(): React.JSX.Element {
               role="button"
               tabIndex={0}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
                 <GroupAvatar name={g.name} url={g.avatar_url} size="md" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 650, fontSize: 16 }}>{g.name}</div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-tertiary)' }}>
-                    {g.member_count} miembro{g.member_count !== 1 ? 's' : ''}
+                    {g.member_count} miembro{g.member_count !== 1 ? 's' : ''}{g.auto_plan ? ' · se suman solos con su plan' : ''}
                   </div>
                 </div>
               </div>

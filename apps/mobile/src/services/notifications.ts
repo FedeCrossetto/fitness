@@ -25,6 +25,14 @@ export interface MessageNotice {
   name?: string | null;
 }
 
+/** El mensaje nuevo de un grupo. */
+export interface CommunityNotice {
+  communityId: string;
+  name?: string;
+  avatarUrl?: string | null;
+  auto?: boolean;
+}
+
 /** Escucha taps de notificación y despacha al destino correcto. */
 export function listenToNotificationTaps(handlers: {
   onMessage: (notice: MessageNotice) => void;
@@ -33,6 +41,7 @@ export function listenToNotificationTaps(handlers: {
   onAchievement?: () => void;
   onProgress?: () => void;
   onSocial?: () => void;
+  onCommunity?: (notice: CommunityNotice) => void;
 }): () => void {
   function dispatch(resp: Notifications.NotificationResponse | null): void {
     const data = resp?.notification.request.content.data;
@@ -43,6 +52,7 @@ export function listenToNotificationTaps(handlers: {
       case 'achievement': handlers.onAchievement?.(); break;
       case 'progress': handlers.onProgress?.(); break;
       case 'social': handlers.onSocial?.(); break;
+      case 'community': handlers.onCommunity?.(data as unknown as CommunityNotice); break;
     }
   }
 

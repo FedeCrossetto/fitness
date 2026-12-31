@@ -32,6 +32,7 @@ export function closePlans(): void {
 }
 
 export const navigateToCoachChat = (client?: HomeStackParamList['CoachChat']): void => openInTab('HomeTab', 'CoachChat', client);
+export const navigateToCommunityChat = (group: HomeStackParamList['CommunityChat']): void => openInTab('HomeTab', 'CommunityChat', group);
 export const navigateToTraining = (): void => openInTab('TrainingTab', 'Program');
 export const navigateToSubscription = (): void => openInTab('HomeTab', 'Subscription');
 export const navigateToAchievements = (): void => openInTab('ProfileTab', 'Achievements');

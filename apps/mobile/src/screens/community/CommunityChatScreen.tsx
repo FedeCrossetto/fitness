@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { addIncomingMessage, confirmSentMessage, pendingMessageId } from '@reset-fitness/shared';
 import { ChatView, type ChatLine } from '../../components/chat/ChatView';
 import { useAppActive } from '../../hooks/useAppActive';
+import { hapticWarning } from '../../lib/haptics';
 import { supabase } from '../../lib/supabase';
+import { deleteCommunityMessage } from '../../services/community';
+import { fetchPeople } from '../../services/social';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useInboxStore } from '../../stores/inboxStore';
@@ -18,8 +22,8 @@ type Sender = Pick<ProfileRow, 'id' | 'full_name' | 'avatar_url'>;
 /** Mensajes que se traen al abrir: los más nuevos. */
 const HISTORY = 500;
 
-export function CommunityChatScreen({ route }: Props): React.JSX.Element {
-  const { communityId, communityName, communityAvatarUrl } = route.params;
+export function CommunityChatScreen({ navigation, route }: Props): React.JSX.Element {
+  const { communityId, communityName, communityAvatarUrl, auto = false } = route.params;
   const { t } = useTranslation();
   const userId = useAuthStore((s) => s.session?.user.id);
   const isTrainer = useAuthStore((s) => s.profile?.role === 'trainer');
@@ -28,6 +32,10 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
   const [senders, setSenders] = useState<Record<string, Sender>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [blocked, setBlocked] = useState<Set<string>>(new Set());
+
+  // Lo que escribe alguien a quien bloqueé no se muestra.
+  useEffect(() => { void fetchPeople('blocked').then((people) => setBlocked(new Set(people.map((person) => person.id)))).catch(() => undefined); }, []);
 
   const loadSenders = useCallback(async (rows: CommunityMessageRow[]) => {
     if (!rows.some((row) => row.sender_id && row.sender_id !== userId)) return;
@@ -67,6 +75,10 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
         void loadSenders([message]);
         void markRead();
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'community_messages' }, (payload) => {
+        const { id } = payload.old as Partial<CommunityMessageRow>;
+        setMessages((prev) => prev.filter((message) => message.id !== id));
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [communityId, userId, loadSenders, markRead]);
@@ -85,7 +97,22 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
     return true;
   };
 
-  const lines = useMemo<ChatLine[]>(() => messages.map((message) => {
+  const remove = (line: ChatLine) => {
+    if (line.system || !(line.own || isTrainer)) return;
+    hapticWarning();
+    Alert.alert(t.community.delete_message_q, line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text, [
+      { text: t.ui.cancel, style: 'cancel' },
+      {
+        text: t.social.delete, style: 'destructive',
+        onPress: () => void deleteCommunityMessage(line.id).then((ok) => {
+          if (ok) setMessages((prev) => prev.filter((message) => message.id !== line.id));
+          else useUiStore.getState().showToast('error', t.social.action_error);
+        }),
+      },
+    ]);
+  };
+
+  const lines = useMemo<ChatLine[]>(() => messages.filter((message) => !message.sender_id || !blocked.has(message.sender_id)).map((message) => {
     const own = message.sender_id === userId;
     const sender = message.sender_id ? senders[message.sender_id] : undefined;
     return {
@@ -96,13 +123,13 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
       system: message.kind !== 'user',
       sender: own ? undefined : { id: message.sender_id ?? '', name: sender?.full_name ?? t.messages.member, avatarUrl: sender?.avatar_url ?? null },
     };
-  }), [messages, senders, userId, t]);
+  }), [messages, blocked, senders, userId, t]);
 
   return (
     <ChatView
       group
       title={communityName ?? t.messages.group}
-      subtitle={t.messages.group_chat}
+      subtitle={auto ? t.community.chat_sub : t.messages.group_chat}
       avatarUrl={communityAvatarUrl ?? null}
       lines={lines}
       loading={loading}
@@ -111,6 +138,9 @@ export function CommunityChatScreen({ route }: Props): React.JSX.Element {
       empty={t.messages.empty_group}
       placeholder={t.messages.write}
       onSend={onSend}
+      onHeader={auto ? () => navigation.navigate('Community', undefined, { pop: true }) : undefined}
+      onSender={(id) => navigation.push('UserProfile', { userId: id })}
+      onHold={remove}
     />
   );
 }

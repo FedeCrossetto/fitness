@@ -683,6 +683,8 @@ export interface CommunityRow {
   description: string | null;
   avatar_url: string | null;
   is_active: boolean;
+  /** Entra sola la gente con plan (Base o Mentoría). */
+  auto_plan: boolean;
   trainer_last_read_at: string | null;
   created_at: string;
   updated_at: string;
@@ -693,6 +695,8 @@ export interface CommunityMemberRow {
   community_id: string;
   user_id: string;
   role: 'member';
+  /** Entró por su plan: participa mientras esté vigente. */
+  auto: boolean;
   last_read_at: string | null;
   joined_at: string;
 }
@@ -1008,6 +1012,7 @@ export interface Database {
       };
       explore_program: { Args: { p_program: string }; Returns: ExploreProgramDetail | null };
       claim_free_program: { Args: { p_program: string }; Returns: string | null };
+      community_roster: { Args: { p_community: string }; Returns: { user_id: string; name: string | null; avatar_url: string | null; joined_at: string; auto: boolean; live: boolean }[] };
       community_people: { Args: { p_community: string }; Returns: { id: string; full_name: string | null; avatar_url: string | null }[] };
       my_programs: { Args: Record<string, never>; Returns: MyProgram[] };
       use_program: { Args: { p_program: string }; Returns: undefined };

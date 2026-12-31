@@ -26,6 +26,8 @@ interface UiState {
   setActiveDate: (date: string) => void;
   resetActiveDate: () => void;
   triggerTrophyCelebration: (goalCount: number) => void;
+  /** Volver a ver el festejo, a pedido. */
+  showTrophyCelebration: (goalCount: number) => void;
   dismissTrophyCelebration: () => void;
 }
 
@@ -77,5 +79,6 @@ export const useUiStore = create<UiState>((set) => ({
     // JS. Mismo problema que resuelve afterSheetDismiss() en fotos de progreso.
     setTimeout(() => set({ celebrateTrophy: true, celebrateGoalCount: goalCount }), 600);
   },
+  showTrophyCelebration: (goalCount) => set({ celebrateTrophy: true, celebrateGoalCount: goalCount }),
   dismissTrophyCelebration: () => set({ celebrateTrophy: false }),
 }));

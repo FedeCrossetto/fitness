@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
-import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from './SwipeDeleteAction';
+import { DELETE_ACTION_WIDTH, DELETE_RED, SwipeDeleteAction } from './SwipeDeleteAction';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { CheckCircle } from './CheckCircle';
@@ -150,7 +150,7 @@ const createStyles = (colors: Colors) =>
     },
     deleteAction: {
       flex: 1,
-      backgroundColor: colors.states.error,
+      backgroundColor: DELETE_RED,
       borderRadius: radius.md,
       alignItems: 'center',
       justifyContent: 'center',

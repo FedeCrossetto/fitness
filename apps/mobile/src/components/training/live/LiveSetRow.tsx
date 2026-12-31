@@ -9,7 +9,7 @@ import { decimalText, kilos } from '../../../lib/number';
 import { suggestedSetValues } from '../../../lib/trainingSession';
 import { useTranslation } from '../../../stores/i18nStore';
 import { AppText } from '../../common';
-import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from '../../nutrition/SwipeDeleteAction';
+import { DELETE_ACTION_WIDTH, DELETE_RED, SwipeDeleteAction } from '../../nutrition/SwipeDeleteAction';
 
 /** Anchos compartidos entre el encabezado de la tabla y las filas. */
 export const setColumns = StyleSheet.create({
@@ -173,7 +173,7 @@ const createStyles = (colors: Colors) =>
       marginVertical: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.states.error,
+      backgroundColor: DELETE_RED,
     },
     deleteIcon: { alignItems: 'center', justifyContent: 'center' },
     row: {

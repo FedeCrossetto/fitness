@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { refreshUnreadMessages } from '@/hooks/useUnreadMessages';
 
+import { TrashIcon } from '@/components/icons';
 import { resolveAvatarUrl, initials } from '@/lib/avatarUrl';
 
 function ChatAvatar({ name, url }: { name?: string | null; url?: string | null }): React.JSX.Element {
@@ -109,6 +110,10 @@ export function CommunityGroupChatPanel({
           void markRead();
         },
       )
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'community_messages' }, (payload) => {
+        const { id } = payload.old as Partial<CommunityMessageRow>;
+        setMessages((prev) => prev.filter((m) => m.id !== id));
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [communityId, markRead, userId]);
@@ -116,6 +121,13 @@ export function CommunityGroupChatPanel({
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
+
+  const onDelete = async (message: CommunityMessageRow) => {
+    if (!window.confirm(`¿Eliminar este mensaje para todos?\n\n"${message.content.slice(0, 120)}"`)) return;
+    const { data, error } = await supabase.from('community_messages').delete().eq('id', message.id).select('id');
+    if (error || !data?.length) showToast('error', 'No se pudo eliminar el mensaje.');
+    else setMessages((prev) => prev.filter((m) => m.id !== message.id));
+  };
 
   const onSend = useCallback(async () => {
     const content = draft.trim();
@@ -174,6 +186,11 @@ export function CommunityGroupChatPanel({
                   <div className={`bubble${own ? ' own' : ''}`}>{m.content}</div>
                   <span className="bubble-time">
                     {new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                    {isTrainer || own ? (
+                      <button type="button" className="community-delete" title="Eliminar mensaje" aria-label={`Eliminar mensaje de ${name}`} onClick={() => void onDelete(m)}>
+                        <TrashIcon size={13} />
+                      </button>
+                    ) : null}
                   </span>
                 </div>
                 {own && <ChatAvatar name={profile?.full_name} url={profile?.avatar_url} />}
@@ -203,6 +220,17 @@ export function CommunityGroupChatPanel({
           margin: 8px auto;
           max-width: 85%;
         }
+        .community-delete {
+          margin-left: 8px;
+          padding: 2px;
+          border: none;
+          background: none;
+          color: var(--text-tertiary);
+          cursor: pointer;
+          vertical-align: middle;
+          opacity: 0.55;
+        }
+        .community-delete:hover, .community-delete:focus-visible { opacity: 1; color: #dc2626; }
         .community-sender-name {
           font-size: 11px;
           font-weight: 600;

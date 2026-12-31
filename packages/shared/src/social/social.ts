@@ -29,9 +29,11 @@ export interface SocialProfile extends SocialPerson {
   workouts: number;
   followed_by: string[];
   photos: { log_id: string; path: string }[];
+  /** La comunidad de su plan, si tiene. */
+  community?: { id: string; name: string; avatar_url: string | null } | null;
 }
 
-export const NOTIFY_KEYS = ['follow', 'like', 'comment', 'discussion'] as const;
+export const NOTIFY_KEYS = ['follow', 'like', 'comment', 'discussion', 'community'] as const;
 export type NotifyKey = (typeof NOTIFY_KEYS)[number];
 
 export interface SocialMe {

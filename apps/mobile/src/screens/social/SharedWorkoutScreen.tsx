@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { collectWorkedZones, sessionRecords, setBadges, type FeedWorkout, type SocialComment, type WorkoutSessionExercise } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
-import { AppText, Avatar, CardSkeleton, Composer, EmptyState, ErrorState, ListRow, ScreenHeader, SegmentedTabs } from '../../components/common';
+import { AppText, CardSkeleton, Composer, EmptyState, ErrorState, ListRow, ScreenHeader, SegmentedTabs } from '../../components/common';
+import { CommentRow } from '../../components/social/CommentRow';
 import { WorkoutActions, WorkoutAuthor, WorkoutPhoto, WorkoutStats } from '../../components/social/WorkoutCard';
 import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
 import { formatKg } from '../../components/training/ExerciseProgress';
 import { SaveRoutineRow } from '../../components/training/SaveRoutineRow';
 import { WorkedBodyMap } from '../../components/training/WorkedBodyMap';
-import { timeAgo } from '../../lib/ago';
 import { addComment, deleteComment, fetchComments, fetchSharedWorkout, setLiked } from '../../services/social';
 import { useHasCoach } from '../../stores/accessStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -117,10 +117,10 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
       setSending(false);
     }
   };
-  const remove = (comment: SocialComment) => Alert.alert(t.social.comment_delete_q, undefined, [
-    { text: t.ui.cancel, style: 'cancel' },
-    { text: t.social.delete, style: 'destructive', onPress: () => void deleteComment(comment.id).then(load).catch(fail) },
-  ]);
+  const remove = (comment: SocialComment) => {
+    setComments((prev) => prev.filter((other) => other.id !== comment.id));
+    void deleteComment(comment.id).catch(fail).finally(() => void load());
+  };
 
   if (!item) {
     return (
@@ -168,20 +168,7 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
         ) : null}
         {shown.length === 0 ? <AppText variant="body14" color={colors.text.tertiary}>{t.social.comment_empty}</AppText> : null}
         {shown.map((comment) => (
-          <Pressable key={comment.id} accessibilityRole="text" onLongPress={comment.can_delete ? () => remove(comment) : undefined} style={styles.comment}>
-            <Avatar name={comment.user.name || comment.user.username} imageUrl={comment.user.avatar_url} size={36} />
-            <View style={styles.grow}>
-              <AppText variant="body12" color={colors.text.tertiary}>
-                <AppText variant="body13SemiBold" color={colors.text.primary}>{comment.user.name || comment.user.username}</AppText>  {timeAgo(comment.at, t.social)}
-              </AppText>
-              <AppText variant="body14" color={colors.text.primary}>{comment.body}</AppText>
-            </View>
-            {comment.can_delete ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t.social.delete} hitSlop={12} onPress={() => remove(comment)}>
-                <Ionicons name="trash-outline" size={16} color={colors.text.tertiary} />
-              </Pressable>
-            ) : null}
-          </Pressable>
+          <CommentRow key={comment.id} comment={comment} onOpenUser={() => navigation.push('UserProfile', { userId: comment.user.id })} onDelete={() => remove(comment)} />
         ))}
       </ScrollView>
       <Composer inputRef={input} value={text} onChangeText={setText} onSend={() => void send()} placeholder={t.social.comment_ph} maxLength={1000} />
@@ -208,5 +195,4 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   exerciseHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   set: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
   setNumber: { width: 44, textAlign: 'center' },
-  comment: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
 });

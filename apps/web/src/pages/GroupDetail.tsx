@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { CommunityMemberRow, CommunityRow, ProfileRow } from '@reset-fitness/shared/types/database';
+import type { CommunityRow, ProfileRow } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { uploadCommunityAvatar } from '@/lib/communityImage';
 import { useAuth } from '@/hooks/useAuth';
@@ -9,10 +9,14 @@ import { FullScreenLoader } from '@/components/ui';
 import { GroupAvatar, UserAvatar } from '@/components/UserAvatar';
 import { MessageIcon, PlusIcon, TrashIcon } from '@/components/icons';
 
-type MemberWithProfile = CommunityMemberRow & {
-  full_name: string | null;
+interface Member {
+  user_id: string;
+  name: string | null;
   avatar_url: string | null;
-};
+  auto: boolean;
+  /** Participa hoy: con el plan vencido no entra al chat. */
+  live: boolean;
+}
 
 type AvailableClient = Pick<ProfileRow, 'id' | 'full_name' | 'avatar_url'>;
 
@@ -25,7 +29,7 @@ export function GroupDetailPage(): React.JSX.Element {
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const [community, setCommunity] = useState<CommunityRow | null>(null);
-  const [members, setMembers] = useState<MemberWithProfile[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -42,40 +46,15 @@ export function GroupDetailPage(): React.JSX.Element {
   const load = useCallback(async () => {
     if (!id || !trainerId) return;
     setLoading(true);
-    const [{ data: comm, error: commError }, { data: mem }] = await Promise.all([
+    const [{ data: comm, error: commError }, { data: roster }] = await Promise.all([
       supabase.from('communities').select('*').eq('id', id).eq('trainer_id', trainerId).maybeSingle(),
-      supabase
-        .from('community_members')
-        .select('*')
-        .eq('community_id', id)
-        .order('joined_at'),
+      supabase.rpc('community_roster', { p_community: id }),
     ]);
     if (commError || !comm) {
       setCommunity(null);
     } else {
       setCommunity(comm as CommunityRow);
-      const memberRows = (mem as CommunityMemberRow[] | null) ?? [];
-      const userIds = memberRows.map((m) => m.user_id);
-      let profileMap = new Map<string, Pick<ProfileRow, 'full_name' | 'avatar_url'>>();
-      if (userIds.length > 0) {
-        const { data: profiles } = await supabase
-          .from('profiles')
-          .select('id, full_name, avatar_url')
-          .in('id', userIds);
-        profileMap = new Map(
-          ((profiles as (Pick<ProfileRow, 'id' | 'full_name' | 'avatar_url'>)[] | null) ?? []).map((p) => [
-            p.id,
-            { full_name: p.full_name, avatar_url: p.avatar_url },
-          ]),
-        );
-      }
-      setMembers(
-        memberRows.map((m) => ({
-          ...m,
-          full_name: profileMap.get(m.user_id)?.full_name ?? null,
-          avatar_url: profileMap.get(m.user_id)?.avatar_url ?? null,
-        })),
-      );
+      setMembers(roster ?? []);
     }
     setLoading(false);
   }, [id, trainerId]);
@@ -187,7 +166,8 @@ export function GroupDetailPage(): React.JSX.Element {
   };
 
   const onRemoveMember = async (userId: string, name: string | null) => {
-    if (!id || !window.confirm(`¿Sacar a ${name ?? 'este alumno'} del grupo?`)) return;
+    const note = community?.auto_plan ? '\n\nDeja de ver el chat y no vuelve a entrar al renovar su plan. Podés volver a agregar a esta persona con "Agregar alumnos".' : '';
+    if (!id || !window.confirm(`¿Sacar a ${name ?? 'este alumno'} del grupo?${note}`)) return;
     const { error } = await supabase
       .from('community_members')
       .delete()
@@ -207,6 +187,7 @@ export function GroupDetailPage(): React.JSX.Element {
     );
   }
 
+  const live = members.filter((m) => m.live);
   return (
     <div className="gd-page">
       <Link to="/groups" className="back-link">← Grupos</Link>
@@ -235,8 +216,9 @@ export function GroupDetailPage(): React.JSX.Element {
               <h1 className="gd-name">{community.name}</h1>
               {community.description ? <p className="gd-desc">{community.description}</p> : null}
               <p className="gd-meta">
-                {members.length} miembro{members.length !== 1 ? 's' : ''}
+                {live.length} miembro{live.length !== 1 ? 's' : ''}{members.length > live.length ? ` · ${members.length - live.length} con el plan vencido` : ''}
               </p>
+              {community.auto_plan ? <p className="gd-auto">Se suman solas las personas con plan Base o Mentoría, y dejan de participar cuando se les vence.</p> : null}
             </div>
           </div>
 
@@ -261,20 +243,22 @@ export function GroupDetailPage(): React.JSX.Element {
       <div className="card gd-members">
         <div className="gd-members-hd">
           <span>Miembros</span>
-          <span className="gd-members-count">{members.length}</span>
+          <span className="gd-members-count">{live.length}</span>
         </div>
         {members.length === 0 ? (
-          <p className="gd-members-empty">Todavía no hay alumnos en este grupo.</p>
+          <p className="gd-members-empty">{community.auto_plan ? 'Todavía no hay alumnos con un plan vigente.' : 'Todavía no hay alumnos en este grupo.'}</p>
         ) : (
           <div className="gd-member-list">
             {members.map((m) => (
-              <div key={m.id} className="gd-member-row">
-                <UserAvatar name={m.full_name} url={m.avatar_url} size="sm" />
-                <span className="gd-member-name">{m.full_name ?? 'Alumno'}</span>
+              <div key={m.user_id} className={`gd-member-row${m.live ? '' : ' off'}`}>
+                <UserAvatar name={m.name} url={m.avatar_url} size="sm" />
+                <Link to={`/clients/${m.user_id}`} className="gd-member-name">{m.name ?? 'Alumno'}</Link>
+                {m.live ? null : <span className="gd-member-tag">Plan vencido</span>}
+                {community.auto_plan && !m.auto ? <span className="gd-member-tag">Sumado a mano</span> : null}
                 <button
                   type="button"
                   className="gd-member-remove"
-                  onClick={() => void onRemoveMember(m.user_id, m.full_name)}
+                  onClick={() => void onRemoveMember(m.user_id, m.name)}
                 >
                   Quitar
                 </button>
@@ -284,7 +268,7 @@ export function GroupDetailPage(): React.JSX.Element {
         )}
       </div>
 
-      <div className="gd-footer">
+      {community.auto_plan ? null : <div className="gd-footer">
         <button
           type="button"
           className="btn danger-outline gd-delete"
@@ -294,7 +278,7 @@ export function GroupDetailPage(): React.JSX.Element {
           <TrashIcon size={15} />
           {deleting ? 'Eliminando…' : 'Eliminar grupo'}
         </button>
-      </div>
+      </div>}
 
       {addOpen && (
         <div className="modal-backdrop" onClick={() => setAddOpen(false)}>
@@ -374,7 +358,7 @@ export function GroupDetailPage(): React.JSX.Element {
           padding: 24px;
           flex-wrap: wrap;
         }
-        .gd-identity { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; }
+        .gd-identity { display: flex; align-items: flex-start; gap: 18px; min-width: 0; flex: 1; }
         .gd-avatar-btn {
           position: relative;
           background: none;
@@ -466,7 +450,11 @@ export function GroupDetailPage(): React.JSX.Element {
         }
         .gd-member-row:last-child { border-bottom: none; }
         .gd-member-row:hover { background: var(--surface-elevated); }
-        .gd-member-name { flex: 1; font-weight: 600; font-size: 14px; min-width: 0; }
+        .gd-member-name { flex: 1; font-weight: 600; font-size: 14px; min-width: 0; color: var(--text-primary); text-decoration: none; }
+        .gd-member-name:hover { text-decoration: underline; }
+        .gd-member-row.off .gd-member-name { color: var(--text-tertiary); }
+        .gd-member-tag { font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+        .gd-auto { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-tertiary); max-width: 52ch; }
         .gd-member-remove {
           background: none;
           border: none;

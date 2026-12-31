@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { AppText, BottomSheet, Button, CardSkeleton, ErrorState, HeaderAvatar, L
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
 import { MyRoutines } from '../../components/training/MyRoutines';
 import { StravaRecent, stravaSport } from '../../components/health/Strava';
+import { useTabReselect } from '../../lib/tabReselect';
 import { useStravaStore } from '../../stores/stravaStore';
 import { useClientConfig } from '../../config/useClientConfig';
 import {
@@ -65,6 +66,9 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   ]), [loadProgram, restoreActiveSession, loadRecentLogs, loadRoutines, userId]);
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  const onRefresh = () => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); };
+  const scroller = useRef<ScrollView>(null);
+  useTabReselect('TrainingTab', scroller, onRefresh);
   useEffect(() => { void loadProgram(); }, [programKey, loadProgram]);
   useEffect(() => { void loadStrava(); }, [loadStrava]);
 
@@ -205,6 +209,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
 
   return (
     <ScrollView
+      ref={scroller}
       style={styles.flex}
       contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: scrollBottom, paddingHorizontal: layout.screenPadding, gap: spacing.lg }}
       showsVerticalScrollIndicator={false}
@@ -212,7 +217,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
         <RefreshControl
           refreshing={refreshing}
           tintColor={colors.primary.text}
-          onRefresh={() => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); }}
+          onRefresh={onRefresh}
         />
       }
     >

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +40,12 @@ interface ChatViewProps {
   placeholder: string;
   /** false si no se pudo enviar: el texto vuelve a la barra. */
   onSend: (text: string) => Promise<boolean>;
+  /** Tocar el nombre de arriba. */
+  onHeader?: () => void;
+  /** Tocar la cara de quien escribe. */
+  onSender?: (id: string) => void;
+  /** Mantener apretado un mensaje. */
+  onHold?: (line: ChatLine) => void;
   /** Reemplaza la barra para escribir. */
   footer?: React.ReactNode;
 }
@@ -47,7 +53,7 @@ interface ChatViewProps {
 const day = (line: ChatLine) => toISODate(new Date(line.at));
 
 /** Una conversación: encabezado, globos agrupados por día y barra para escribir. */
-export function ChatView({ title, subtitle, avatarUrl, group = false, lines, loading, failed, onRetry, empty, placeholder, onSend, footer }: ChatViewProps): React.JSX.Element {
+export function ChatView({ title, subtitle, avatarUrl, group = false, lines, loading, failed, onRetry, empty, placeholder, onSend, onHeader, onSender, onHold, footer }: ChatViewProps): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
@@ -77,12 +83,20 @@ export function ChatView({ title, subtitle, avatarUrl, group = false, lines, loa
           <AppText variant="body12" color={colors.text.tertiary} align="center" style={styles.system}>{item.text}</AppText>
         ) : (
           <View style={[styles.line, item.own ? styles.lineOwn : styles.lineOther]}>
-            {item.sender ? <View style={styles.avatar}>{newSender ? <Avatar name={item.sender.name} imageUrl={item.sender.avatarUrl} size={28} /> : null}</View> : null}
+            {item.sender ? (
+              <View style={styles.avatar}>
+                {newSender ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={item.sender.name} disabled={!onSender} hitSlop={6} onPress={() => onSender?.(item.sender!.id)}>
+                    <Avatar name={item.sender.name} imageUrl={item.sender.avatarUrl} size={28} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             <View style={[styles.column, item.own ? styles.columnOwn : styles.columnOther]}>
               {item.sender && newSender ? <AppText variant="body12Medium" color={colors.text.secondary}>{item.sender.name}</AppText> : null}
-              <View style={[styles.bubble, item.own ? styles.bubbleOwn : styles.bubbleOther]}>
+              <Pressable accessibilityRole="text" disabled={!onHold} onLongPress={() => onHold?.(item)} style={({ pressed }) => [styles.bubble, item.own ? styles.bubbleOwn : styles.bubbleOther, pressed && styles.pressed]}>
                 <AppText variant="body16" color={item.own ? colors.primary.onText : colors.text.primary}>{item.text}</AppText>
-              </View>
+              </Pressable>
               <View style={styles.meta}>
                 <AppText variant="caps11" color={colors.text.disabled}>{formatTime(item.at)}</AppText>
                 {item.read === undefined ? null : (
@@ -100,11 +114,13 @@ export function ChatView({ title, subtitle, avatarUrl, group = false, lines, loa
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
         <IconButton icon="chevron-back" onPress={() => navigation.goBack()} accessibilityLabel={t.ui.back} />
-        <Avatar name={title} imageUrl={avatarUrl} size={36} shape={group ? 'rounded' : 'circle'} />
-        <View style={styles.headerText}>
-          <AppText variant="body16SemiBold" color={colors.text.primary} numberOfLines={1}>{title}</AppText>
-          <AppText variant="body12" color={colors.text.tertiary}>{subtitle}</AppText>
-        </View>
+        <Pressable accessibilityRole={onHeader ? 'button' : 'none'} disabled={!onHeader} onPress={onHeader} style={({ pressed }) => [styles.headerMain, pressed && styles.pressed]}>
+          <Avatar name={title} imageUrl={avatarUrl} size={36} shape={group ? 'rounded' : 'circle'} />
+          <View style={styles.headerText}>
+            <AppText variant="body16SemiBold" color={colors.text.primary} numberOfLines={1}>{title}</AppText>
+            <AppText variant="body12" color={colors.text.tertiary}>{subtitle}</AppText>
+          </View>
+        </Pressable>
       </View>
 
       <View style={styles.flex}>
@@ -134,7 +150,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   padded: { paddingHorizontal: layout.screenPadding },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: layout.screenPadding, paddingBottom: spacing.sm },
+  headerMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerText: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.7 },
   list: { paddingHorizontal: layout.screenPadding, paddingVertical: spacing.sm },
   day: { marginVertical: spacing.md },
   system: { marginBottom: spacing.md, paddingHorizontal: spacing.xl },

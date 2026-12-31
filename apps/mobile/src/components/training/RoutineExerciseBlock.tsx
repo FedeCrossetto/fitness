@@ -8,7 +8,7 @@ import { hapticSelect, hapticWarning } from '../../lib/haptics';
 import { formatRestCountdown } from '../../lib/trainingSession';
 import { useTranslation } from '../../stores/i18nStore';
 import { AppText } from '../common';
-import { DELETE_ACTION_WIDTH, SwipeDeleteAction } from '../nutrition/SwipeDeleteAction';
+import { DELETE_ACTION_WIDTH, DELETE_RED, SwipeDeleteAction } from '../nutrition/SwipeDeleteAction';
 import { ExerciseIcon } from './ExerciseIcon';
 import { NumberCell, setColumns } from './live/LiveSetRow';
 
@@ -143,7 +143,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.screenPadding, marginTop: spacing.xs, marginBottom: spacing.xxs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.screenPadding, paddingVertical: 6, backgroundColor: colors.background },
   badge: { width: 40, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface.elevated },
-  delete: { width: DELETE_ACTION_WIDTH, marginVertical: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.states.error },
+  delete: { width: DELETE_ACTION_WIDTH, marginVertical: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: DELETE_RED },
   deleteIcon: { alignItems: 'center', justifyContent: 'center' },
   addSet: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, height: layout.minHitTarget,

@@ -15,6 +15,7 @@ import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
 import { SuggestedPeople } from '../../components/social/SuggestedPeople';
 import { WorkoutCard } from '../../components/social/WorkoutCard';
 import { ActiveSessionBanner } from '../../components/training/ActiveSessionBanner';
+import { useTabReselect } from '../../lib/tabReselect';
 import { useStepsAutoSync } from '../../hooks/useStepsAutoSync';
 import { useSuggestions } from '../../hooks/useSuggestions';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
@@ -102,6 +103,9 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
     setRefreshing(false);
   };
 
+  const list = useRef<FlatList>(null);
+  useTabReselect('HomeTab', list, () => void onRefresh());
+
   const today = todayWeekdayIndex();
   const phase = getCurrentPhase(phases, recentLogs);
   const fixedDays = (phase?.days ?? []).filter((day) => isTrainableDay(day) && day.day_of_week != null);
@@ -151,6 +155,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
       </View>
 
       <FlatList
+        ref={list}
         data={items}
         keyExtractor={(item) => (item === 'suggestions' ? item : item.id)}
         renderItem={renderItem}

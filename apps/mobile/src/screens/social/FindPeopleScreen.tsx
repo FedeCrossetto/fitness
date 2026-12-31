@@ -7,6 +7,7 @@ import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../.
 import { AppText, Avatar, Button, CardSkeleton, Input, ScreenHeader, SegmentedTabs } from '../../components/common';
 import { FollowButton } from '../../components/social/FollowButton';
 import { PersonRow, useReason } from '../../components/social/PersonRow';
+import { SentRequests } from '../../components/social/SentRequests';
 import { inviteFriend, inviteMessage } from '../../lib/share';
 import { chooseContacts, findContacts, type ContactsResult, type PhoneContact } from '../../services/contacts';
 import { fetchPeople } from '../../services/social';
@@ -96,6 +97,7 @@ function SearchTab(): React.JSX.Element {
       ListHeaderComponent={(
         <View style={styles.head}>
           <Input icon="search" value={query} onChangeText={setQuery} placeholder={t.social.search_ph} autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
+          {searching ? null : <SentRequests />}
           {searching ? null : (
             <View style={styles.sectionHead}>
               <AppText variant="body14" color={colors.text.secondary} style={styles.grow}>{t.social.suggested}</AppText>
@@ -176,6 +178,7 @@ function ContactsTab(): React.JSX.Element {
         {status === 'denied' ? <Button label={t.social.open_settings} onPress={openSettings} fullWidth /> : null}
         {status === 'error' ? <Button label={t.ui.retry} onPress={() => load(false)} fullWidth /> : null}
         <InviteLink />
+        <View style={styles.sent}><SentRequests /></View>
       </View>
     );
   }
@@ -225,6 +228,7 @@ function ContactsTab(): React.JSX.Element {
               <Button size="md" label={t.social.discover_on} onPress={() => void save({ discoverable: true })} />
             </View>
           ) : null}
+          {filter ? null : <SentRequests />}
           {result.people.length === 0 ? <AppText variant="body14" color={colors.text.tertiary}>{t.social.contacts_none}</AppText> : null}
         </View>
       )}
@@ -268,6 +272,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   empty: { paddingVertical: spacing.xl },
   connect: { flex: 1, alignItems: 'center', gap: spacing.md, paddingHorizontal: layout.screenPadding, paddingTop: spacing.xxl },
+  sent: { alignSelf: 'stretch', marginTop: spacing.lg },
   discover: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border.default },
   contact: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
 });

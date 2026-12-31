@@ -21,6 +21,7 @@ import { AppText } from '../components/common';
 import { useTranslation } from '../stores/i18nStore';
 import { useUiStore } from '../stores/uiStore';
 import { TabIcon, type TabIconName } from './TabIcon';
+import { reselectTab } from '../lib/tabReselect';
 import { tabBarBottomOffset } from '../hooks/useTabBarScrollPadding';
 
 const TAB_META: Record<string, TabIconName> = {
@@ -45,6 +46,16 @@ const ROW_PAD = spacing.sm;
 const HL_INSET = 0;
 /** Alto del capsule de selección. */
 const HL_HEIGHT = 52;
+/** Dos toques en la misma pestaña dentro de este tiempo actualizan la pantalla. */
+const DOUBLE_TAP_MS = 400;
+let lastTap = { tab: '', at: 0 };
+
+function isDoubleTap(tab: string): boolean {
+  const now = Date.now();
+  const twice = lastTap.tab === tab && now - lastTap.at < DOUBLE_TAP_MS;
+  lastTap = twice ? { tab: '', at: 0 } : { tab, at: now };
+  return twice;
+}
 const HL_TIMING = { duration: 220, easing: Easing.out(Easing.cubic) };
 
 /** Componentes de vidrio nativo, cargados de forma perezosa. */
@@ -148,7 +159,10 @@ export function TabBar({ state, navigation }: BottomTabBarProps): React.JSX.Elem
     if (event.defaultPrevented) return;
     const rootScreen = TAB_ROOT_SCREEN[route.name];
     if (rootScreen) {
-      navigation.navigate(route.name, { screen: rootScreen, pop: true });
+      const twice = isDoubleTap(route.name);
+      const atRoot = isFocused && !(route.state?.index ?? 0);
+      if (!atRoot) navigation.navigate(route.name, { screen: rootScreen, pop: true });
+      if (atRoot || twice) reselectTab(route.name, twice);
       return;
     }
     if (!isFocused) navigation.navigate(route.name);

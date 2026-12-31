@@ -7,6 +7,7 @@ import { matchesSearch, type SocialPerson } from '@reset-fitness/shared';
 import { Colors, layout, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText, Button, CardSkeleton, ErrorState, Input, ScreenHeader } from '../../components/common';
 import { PersonRow } from '../../components/social/PersonRow';
+import { SentRequests } from '../../components/social/SentRequests';
 import { fetchPeople, respondFollower, setBlocked } from '../../services/social';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { useAuthStore } from '../../stores/authStore';
@@ -16,7 +17,6 @@ import { useUiStore } from '../../stores/uiStore';
 import type { SocialStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<SocialStackParamList, 'People'>;
-
 
 /** Seguidores, seguidos, solicitudes o personas bloqueadas. */
 export function PeopleScreen({ route }: Props): React.JSX.Element {
@@ -80,9 +80,12 @@ export function PeopleScreen({ route }: Props): React.JSX.Element {
           renderItem={({ item }) => <PersonRow person={item} right={actions(item)} />}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: layout.screenPadding, paddingBottom }}
-          ListHeaderComponent={(people?.length ?? 0) > 5 ? (
-            <Input icon="search" value={filter} onChangeText={setFilter} placeholder={t.social.filter_ph} autoCorrect={false} autoCapitalize="none" containerStyle={styles.search} />
-          ) : null}
+          ListHeaderComponent={(
+            <View>
+              {(people?.length ?? 0) > 5 ? <Input icon="search" value={filter} onChangeText={setFilter} placeholder={t.social.filter_ph} autoCorrect={false} autoCapitalize="none" containerStyle={styles.search} /> : null}
+              {kind === 'following' && mine && !filter ? <SentRequests title={shown.length > 0 ? t.social.following : undefined} /> : null}
+            </View>
+          )}
           ListEmptyComponent={people ? (
             <AppText variant="body14" color={colors.text.tertiary} align="center" style={styles.empty}>{filter ? t.social.search_empty : empty}</AppText>
           ) : <View><CardSkeleton /><CardSkeleton /></View>}

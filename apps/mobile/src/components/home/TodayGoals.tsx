@@ -10,6 +10,7 @@ import type { DailyGoalRow } from '../../types/database';
 import { AppText } from '../common';
 import { goalProgressText, goalTitle } from '../goals/goalMeta';
 import { GoalTimerSheet } from '../goals/GoalTimerSheet';
+import { DayComplete } from './DayComplete';
 
 interface TodayGoalsProps {
   /** Rutina que toca hoy, para nombrar la meta de entrenar. */
@@ -19,7 +20,7 @@ interface TodayGoalsProps {
   onSeeAll: () => void;
 }
 
-/** Lo que falta hacer hoy. Lo completado se resume en el contador. */
+/** Lo que falta hacer hoy. Lo completado se resume en el contador, y con todo hecho se ve el trofeo. */
 export function TodayGoals({ workoutName, restDay, onOpen, onSeeAll }: TodayGoalsProps): React.JSX.Element | null {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -39,11 +40,13 @@ export function TodayGoals({ workoutName, restDay, onOpen, onSeeAll }: TodayGoal
         {goals.length > 0 ? <AppText variant="body14Medium" color={colors.text.tertiary}>{goals.length - pending.length}/{goals.length}</AppText> : null}
         <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} />
       </Pressable>
-      {pending.length === 0 ? (
+      {goals.length === 0 ? (
         <View style={styles.row}>
-          <Ionicons name={goals.length > 0 ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={goals.length > 0 ? colors.primary.text : colors.border.strong} />
-          <AppText variant="body16" color={colors.text.secondary}>{goals.length > 0 ? t.social.today_done : t.social.today_none}</AppText>
+          <Ionicons name="ellipse-outline" size={26} color={colors.border.strong} />
+          <AppText variant="body16" color={colors.text.secondary}>{t.social.today_none}</AppText>
         </View>
+      ) : pending.length === 0 ? (
+        <DayComplete goals={goals} workoutName={workoutName} />
       ) : pending.map((goal) => {
         const progress = goalProgressText(goal);
         const timed = goalMinutes(goal) !== null;

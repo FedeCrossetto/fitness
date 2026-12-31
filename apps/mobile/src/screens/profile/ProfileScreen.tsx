@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,10 +9,13 @@ import { yearReviewFor } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText, Avatar, IconButton } from '../../components/common';
 import { TrophyBadge } from '../../components/achievements/TrophyBadge';
+import { CommunityCard } from '../../components/community/CommunityCard';
 import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
 import { ProfileCounters } from '../../components/social/ProfileCounters';
 import { WeeklyChart } from '../../components/social/WeeklyChart';
 import { WorkoutCard } from '../../components/social/WorkoutCard';
+import { useTabReselect } from '../../lib/tabReselect';
+import { useCommunity } from '../../hooks/useCommunity';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { useWorkoutFeed } from '../../hooks/useWorkoutFeed';
 import { hapticSelect } from '../../lib/haptics';
@@ -40,12 +43,16 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
   const feed = useWorkoutFeed('me');
   const [trophies, setTrophies] = useState<TrophyStats | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { community, reload: reloadCommunity } = useCommunity();
 
   const load = useCallback(async () => {
     if (!userId) return;
     await Promise.all([loadMe(), getTrophyStats(userId).then(setTrophies).catch(() => undefined)]);
   }, [userId, loadMe]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const onRefresh = () => { setRefreshing(true); void Promise.all([load(), feed.refresh(), reloadCommunity()]).finally(() => setRefreshing(false)); };
+  const list = useRef<FlatList>(null);
+  useTabReselect('ProfileTab', list, onRefresh);
 
   const name = me?.name || profile?.full_name || '';
   const reviewYear = yearReviewFor(new Date());
@@ -85,6 +92,8 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
 
       {userId ? <View style={styles.section}><WeeklyChart userId={userId} /></View> : null}
 
+      {community ? <View style={styles.section}><CommunityCard community={community} onPress={() => navigation.navigate('Community')} /></View> : null}
+
       <AppText variant="body16SemiBold" color={colors.text.primary} style={styles.section}>{t.social.dashboard}</AppText>
       <View style={styles.grid}>
         {tiles.map((tile) => (
@@ -96,7 +105,7 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
       </View>
 
       <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Achievements')} style={({ pressed }) => [styles.trophies, styles.section, pressed && styles.pressed]}>
-        <TrophyBadge size={52} icon="trophy" locked={!trophies?.total} />
+        <TrophyBadge size={56} locked={!trophies?.total} />
         <View style={styles.grow}>
           <AppText variant="body16SemiBold" color={colors.text.primary}>{t.social.trophies}</AppText>
           {trophies ? (
@@ -130,6 +139,7 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
         <IconButton icon="settings-outline" onPress={() => navigation.navigate('Settings')} accessibilityLabel={t.settings.title} />
       </View>
       <FlatList
+        ref={list}
         data={feed.items ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <WorkoutCard item={item} onLike={feed.toggleLike} />}
@@ -137,7 +147,7 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
         onEndReachedThreshold={0.6}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom }}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.primary.text} onRefresh={() => { setRefreshing(true); void Promise.all([load(), feed.refresh()]).finally(() => setRefreshing(false)); }} />}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.primary.text} onRefresh={onRefresh} />}
         ListHeaderComponent={header}
         ListEmptyComponent={<FeedEmpty feed={feed} message={t.social.feed_empty_me} />}
         ListFooterComponent={<FeedFooter loading={feed.loadingMore} />}

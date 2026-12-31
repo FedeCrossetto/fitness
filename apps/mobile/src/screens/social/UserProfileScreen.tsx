@@ -100,6 +100,12 @@ export function UserProfileScreen({ navigation, route }: Props): React.JSX.Eleme
           <AppText variant="body14SemiBold" color={colors.primary.text} numberOfLines={1}>{profile.link.replace(/^https?:\/\//, '')}</AppText>
         </Pressable>
       ) : null}
+      {profile.community ? (
+        <View style={styles.community}>
+          <Avatar name={profile.community.name} imageUrl={profile.community.avatar_url} size={24} shape="rounded" />
+          <AppText variant="body13Medium" color={colors.text.secondary} numberOfLines={1} style={styles.grow}>{profile.community.name}</AppText>
+        </View>
+      ) : null}
       {profile.followed_by.length > 0 ? (
         <AppText variant="body13" color={colors.text.tertiary}>{i18n(t.social.followed_by, { names: profile.followed_by.join(', ') })}</AppText>
       ) : null}
@@ -179,6 +185,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   photos: { gap: spacing.xs },
   photo: { width: 120, height: 150, borderRadius: radius.md, backgroundColor: colors.surface.elevated },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  community: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   request: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   notice: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
   gap: { marginTop: spacing.md },
