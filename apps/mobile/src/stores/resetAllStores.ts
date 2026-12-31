@@ -4,6 +4,7 @@ import { useProgressStore } from './progressStore';
 import { useInboxStore } from './inboxStore';
 import { useSocialStore } from './socialStore';
 import { useStravaStore } from './stravaStore';
+import { useWaterPrefs } from './waterPrefsStore';
 import { useNutritionStore } from './nutritionStore';
 
 /**
@@ -17,6 +18,7 @@ export function resetAllStores(): void {
   useInboxStore.getState().reset();
   useStravaStore.getState().reset();
   useSocialStore.getState().reset();
+  useWaterPrefs.getState().reset();
   // nutritionStore no tiene reset propio; limpiamos directamente.
   useNutritionStore.setState({ meals: [], plan: [], myFoods: [], trainerFoods: [], mySubmissions: [], loading: false, error: null });
 }

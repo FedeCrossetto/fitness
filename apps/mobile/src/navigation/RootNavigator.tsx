@@ -43,6 +43,7 @@ import {
   type GateDocument,
 } from '../services/activationGate';
 import { syncPushRegistration } from '../services/notifications';
+import { useWaterReminders } from '../hooks/useWaterReminders';
 import { useInboxStore } from '../stores/inboxStore';
 
 const Tabs = createBottomTabNavigator<MainTabsParamList>();
@@ -163,6 +164,7 @@ export function RootNavigator(): React.JSX.Element {
   // Otra persona, o la misma que pasó de usar la app sin entrenador a tener uno
   // (o al revés): los pasos se vuelven a calcular desde cero.
   const currentSessionId = session?.user.id ?? null;
+  useWaterReminders(currentSessionId ?? undefined);
   const activationKey = `${currentSessionId}:${profile?.free_since ? 'free' : 'coach'}`;
   if (activationKeyRef.current !== activationKey) {
     activationKeyRef.current = activationKey;

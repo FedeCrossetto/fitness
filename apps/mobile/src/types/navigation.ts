@@ -25,6 +25,7 @@ export type HomeStackParamList = {
   CoachChat: { clientId: string; name: string | null; avatarUrl?: string | null } | undefined;
   Achievements: undefined;
   Hydration: undefined;
+  WaterSettings: undefined;
   TrainerPanel: undefined;
   LegalPermissions: undefined;
   ImageConsentSettings: undefined;
@@ -127,6 +128,7 @@ export type ProgressStackParamList = {
   Measurements: undefined;
   AddMeasurements: undefined;
   Hydration: undefined;
+  WaterSettings: undefined;
   Records: undefined;
 };
 

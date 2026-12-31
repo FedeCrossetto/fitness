@@ -23,6 +23,7 @@ import {
   navigateToAchievements,
   navigateToProgress,
   navigateToSocial,
+  navigateToHydration,
   navigateToCommunityChat,
 } from './src/navigation/navigationRef';
 import { listenToNotificationTaps } from './src/services/notifications';
@@ -45,6 +46,7 @@ export default function App(): React.JSX.Element {
     onAchievement: () => navigateToAchievements(),
     onProgress:    () => navigateToProgress(),
     onSocial:      () => navigateToSocial(),
+    onWater:       () => navigateToHydration(),
     onCommunity:   ({ communityId, name, avatarUrl, auto }) => navigateToCommunityChat({ communityId, communityName: name, communityAvatarUrl: avatarUrl, auto }),
   }), []);
 

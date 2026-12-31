@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoAirPlayButton, VideoView } from 'expo-video';
 import { exerciseVideo } from '@reset-fitness/shared';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../stores/i18nStore';
@@ -14,12 +14,12 @@ interface ExerciseVideoProps {
   /** Portada: se ve hasta que arranca el video. */
   poster?: string | null;
   playing?: boolean;
-  /** Con barra para adelantar, pantalla completa y sonido. Sin esto va mudo y en bucle. */
+  /** Con barra para adelantar, pantalla completa y sonido desde el principio. Sin esto va mudo y en bucle. */
   controls?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-/** Video de un ejercicio que subió el entrenador. Arranca mudo para no cortarle la música a nadie. */
+/** Video de un ejercicio que subió el entrenador. De fondo va mudo; al abrirlo para verlo, con sonido. */
 export function ExerciseVideo({ videoUrl, poster, playing = true, controls = false, style }: ExerciseVideoProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -62,10 +62,13 @@ export function ExerciseVideo({ videoUrl, poster, playing = true, controls = fal
 
 function Player({ uri, playing, controls }: { uri: string; playing: boolean; controls: boolean }): React.JSX.Element {
   const { t } = useTranslation();
-  const [sound, setSound] = useState(false);
+  const [sound, setSound] = useState(controls);
   const player = useVideoPlayer(uri, (created) => {
     created.loop = true;
-    created.muted = true;
+    created.muted = !controls;
+    // La música de otra app baja mientras suena el video, no se corta.
+    created.audioMixingMode = controls ? 'duckOthers' : 'mixWithOthers';
+    created.allowsExternalPlayback = true;
   });
   // Una vez que se pudo ver, queda a la vista. Se pregunta también al montar: un archivo ya guardado
   // puede estar listo antes de que se escuche el aviso, y la portada lo taparía para siempre.
@@ -108,7 +111,21 @@ function Player({ uri, playing, controls }: { uri: string; playing: boolean; con
   );
 }
 
+/** Elegir una tele con AirPlay: el video se ve ahí. Solo iPhone; en Android se duplica la pantalla desde el teléfono. */
+export function TvButton({ style }: { style?: StyleProp<ViewStyle> }): React.JSX.Element | null {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  if (Platform.OS !== 'ios') return null;
+  return (
+    <View style={[staticStyles.tv, { backgroundColor: colors.surface.elevated }, style]}>
+      <VideoAirPlayButton tint={colors.text.primary} activeTint={colors.primary.default} prioritizeVideoDevices accessibilityLabel={t.training.watch_tv} style={staticStyles.tvIcon} />
+    </View>
+  );
+}
+
 const staticStyles = StyleSheet.create({
+  tv: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  tvIcon: { width: 32, height: 32 },
   video: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   hidden: { opacity: 0 },
   sound: { position: 'absolute', top: spacing.sm, right: spacing.sm, borderWidth: 0 },

@@ -74,6 +74,7 @@ import { YearReviewScreen } from '../screens/social/YearReviewScreen';
 import { EditProfileScreen } from '../screens/profile/EditProfileScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { AccountSettingsScreen } from '../screens/settings/AccountSettingsScreen';
+import { WaterSettingsScreen } from '../screens/settings/WaterSettingsScreen';
 import { NotificationSettingsScreen } from '../screens/settings/NotificationSettingsScreen';
 import { WorkoutSettingsScreen } from '../screens/settings/WorkoutSettingsScreen';
 import { PrivacySettingsScreen } from '../screens/settings/PrivacySettingsScreen';
@@ -127,6 +128,7 @@ export function HomeStack(): React.JSX.Element {
       <Home.Screen name="CoachChat" component={CoachChatScreen} getId={({ params }) => params?.clientId ?? 'coach'} />
       <Home.Screen name="Achievements" component={AchievementsScreen} />
       <Home.Screen name="Hydration" component={HydrationScreen} />
+      <Home.Screen name="WaterSettings" component={WaterSettingsScreen} />
       <Home.Screen name="TrainerPanel" component={TrainerPanelScreen} />
       <Home.Screen name="LegalPermissions" component={LegalPermissionsScreen} />
       <Home.Screen name="ImageConsentSettings" component={ImageConsentSettingsScreen} />
@@ -206,6 +208,7 @@ export function ProfileStack(): React.JSX.Element {
       <Profile.Screen name="Measurements" component={MeasurementsScreen} />
       <Profile.Screen name="AddMeasurements" component={AddMeasurementsScreen} />
       <Profile.Screen name="Hydration" component={HydrationScreen} />
+      <Profile.Screen name="WaterSettings" component={WaterSettingsScreen} />
       <Profile.Screen name="Records" component={RecordsScreen} />
       <Profile.Screen name="Goals" component={GoalsScreen} />
       <Profile.Screen name="Messages" component={MessagesScreen} />

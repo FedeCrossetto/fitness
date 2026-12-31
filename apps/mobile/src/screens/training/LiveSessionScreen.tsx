@@ -133,6 +133,14 @@ export function LiveSessionScreen({ navigation }: Props): React.JSX.Element {
     ]);
   }, [discard, t]);
 
+  // Mientras se mira cómo se hace, el reloj y el descanso esperan.
+  const watching = previewExercise !== null;
+  useEffect(() => {
+    if (!watching) return;
+    useTrainingStore.getState().holdSession();
+    return () => useTrainingStore.getState().releaseSession();
+  }, [watching]);
+
   const onPreview = useCallback((exercise: WorkoutSessionExercise) => {
     hapticSelect();
     setPreviewExercise(exercise);

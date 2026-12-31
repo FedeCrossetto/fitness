@@ -6,6 +6,7 @@ import { BlurView } from 'expo-blur';
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import { hapticMedium, hapticSelect, hapticSuccess } from '../../lib/haptics';
 import { addDays, getDayInfo, todayISO } from '../../lib/dates';
@@ -20,6 +21,7 @@ import {
   CountUp,
   IconButton,
   Input,
+  ListRow,
   WaterLevelBox,
 } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
@@ -27,6 +29,8 @@ import { useGoalsStore, waterGoalMl } from '../../stores/goalsStore';
 import { useProgressStore } from '../../stores/progressStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useTranslation } from '../../stores/i18nStore';
+import { useWaterStatus } from '../../hooks/useWaterStatus';
+import type { HomeStackParamList } from '../../types/navigation';
 import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 
 const CHART_HEIGHT = 120;
@@ -120,7 +124,8 @@ export function HydrationScreen(): React.JSX.Element {
 
   const insets = useSafeAreaInsets();
   const scrollBottom = useTabBarScrollPadding();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
+  const { text: nextReminder } = useWaterStatus();
 
   // El nivel de llenado del badge refleja cuánto suma cada botón (sobre 1 L).
   const QUICK_ACTIONS = [
@@ -255,7 +260,7 @@ export function HydrationScreen(): React.JSX.Element {
         <AppText variant="h3" color={colors.text.primary}>
           {t.hydration.title}
         </AppText>
-        <View style={styles.headerSpacer} />
+        <IconButton icon="options-outline" onPress={() => navigation.navigate('WaterSettings')} accessibilityLabel={t.hydration.settings_title} />
       </View>
 
       {isLoading ? (
@@ -384,6 +389,8 @@ export function HydrationScreen(): React.JSX.Element {
             </AppText>
           </Pressable>
 
+          <ListRow icon="notifications-outline" label={t.hydration.reminder} sub={nextReminder ?? t.hydration.reminder_sub} onPress={() => navigation.navigate('WaterSettings')} />
+
           {/* Últimos 7 días */}
           <Card style={styles.weekCard}>
             <View style={styles.weekHeader}>
@@ -453,7 +460,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: layout.screenPadding,
     marginBottom: spacing.md,
   },
-  headerSpacer: { width: layout.minHitTarget },
   content: { paddingHorizontal: layout.screenPadding },
   scrollContent: {
     paddingHorizontal: layout.screenPadding,
@@ -515,7 +521,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     marginBottom: spacing.md,
     minHeight: layout.minHitTarget,
   },
-  weekCard: { marginBottom: spacing.md },
+  weekCard: { marginTop: spacing.lg, marginBottom: spacing.md },
   weekHeader: {
     flexDirection: 'row',
     alignItems: 'center',

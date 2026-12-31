@@ -29,4 +29,5 @@ export * from './social/exportCsv';
 export * from './social/monthNames';
 export * from './progress/bodyMeasurementValidation';
 export * from './progress/goalTimer';
+export * from './progress/waterReminder';
 export * from './legal/termsAndConditions';

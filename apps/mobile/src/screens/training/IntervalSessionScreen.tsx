@@ -11,7 +11,7 @@ import { AppText, BottomSheet, Button, EmptyState, IconButton } from '../../comp
 import { Exercise3DView } from '../../components/training/Exercise3DView';
 import { ExerciseDetail } from '../../components/training/ExerciseDetail';
 import { ExerciseIcon } from '../../components/training/ExerciseIcon';
-import { ExerciseVideo } from '../../components/training/ExerciseVideo';
+import { ExerciseVideo, TvButton } from '../../components/training/ExerciseVideo';
 import { usePreloadExercises } from '../../hooks/usePreloadExercises';
 import { hapticMedium, hapticSelect, hapticSuccess, hapticTap } from '../../lib/haptics';
 import { playStepSound } from '../../lib/sounds';
@@ -147,6 +147,24 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
     setNowMs(Date.now());
   };
 
+  // Mientras se mira cómo se hace, el reloj espera. Al volver sigue, salvo que ya estuviera en pausa.
+  const heldRef = useRef(false);
+  const openPreview = (segment: IntervalSegment) => {
+    if (session && !paused) {
+      heldRef.current = true;
+      // Sin recortar: en la cuenta de preparación todavía es negativo.
+      updateIntervalSession({ pausedElapsedMs: Math.min(totalMs, Date.now() - session.startedAt), paused: true });
+    }
+    setPreview(segment);
+  };
+  const closePreview = () => {
+    setPreview(null);
+    if (!heldRef.current) return;
+    heldRef.current = false;
+    updateIntervalSession({ startedAt: Date.now() - (session?.pausedElapsedMs ?? 0), paused: false });
+    setNowMs(Date.now());
+  };
+
   // Guarda y pasa al resumen. Si falla no se pierde nada: la sesión sigue y se puede reintentar.
   // Primero se navega y después se descarta: al revés, la pantalla revive un instante en cero.
   const triedRef = useRef(false);
@@ -258,10 +276,11 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
         accessibilityRole="button"
         accessibilityLabel={shown ? `${t.training.view_exercise}: ${shown.name}` : undefined}
         disabled={!shown}
-        onPress={() => setPreview(shown)}
+        onPress={() => { if (shown) openPreview(shown); }}
         style={[styles.media, { height: mediaHeight }]}
       >
         {shown ? <SegmentMedia key={shown.exerciseId ?? shown.key} segment={shown} playing={!paused && preview === null} /> : <Ionicons name="pause" size={44} color={colors.text.tertiary} />}
+        {shown?.videoUrl && exerciseVideo(shown.videoUrl)?.kind !== 'youtube' ? <TvButton style={styles.tv} /> : null}
       </Pressable>
 
       <View style={styles.main}>
@@ -338,7 +357,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
 
       <ExerciseDetail
         visible={preview !== null}
-        onClose={() => setPreview(null)}
+        onClose={closePreview}
         exerciseId={preview?.exerciseId ?? null}
         initialTab="how"
         fallback={preview ? { name: preview.name, image_url: preview.imageUrl } : undefined}
@@ -395,6 +414,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   stat: { flex: 1, gap: 2 },
   track: { height: 3, backgroundColor: colors.surface.elevated },
   trackFill: { height: '100%', backgroundColor: colors.primary.default },
+  tv: { position: 'absolute', top: spacing.sm, right: spacing.sm },
   media: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surface.elevated },
   main: { flex: 1, justifyContent: 'space-evenly', paddingHorizontal: layout.screenPadding, paddingVertical: spacing.sm },
   names: { gap: spacing.xxs },

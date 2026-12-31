@@ -899,6 +899,8 @@ export interface Database {
     Functions: {
       get_my_program_start: { Args: { p_program_key: string }; Returns: string | null };
       storage_used: { Args: Record<string, never>; Returns: number | null };
+      /** Cuánta agua por día eligió la persona: vale desde hoy. */
+      set_water_goal: { Args: { p_goal_ml: number; p_date: string }; Returns: undefined };
       update_goal_progress: {
         Args: { p_user_id: string; p_date: string; p_goal_type: string; p_current_value: number };
         Returns: { goal_id: string; was_completed: boolean; is_now_completed: boolean }[];

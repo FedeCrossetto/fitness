@@ -8,6 +8,7 @@ import { currentTexts } from './i18nStore';
 import { useUiStore } from './uiStore';
 import { useProgressStore } from './progressStore';
 import { fetchTodaySteps } from '../services/steps';
+import { useWaterPrefs } from './waterPrefsStore';
 
 function toastError(message: string): void {
   useUiStore.getState().showToast('error', message);
@@ -46,13 +47,15 @@ interface GoalsState {
   syncMealsGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
   /** Actualiza la meta de agua según el total de hoy en Hidratación. */
   syncHydrationGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
+  /** Cambia cuánta agua tomar por día: desde hoy y para los días que siguen. */
+  setWaterGoal: (userId: string, goalMl: number) => Promise<boolean>;
   /** Actualiza la meta de pasos según el conteo real del dispositivo. */
   syncStepsGoal: (userId: string, celebrate?: boolean) => Promise<boolean>;
 }
 
 /** Cuánta agua hay que tomar hoy: la meta del día, la misma que muestra Inicio. */
 export const waterGoalMl = (state: Pick<GoalsState, 'goals'>): number =>
-  state.goals.find((g) => g.goal_type === 'hydration')?.target_value ?? clientConfig.defaultHydrationGoalMl;
+  state.goals.find((g) => g.goal_type === 'hydration')?.target_value ?? useWaterPrefs.getState().goalMl ?? clientConfig.defaultHydrationGoalMl;
 
 export const useGoalsStore = create<GoalsState>((set, get) => ({
   goals: [],
@@ -225,6 +228,19 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     } catch {
       return false;
     }
+  },
+
+  setWaterGoal: async (userId, goalMl) => {
+    const { error } = await supabase.rpc('set_water_goal', { p_goal_ml: goalMl, p_date: todayISO() });
+    if (error) {
+      toastError(currentTexts().goals.update_error);
+      return false;
+    }
+    useWaterPrefs.getState().set({ goalMl });
+    set({ goals: get().goals.map((g) => (g.goal_type === 'hydration' ? { ...g, target_value: goalMl } : g)) });
+    // Con otra meta, lo que ya tomó hoy puede alcanzar o dejar de alcanzar.
+    await get().syncHydrationGoal(userId, false);
+    return true;
   },
 
   syncStepsGoal: async (userId, celebrate = true) => {

@@ -176,6 +176,9 @@ async function resolveProgramKey(): Promise<string | null> {
   return key;
 }
 
+/** El entrenamiento frenado y lo que le quedaba al descanso. */
+let held: { startedAt: number; at: number; rest: ActiveSession['activeRest'] } | null = null;
+
 function liveStateFrom(session: ActiveSession) {
   return buildLiveWorkoutState(session);
 }
@@ -257,6 +260,9 @@ interface TrainingState {
   startRest: (seconds: number) => void;
   adjustRest: (deltaSeconds: number) => void;
   skipRest: () => void;
+  /** Frena el reloj y el descanso mientras se mira cómo se hace un ejercicio; al volver siguen donde estaban. */
+  holdSession: () => void;
+  releaseSession: () => void;
   /** Solo en este entrenamiento: ni el plan ni la rutina cambian. */
   addExercisesToSession: (userId: string, exercises: CatalogExercise[]) => Promise<void>;
   /** Orden, superseries y ejercicios quitados. */
@@ -681,6 +687,30 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     const updated = clearActiveRest(session);
     set({ activeSession: updated });
     void persistSession(updated);
+  },
+
+  holdSession: () => {
+    const session = get().activeSession;
+    if (!session || held) return;
+    held = { startedAt: session.startedAt, at: Date.now(), rest: session.activeRest };
+    if (!session.activeRest) return;
+    // Sin descanso en curso no suena ni llega el aviso mientras se mira el video.
+    const updated = clearActiveRest(session);
+    set({ activeSession: updated });
+    void persistSession(updated);
+  },
+
+  releaseSession: () => {
+    const before = held;
+    held = null;
+    const session = get().activeSession;
+    if (!before || session?.startedAt !== before.startedAt) return;
+    const watched = Date.now() - before.at;
+    const rest = before.rest && before.rest.endsAt > before.at ? { ...before.rest, endsAt: before.rest.endsAt + watched } : null;
+    const updated = { ...session, startedAt: session.startedAt + watched, activeRest: session.activeRest ?? rest };
+    set({ activeSession: updated });
+    void persistSession(updated);
+    void updateLiveWorkout(liveStateFrom(updated));
   },
 
   addExercisesToSession: async (userId, exercises) => {

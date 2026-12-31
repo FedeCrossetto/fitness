@@ -2,12 +2,15 @@ import React, { useCallback, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { NotifyKey } from '@reset-fitness/shared';
 import { ListLabel, ListRow } from '../../components/common';
 import {
   cancelReminder, disablePushMessages, enablePushMessages, getNotificationPermissionStatus, isPushMessagesEnabled, openNotificationSettings, scheduleDailyReminder,
 } from '../../services/notifications';
+import { useWaterStatus } from '../../hooks/useWaterStatus';
+import type { ProfileStackParamList } from '../../types/navigation';
 import { useHasCoach, useIsFree } from '../../stores/accessStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
@@ -17,7 +20,6 @@ import { useWorkoutPrefs } from '../../stores/workoutPrefsStore';
 import { SettingsPage } from './SettingsPage';
 
 const REMINDERS = [
-  { key: 'reset-fitness:reminder:agua', text: 'water', hour: 10 },
   { key: 'reset-fitness:reminder:entreno', text: 'gym', hour: 18 },
   { key: 'reset-fitness:reminder:comidas', text: 'food', hour: 13 },
 ] as const;
@@ -26,6 +28,8 @@ export function NotificationSettingsScreen(): React.JSX.Element {
   const { t } = useTranslation();
   const s = t.settings;
   const userId = useAuthStore((state) => state.session?.user.id);
+  const navigation = useNavigation<NativeStackNavigationProp<ProfileStackParamList>>();
+  const { text: nextWater } = useWaterStatus();
   const { me, loadMe, save } = useSocialStore();
   const prefs = useWorkoutPrefs();
   // Las comidas son de Pro. Si el aviso quedó prendido, se tiene que poder apagar.
@@ -90,6 +94,7 @@ export function NotificationSettingsScreen(): React.JSX.Element {
         </>
       ) : null}
       <ListLabel>{s.push_reminders}</ListLabel>
+      <ListRow label={t.hydration.reminder} sub={nextWater ?? t.hydration.reminder_sub} onPress={() => navigation.navigate('WaterSettings')} />
       {REMINDERS.filter(({ key, text }) => text !== 'food' || !free || reminders[key]).map((reminder) => (
         <ListRow
           key={reminder.key}

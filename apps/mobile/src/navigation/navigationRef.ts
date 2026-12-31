@@ -38,4 +38,5 @@ export const navigateToTraining = (): void => openInTab('TrainingTab', 'Program'
 export const navigateToSubscription = (): void => openInTab('HomeTab', 'Subscription');
 export const navigateToAchievements = (): void => openInTab('ProfileTab', 'Achievements');
 export const navigateToProgress = (): void => openInTab('ProfileTab', 'Dashboard');
+export const navigateToHydration = (): void => openInTab('HomeTab', 'Hydration');
 export const navigateToSocial = (): void => openInTab('ProfileTab', 'SocialInbox');

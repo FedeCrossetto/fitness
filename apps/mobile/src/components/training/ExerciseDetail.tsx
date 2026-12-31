@@ -13,7 +13,7 @@ import { fetchExercises, knownExercise, type ExerciseInfo } from '../../services
 import { AppText, IconButton } from '../common';
 import { Exercise3DLoading, Exercise3DView } from './Exercise3DView';
 import { ExerciseProgress } from './ExerciseProgress';
-import { ExerciseVideo } from './ExerciseVideo';
+import { ExerciseVideo, TvButton } from './ExerciseVideo';
 
 const TABS = ['summary', 'history', 'how'] as const;
 type Tab = (typeof TABS)[number];
@@ -64,6 +64,7 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
   const local = exercise ? localizedExercise(exercise, language) : null;
   const name = local?.name ?? fallback?.name ?? '';
   const image = exercise?.image_url ?? fallback?.image_url ?? null;
+  const video = exercise?.video_url ? exerciseVideo(exercise.video_url) : null;
   const model = exercise && !failed3d ? getExercise3dModel(exercise.metadata) : null;
   const names = (muscles: string[] | null | undefined) => [...new Set((muscles ?? []).map((muscle) => muscleName(muscle, language)))].join(', ');
   const primary = names(exercise?.target_muscles) || local?.muscle;
@@ -75,7 +76,7 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
       <View style={styles.header}>
         <IconButton icon="chevron-back" onPress={onClose} accessibilityLabel={t.ui.back} />
         <AppText variant="body17SemiBold" color={colors.text.primary} align="center" numberOfLines={1} style={styles.grow}>{name}</AppText>
-        <View style={styles.spacer} />
+        <View style={styles.spacer}>{video && video.kind !== 'youtube' ? <TvButton /> : null}</View>
       </View>
       <View style={styles.tabs} accessibilityRole="tablist">
         {TABS.map((key) => (
@@ -95,7 +96,7 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
         {/* Se oculta en vez de desmontarse: volver a cargar el modelo al cambiar de pestaña tarda. */}
         <View style={[styles.media, { height: Math.min(360, height * 0.4) }, tab === 'history' && styles.hidden]}>
           {loading ? <Exercise3DLoading thumbnail={image} />
-            : exercise?.video_url && exerciseVideo(exercise.video_url) ? <ExerciseVideo videoUrl={exercise.video_url} poster={image} playing={tab !== 'history'} controls style={StyleSheet.absoluteFill} />
+            : exercise?.video_url && video ? <ExerciseVideo videoUrl={exercise.video_url} poster={image} playing={tab !== 'history'} controls style={StyleSheet.absoluteFill} />
               : model ? <Exercise3DView model={model} thumbnail={image} style={StyleSheet.absoluteFill} onError={() => setFailed3d(true)} onTouch={setTouching} />
                 : canShowExerciseImage(image, exercise?.external_source) ? <Image source={exerciseImage(image!)} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
                   : <Ionicons name="barbell-outline" size={48} color={colors.text.tertiary} />}

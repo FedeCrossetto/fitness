@@ -215,7 +215,7 @@ export const useProgressStore = create<ProgressState>()(
     const totalMl = Math.max(0, (prev?.total_ml ?? 0) + ml);
     // Optimistic: update UI immediately before the server round-trip
     const optimistic = prev
-      ? { ...prev, total_ml: totalMl, goal_ml: goalMl }
+      ? { ...prev, total_ml: totalMl, goal_ml: goalMl, updated_at: new Date().toISOString() }
       : ({ id: 'optimistic', user_id: userId, date: todayISO(), total_ml: totalMl, goal_ml: goalMl } as HydrationLogRow);
     const prevWeek = get().hydrationWeek;
     const patchWeek = (row: HydrationLogRow) => [

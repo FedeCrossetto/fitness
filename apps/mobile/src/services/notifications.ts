@@ -42,6 +42,7 @@ export function listenToNotificationTaps(handlers: {
   onProgress?: () => void;
   onSocial?: () => void;
   onCommunity?: (notice: CommunityNotice) => void;
+  onWater?: () => void;
 }): () => void {
   function dispatch(resp: Notifications.NotificationResponse | null): void {
     const data = resp?.notification.request.content.data;
@@ -52,6 +53,7 @@ export function listenToNotificationTaps(handlers: {
       case 'achievement': handlers.onAchievement?.(); break;
       case 'progress': handlers.onProgress?.(); break;
       case 'social': handlers.onSocial?.(); break;
+      case 'water': handlers.onWater?.(); break;
       case 'community': handlers.onCommunity?.(data as unknown as CommunityNotice); break;
     }
   }
@@ -72,7 +74,7 @@ export async function getNotificationPermissionStatus(): Promise<Notifications.P
   return status;
 }
 
-async function requestNotificationPermissions(): Promise<Notifications.PermissionStatus> {
+export async function requestNotificationPermissions(): Promise<Notifications.PermissionStatus> {
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === 'granted') return existing;
 
