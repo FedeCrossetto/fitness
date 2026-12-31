@@ -131,7 +131,7 @@ export function AchievementsScreen(): React.JSX.Element {
       >
         <View style={styles.hero}>
           <View style={styles.heroRow}>
-            {(trophies?.total ?? 1) > 0 ? <SpinningAward size={128} play={1} turns={0.5} duration={1800} draggable /> : <TrophyBadge size={128} locked />}
+            {(trophies?.total ?? 1) > 0 ? <SpinningAward size={128} play={1} turns={1} duration={1500} draggable /> : <TrophyBadge size={128} locked />}
             <View style={styles.heroStats}>
               <AppText variant="metricLarge" color={colors.text.primary}>
                 {trophies?.total ?? 0}

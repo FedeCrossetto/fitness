@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const WIDTH = 210;
@@ -10,19 +10,22 @@ export const DRAW_MS = 1700;
 type Edge = readonly [number, number, number, number];
 interface Fold { from: Edge; to: Edge; start: number; end: number; fill: string }
 
+/** Dos tonos planos: la cara iluminada y la que queda en sombra. */
+const LIT = '#F4F5F7';
+const SHADE = '#C7C7C7';
+
 /**
- * La R es una cinta plegada. Cada tramo va de un borde al otro y se dibuja en el orden en que la
- * recorrería la mano: pie, tallo, las dos caras de arriba, la vuelta por atrás y la pierna.
- * `start` y `end` son su parte del recorrido, según el largo.
+ * La R es una sola cinta plegada. Cada tramo va de un borde al otro y se dibuja en el orden en que
+ * la recorrería la mano: el tallo hacia arriba, las dos caras de arriba, la vuelta por atrás y la
+ * pierna. `start` y `end` son su parte del recorrido, según el largo.
  */
-const FOOT: Fold = { from: [0, 269.65, 58, 303.14], to: [0, 211.65, 58, 245.14], start: 0, end: 0.08, fill: 'orange' };
-const STEM: Fold = { from: [0, 203.65, 58, 237.14], to: [0, 60.62, 58, 94.11], start: 0.08, end: 0.26, fill: 'stem' };
-const BACK: Fold = { from: [0, 60.62, 0, 127.62], to: [105, 0, 105, 67], start: 0.26, end: 0.42, fill: 'shade' };
-const TOP: Fold = { from: [105, 0, 105, 67], to: [210, 60.62, 210, 127.62], start: 0.42, end: 0.58, fill: 'lime' };
-const TURN: Fold = { from: [210, 60.62, 210, 127.62], to: [66, 143.76, 66, 210.76], start: 0.58, end: 0.79, fill: 'shade' };
-const LEG: Fold = { from: [66, 143.76, 66, 210.76], to: [210, 226.9, 210, 293.9], start: 0.79, end: 1, fill: 'cyan' };
+const STEM: Fold = { from: [0, 269.65, 58, 303.14], to: [0, 60.62, 58, 94.11], start: 0, end: 0.27, fill: LIT };
+const BACK: Fold = { from: [0, 60.62, 0, 127.62], to: [105, 0, 105, 67], start: 0.27, end: 0.43, fill: SHADE };
+const TOP: Fold = { from: [105, 0, 105, 67], to: [210, 60.62, 210, 127.62], start: 0.43, end: 0.59, fill: LIT };
+const TURN: Fold = { from: [210, 60.62, 210, 127.62], to: [66, 143.76, 66, 210.76], start: 0.59, end: 0.79, fill: SHADE };
+const LEG: Fold = { from: [66, 143.76, 66, 210.76], to: [210, 226.9, 210, 293.9], start: 0.79, end: 1, fill: LIT };
 /** De atrás hacia adelante. */
-const FOLDS = [BACK, TURN, TOP, STEM, LEG, FOOT];
+const FOLDS = [BACK, TURN, TOP, STEM, LEG];
 
 function outline({ from: a, to: b }: Fold, part: number): string {
   'worklet';
@@ -35,7 +38,7 @@ function DrawnFold({ fold, drawn }: { fold: Fold; drawn: SharedValue<number> }):
     const part = Math.min(1, Math.max(0, (drawn.value - fold.start) / (fold.end - fold.start)));
     return { d: outline(fold, part), opacity: part > 0 ? 1 : 0 };
   });
-  return <AnimatedPath animatedProps={animatedProps} fill={`url(#${fold.fill})`} />;
+  return <AnimatedPath animatedProps={animatedProps} fill={fold.fill} />;
 }
 
 /** El logo de Reset dibujándose solo, una vez. Debajo queda la silueta, muy tenue. */
@@ -47,13 +50,6 @@ export function DrawnLogo({ height }: { height: number }): React.JSX.Element {
 
   return (
     <Svg width={(height * WIDTH) / HEIGHT} height={height} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} accessibilityLabel="Reset">
-      <Defs>
-        <LinearGradient id="lime" gradientUnits="userSpaceOnUse" x1="105" y1="0" x2="210" y2="127"><Stop offset="0" stopColor="#C5F500" /><Stop offset="1" stopColor="#C5F500" /></LinearGradient>
-        <LinearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="180" y2="20"><Stop offset="0" stopColor="#7FA600" /><Stop offset="1" stopColor="#A3CF00" /></LinearGradient>
-        <LinearGradient id="stem" gradientUnits="userSpaceOnUse" x1="0" y1="122" x2="0" y2="237"><Stop offset="0" stopColor="#C5F500" /><Stop offset="1" stopColor="#EBFF9E" /></LinearGradient>
-        <LinearGradient id="cyan" gradientUnits="userSpaceOnUse" x1="116" y1="196" x2="210" y2="294"><Stop offset="0" stopColor="#00DFFF" /><Stop offset="1" stopColor="#B4F4FF" /></LinearGradient>
-        <LinearGradient id="orange" gradientUnits="userSpaceOnUse" x1="0" y1="212" x2="0" y2="303"><Stop offset="0" stopColor="#FF6B47" /><Stop offset="1" stopColor="#FFB49F" /></LinearGradient>
-      </Defs>
       <G opacity={0.1}>{FOLDS.map((fold) => <Path key={fold.start} d={outline(fold, 1)} fill="#fff" />)}</G>
       {FOLDS.map((fold) => <DrawnFold key={fold.start} fold={fold} drawn={drawn} />)}
     </Svg>

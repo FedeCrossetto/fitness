@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PHONE = 'phone';
-const introKey = (who: string) => `logo_intro:${who}`;
+const introKey = (who: string) => `logo_intro_v2:${who}`;
 
 /**
  * El logo se dibuja entero la primera vez que se abre la app en el teléfono y la primera vez que
