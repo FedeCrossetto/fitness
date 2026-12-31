@@ -2,16 +2,24 @@ import React, { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { shakeMeter, watchMotion } from '../../lib/motion';
 import { fontFamily, useTheme } from '../../theme';
 import { AppText } from '../common';
 
 const FLAME = '#FC5200';
 const WIDTH = 52;
 const HEIGHT = 65;
+/** Resorte suelto, para que siga balanceándose un instante después de la sacudida. */
+const PULL = 130;
+const DRAG = 8.5;
+const SAMPLE_MS = 50;
+/** Lecturas quietas seguidas (2 s) hasta dejar de calcular: para entonces ya volvió al centro. */
+const SETTLED = 40;
 const SHAPE = 'M20.5 1.2C21 .2 22.4 .2 23 1.2 27 7.5 32.5 13.5 32.3 21c-.1 2.5-.6 4-.7 6 2.9-3 4-7.5 5.4-12.4.4-1.2 1.9-1.4 2.7-.4C44 20 47 28 47 36.5 47 49.5 37 59 24 59S1 49.8 1 37.5C1 28 7 22.5 12.5 16.5 16.5 12 19.2 7 20.5 1.2Z';
 
-/** Llama con las semanas adentro. Al entrar a la pantalla se enciende: crece, flamea un momento y queda quieta. */
+/** Llama con las semanas adentro. Al entrar a la pantalla se enciende: crece, flamea un momento y queda quieta.
+ * Después se agita apenas cuando se mueve el teléfono. */
 export function StreakFlame({ weeks, label }: { weeks: number; label: string }): React.JSX.Element {
   const { colors } = useTheme();
   const lit = weeks > 0;
@@ -19,6 +27,29 @@ export function StreakFlame({ weeks, label }: { weeks: number; label: string }):
   const sway = useSharedValue(0);
   const count = useSharedValue(1);
   const glow = useSharedValue(1);
+  const lean = useSharedValue(0);
+  const stretch = useSharedValue(0);
+  const push = useSharedValue({ x: 0, y: 0 });
+  const speed = useSharedValue({ x: 0, y: 0 });
+  const calm = useReducedMotion();
+  // No es withSpring: el sensor cambia el destino 20 veces por segundo y cada cambio le cortaría el envión.
+  const spring = useFrameCallback(({ timeSincePreviousFrame }) => {
+    let left = Math.min(timeSincePreviousFrame ?? 0, 100) / 1000;
+    let { x: vx, y: vy } = speed.value;
+    let x = lean.value;
+    let y = stretch.value;
+    while (left > 0) {
+      const dt = Math.min(left, 0.008);
+      vx += ((push.value.x - x) * PULL - vx * DRAG) * dt;
+      vy += ((push.value.y - y) * PULL - vy * DRAG) * dt;
+      x += vx * dt;
+      y += vy * dt;
+      left -= dt;
+    }
+    speed.value = { x: vx, y: vy };
+    lean.value = x;
+    stretch.value = y;
+  }, false);
 
   useFocusEffect(useCallback(() => {
     if (weeks === 0) return;
@@ -34,8 +65,32 @@ export function StreakFlame({ weeks, label }: { weeks: number; label: string }):
   // También al sumar una semana.
   }, [weeks, size, sway, count, glow]));
 
+  useFocusEffect(useCallback(() => {
+    if (!lit || calm) return;
+    const read = shakeMeter();
+    let quiet = SETTLED;
+    const stop = watchMotion(SAMPLE_MS, (motion) => {
+      const shake = read(motion);
+      if (shake.x !== 0 || shake.y !== 0) {
+        if (quiet >= SETTLED) spring.setActive(true);
+        quiet = 0;
+      } else if (quiet < SETTLED && ++quiet === SETTLED) spring.setActive(false);
+      if (quiet > 1) return;
+      // Va para el lado contrario, como si el aire la frenara.
+      push.set({ x: -shake.x, y: -shake.y });
+    });
+    return () => {
+      stop();
+      spring.setActive(false);
+      push.set({ x: 0, y: 0 });
+      lean.set(0);
+      stretch.set(0);
+      speed.set({ x: 0, y: 0 });
+    };
+  }, [lit, calm, spring, push, lean, stretch, speed]));
+
   const flame = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${sway.value * 3}deg` }, { scaleX: size.value * (1 - Math.abs(sway.value) * 0.03) }, { scaleY: size.value * (1 + Math.abs(sway.value) * 0.05) }],
+    transform: [{ rotate: `${sway.value * 3 + lean.value * 9}deg` }, { scaleX: size.value * (1 - Math.abs(sway.value) * 0.03) }, { scaleY: size.value * (1 + Math.abs(sway.value) * 0.05 + stretch.value * 0.06) }],
   }));
   const number = useAnimatedStyle(() => ({ transform: [{ scale: count.value }] }));
   const halo = useAnimatedStyle(() => ({ opacity: glow.value === 0 ? 0 : 0.35 * (1 - glow.value), transform: [{ scale: 0.6 + glow.value * 0.9 }] }));
