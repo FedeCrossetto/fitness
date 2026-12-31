@@ -23,7 +23,8 @@ export async function exerciseVideoUri(path: string): Promise<string | null> {
         await part.move(file, { overwrite: true });
         return new File(Paths.cache, name).uri;
       } catch {
-        return null;
+        // No se pudo guardar: se ve directo de la red, y la próxima vez se intenta de nuevo.
+        return url;
       }
     })().finally(() => downloads.delete(name));
     downloads.set(name, download);

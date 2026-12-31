@@ -48,6 +48,7 @@ export function ExerciseIcon({
       source={exerciseImage(imageUrl!)}
       style={{ width: size, height: size, borderRadius }}
       contentFit={contentFit}
+      cachePolicy="memory-disk"
       autoplay
     />
   ) : (

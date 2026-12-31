@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -36,7 +35,7 @@ export function ExerciseVideo({ videoUrl, poster, playing = true, controls = fal
     return () => { active = false; };
   }, [path]);
 
-  const cover = poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="contain" /> : null;
+  const cover = poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" /> : null;
 
   if (video?.kind === 'youtube') {
     return (
@@ -68,22 +67,30 @@ function Player({ uri, playing, controls }: { uri: string; playing: boolean; con
     created.loop = true;
     created.muted = true;
   });
-  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  // Una vez que se pudo ver, queda a la vista. Se pregunta también al montar: un archivo ya guardado
+  // puede estar listo antes de que se escuche el aviso, y la portada lo taparía para siempre.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const check = () => { if (player.status === 'readyToPlay') setReady(true); };
+    const sub = player.addListener('statusChange', check);
+    check();
+    return () => sub.remove();
+  }, [player]);
 
   // El reproductor se maneja escribiéndole las propiedades: así es la API de expo-video.
   // eslint-disable-next-line react-hooks/immutability
   useEffect(() => { player.muted = !sound; }, [player, sound]);
-  useEffect(() => { if (playing) player.play(); else player.pause(); }, [player, playing]);
-
+  useEffect(() => { if (playing) player.play(); else player.pause(); }, [player, playing, ready]);
 
   return (
     <>
       <VideoView
         player={player}
         // Hasta tener el primer cuadro se ve la portada, no un rectángulo negro.
-        style={[staticStyles.video, status !== 'readyToPlay' && staticStyles.hidden]}
+        style={[staticStyles.video, !ready && staticStyles.hidden]}
         contentFit="contain"
         nativeControls={controls}
+        onFirstFrameRender={() => setReady(true)}
         surfaceType="textureView"
       />
       {/* Los controles de iPhone y los del navegador ya traen el suyo. */}

@@ -26,6 +26,7 @@ import { todayISO, toISODate } from '../lib/dates';
 import { fetchPersonalRecords } from '../services/records';
 import { syncCardioAlerts } from '../services/cardioAlerts';
 import { syncRestAlert } from '../services/restAlert';
+import { preloadExerciseCovers } from '../services/exerciseCovers';
 import { deleteRoutine, fetchMyRoutines, type RoutineSummary } from '../services/routines';
 import { defaultClientConfig } from '../config/clientConfig';
 import { currentTexts } from './i18nStore';
@@ -72,6 +73,15 @@ export type { ActiveSession };
 
 export interface WorkoutWithCover extends WorkoutRow {
   cover_image_url: string | null;
+  exercises?: { exercise: { image_url: string | null } | null }[];
+}
+
+/** Deja guardadas las portadas de todo el programa, empezando por la etapa que toca hoy. */
+function preloadProgramCovers(phases: PhaseWithDays[]): void {
+  const today = todayISO();
+  const current = Math.max(0, phases.findLastIndex((phase) => !!phase.starts_on && phase.starts_on <= today));
+  const ordered = [...phases.slice(current), ...phases.slice(0, current)];
+  void preloadExerciseCovers(ordered.flatMap((phase) => phase.days.flatMap((day) => day.workout?.exercises?.map((item) => item.exercise?.image_url) ?? [])));
 }
 
 async function syncTrainingGoal(userId: string): Promise<void> {
@@ -370,7 +380,10 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
             days: mappedDays.filter((d) => d.phase_id === phase.id),
           }));
         },
-        (data) => set({ phases: data, phasesLoading: false }),
+        (data) => {
+          set({ phases: data, phasesLoading: false });
+          preloadProgramCovers(data);
+        },
       );
     } catch {
       set({ phasesLoading: false, phasesError: currentTexts().training.program_error });

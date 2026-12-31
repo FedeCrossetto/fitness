@@ -573,7 +573,6 @@ export const en: Translations = {
     interval_count: 'Exercises',
     interval_ready: 'Get ready',
     interval_up_next: 'Up next',
-    interval_after: 'Then',
     interval_up_next_rest: 'Up next, after {{n}} s rest',
     workout_note: 'Coach notes',
     interval_last: 'Last exercise',

@@ -571,7 +571,6 @@ export const es = {
     interval_count: 'Ejercicios',
     interval_ready: 'Preparate',
     interval_up_next: 'Sigue',
-    interval_after: 'Después',
     interval_up_next_rest: 'Sigue, tras {{n}} s de descanso',
     workout_note: 'Indicaciones del entrenador',
     interval_last: 'Último ejercicio',

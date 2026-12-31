@@ -103,12 +103,11 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   const next = timeline[index + 1] ?? null;
   const isRest = current?.kind === 'rest';
   const remaining = prepSeconds || (current ? Math.ceil((ends[index]! - elapsedMs) / 1000) : 0);
-  // En el descanso se muestra lo que viene, para ir acomodándose.
-  const shown = isRest ? timeline.slice(index + 1).find((segment) => segment.kind === 'exercise') ?? null : current;
+  // El video acompaña el trabajo; en el descanso no se muestra ninguno.
+  const shown = isRest ? null : current;
   // Abajo va el ejercicio que sigue, no el descanso del medio: es para lo que hay que prepararse.
-  const upcoming = timeline.slice(shown ? timeline.indexOf(shown) + 1 : index + 1).find((segment) => segment.kind === 'exercise') ?? null;
-  const upcomingLabel = isRest ? t.training.interval_after
-    : next?.kind === 'rest' ? i18n(t.training.interval_up_next_rest, { n: next.seconds }) : t.training.interval_up_next;
+  const upcoming = timeline.slice(index + 1).find((segment) => segment.kind === 'exercise') ?? null;
+  const upcomingLabel = next?.kind === 'rest' ? i18n(t.training.interval_up_next_rest, { n: next.seconds }) : t.training.interval_up_next;
   const exerciseCount = timeline.filter((segment) => segment.kind === 'exercise').length;
   const exerciseNumber = timeline.slice(0, index + 1).filter((segment) => segment.kind === 'exercise').length;
 
@@ -227,7 +226,7 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
   // iPhone SE y parecidos: todo entra sin que el botón pise el reloj.
   const compact = height < 720;
   const mediaHeight = Math.min(width * (9 / 16), height * (compact ? 0.26 : 0.3));
-  const status = prepSeconds ? t.training.interval_ready : isRest ? t.training.type_descanso : null;
+  const status = prepSeconds ? t.training.interval_ready : null;
   const context = [current?.roundLabel, isRest ? null : current?.note].filter(Boolean).join(' · ');
 
   return (
@@ -262,14 +261,14 @@ export function IntervalSessionScreen({ navigation, route }: Props): React.JSX.E
         onPress={() => setPreview(shown)}
         style={[styles.media, { height: mediaHeight }]}
       >
-        {shown ? <SegmentMedia key={shown.exerciseId ?? shown.key} segment={shown} playing={!paused && preview === null} /> : <Ionicons name="flag-outline" size={40} color={colors.text.tertiary} />}
+        {shown ? <SegmentMedia key={shown.exerciseId ?? shown.key} segment={shown} playing={!paused && preview === null} /> : <Ionicons name="pause" size={44} color={colors.text.tertiary} />}
       </Pressable>
 
       <View style={styles.main}>
         <View style={styles.names}>
           {status ? <AppText variant="body16SemiBold" color={colors.primary.text} align="center">{status}</AppText> : null}
           <AppText variant="h1" color={colors.text.primary} align="center" numberOfLines={2}>
-            {isRest && !prepSeconds ? shown ? shown.name : t.training.interval_last : current?.name}
+            {current?.name}
           </AppText>
           {context ? <AppText variant="body14" color={colors.text.secondary} align="center" numberOfLines={2}>{context}</AppText> : null}
         </View>

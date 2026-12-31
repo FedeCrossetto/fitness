@@ -3,6 +3,7 @@ import { readCache, writeCache } from '../lib/cache';
 import { supabase } from '../lib/supabase';
 import type { ExerciseRow } from '../types/database';
 import { preload3d } from './exercise3dFiles';
+import { preloadExerciseCovers } from './exerciseCovers';
 import { preloadExerciseVideos } from './exerciseVideos';
 
 export type ExerciseInfo = Pick<
@@ -37,9 +38,11 @@ export async function fetchExercises(ids: string[]): Promise<void> {
   if (rest.length > 0) await download(rest);
 }
 
-/** Ficha, video y modelo 3D de varios ejercicios, listos antes de abrirlos. */
+/** Ficha, portada, video y modelo 3D de varios ejercicios, listos antes de abrirlos. */
 export async function preloadExercises(ids: string[], sex: Exercise3dSex, wanted?: () => boolean): Promise<void> {
   await fetchExercises(ids);
+  // Primero las portadas: si no, compiten con los videos, que pesan cuarenta veces más.
+  await preloadExerciseCovers(ids.map((id) => known.get(id)?.image_url));
   void preloadExerciseVideos(ids.map((id) => known.get(id)?.video_url));
   await preload3d(ids.flatMap((id) => getExercise3dModel(known.get(id)?.metadata) ?? []), sex, wanted);
 }
