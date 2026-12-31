@@ -11,7 +11,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 export type PeopleKind = 'search' | 'suggestions' | 'followers' | 'following' | 'requests' | 'blocked';
-export type FeedScope = 'me' | 'user' | 'following' | 'discover';
+export type FeedScope = 'me' | 'user' | 'following' | 'discover' | 'team';
 
 export const fetchMe = () => call<SocialMe>('social_me');
 export const fetchPeople = (kind: PeopleKind, options: { query?: string; userId?: string } = {}) =>

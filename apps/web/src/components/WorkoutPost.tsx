@@ -245,10 +245,11 @@ export function WorkoutPost({
 
       <h3 className="wp-title">{w.workout_name || 'Entrenamiento'}</h3>
 
-      {(w.gym_name || w.visibility === 'public') && (
+      {(w.gym_name || w.visibility === 'public' || w.visibility === 'team') && (
         <div className="wp-meta">
           {w.gym_name && <span className="wp-tag">📍 {w.gym_name}</span>}
           {w.visibility === 'public' && <span className="wp-tag">👁 Público</span>}
+          {w.visibility === 'team' && <span className="wp-tag">👥 Equipo</span>}
         </div>
       )}
 

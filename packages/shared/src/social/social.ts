@@ -48,6 +48,8 @@ export interface SocialMe {
   discoverable: boolean;
   show_suggestions: boolean;
   default_visibility: LogVisibility;
+  /** El nombre de mi comunidad; sin ella no hay equipo con quien compartir. */
+  team?: string | null;
   sex: 'male' | 'female' | 'other' | null;
   birthday: string | null;
   notify: Partial<Record<NotifyKey, boolean>>;

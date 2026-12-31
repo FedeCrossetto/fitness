@@ -160,9 +160,9 @@ export function SharedWorkoutScreen({ navigation, route }: Props): React.JSX.Ele
         <AppText variant="body17SemiBold" color={colors.text.primary} style={styles.gap}>{t.social.comments}</AppText>
         {item.mine ? (
           <>
-            {hasCoach ? <SegmentedTabs tabs={[t.social.comments_social, t.social.comments_coach]} activeIndex={audience === 'social' ? 0 : 1} onChange={(index) => setAudience(index === 0 ? 'social' : 'coach')} /> : null}
+            {hasCoach ? <SegmentedTabs tabs={[item.visibility === 'team' ? t.social.comments_team : t.social.comments_social, t.social.comments_coach]} activeIndex={audience === 'social' ? 0 : 1} onChange={(index) => setAudience(index === 0 ? 'social' : 'coach')} /> : null}
             {audience === 'coach' || item.visibility !== 'public' ? (
-              <AppText variant="body12" color={colors.text.tertiary}>{item.visibility === 'private' ? t.social.private_note : audience === 'coach' ? t.social.coach_note : t.social.coach_only_note}</AppText>
+              <AppText variant="body12" color={colors.text.tertiary}>{item.visibility === 'private' ? t.social.private_note : audience === 'coach' ? t.social.coach_note : item.visibility === 'team' ? t.social.team_only_note : t.social.coach_only_note}</AppText>
             ) : null}
           </>
         ) : null}

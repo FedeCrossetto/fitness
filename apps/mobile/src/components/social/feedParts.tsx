@@ -6,11 +6,11 @@ import { useTranslation } from '../../stores/i18nStore';
 import { CardSkeleton, EmptyState, ErrorState } from '../common';
 
 /** Lo que se ve cuando la lista de entrenamientos está vacía: cargando, error o sin entrenamientos. */
-export function FeedEmpty({ feed, message, action }: { feed: WorkoutFeed; message: string; action?: { label: string; onPress: () => void } }): React.JSX.Element {
+export function FeedEmpty({ feed, title, message, action }: { feed: WorkoutFeed; title?: string; message: string; action?: { label: string; onPress: () => void } }): React.JSX.Element {
   const { t } = useTranslation();
   if (feed.failed) return <ErrorState message={t.social.load_error} onRetry={() => void feed.refresh()} />;
   if (!feed.items) return <View style={styles.loading}><CardSkeleton /><CardSkeleton /></View>;
-  return <EmptyState hideIllustration compact title={t.social.feed_empty_title} message={message} actionLabel={action?.label} onAction={action?.onPress} />;
+  return <EmptyState hideIllustration compact title={title ?? t.social.feed_empty_title} message={message} actionLabel={action?.label} onAction={action?.onPress} />;
 }
 
 export function FeedFooter({ loading }: { loading: boolean }): React.JSX.Element {

@@ -23,7 +23,7 @@ export type MacroSource = 'openfoodfacts' | 'manual' | 'user_food' | 'catalog' |
 export type PhotoPosition = 'frente' | 'perfil' | 'espalda';
 export type SubscriptionStatus = 'pending' | 'active' | 'expired' | 'cancelled' | 'paused';
 /** Quién ve un entrenamiento: su dueño, también su coach, o también sus seguidores. */
-export type LogVisibility = 'private' | 'coach' | 'public';
+export type LogVisibility = 'private' | 'coach' | 'team' | 'public';
 export type SenderRole = 'client' | 'trainer';
 export type PlanId = 'monthly' | 'quarterly' | 'semiannual';
 
