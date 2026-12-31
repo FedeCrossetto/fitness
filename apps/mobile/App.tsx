@@ -82,7 +82,7 @@ export default function App(): React.JSX.Element {
   }, [fontsLoaded, authReady]);
 
   if (!fontsLoaded || !authReady) {
-    return <AuthLoadingOverlay />;
+    return <AuthLoadingOverlay still />;
   }
 
   return (

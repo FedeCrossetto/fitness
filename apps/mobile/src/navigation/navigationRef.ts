@@ -5,10 +5,11 @@ export const navigationRef = createNavigationContainerRef();
 
 type NavFn = (name: string, params: object, options: { pop: boolean }) => void;
 
+/** Con la app recién abierta hay que esperar al logo y a la carga: insiste hasta 12 segundos. */
 function retryNavigate(fn: () => void, attempt = 0): void {
   if (navigationRef.isReady()) {
     fn();
-  } else if (attempt < 10) {
+  } else if (attempt < 40) {
     setTimeout(() => retryNavigate(fn, attempt + 1), 300);
   }
 }

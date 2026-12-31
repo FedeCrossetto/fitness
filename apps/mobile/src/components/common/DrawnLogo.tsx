@@ -42,11 +42,12 @@ function DrawnFold({ fold, drawn }: { fold: Fold; drawn: SharedValue<number> }):
 }
 
 /** El logo de Reset dibujándose solo, una vez. Debajo queda la silueta, muy tenue. */
-export function DrawnLogo({ height }: { height: number }): React.JSX.Element {
+export function DrawnLogo({ height, still = false }: { height: number; still?: boolean }): React.JSX.Element {
   const drawn = useSharedValue(0);
   useEffect(() => {
+    if (still) return;
     drawn.set(withTiming(1, { duration: DRAW_MS, easing: Easing.bezier(0.45, 0.05, 0.25, 1) }));
-  }, [drawn]);
+  }, [drawn, still]);
 
   return (
     <Svg width={(height * WIDTH) / HEIGHT} height={height} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} accessibilityLabel="Reset">
