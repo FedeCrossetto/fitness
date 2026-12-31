@@ -2,7 +2,7 @@ import { appStore, type StoreProduct } from '../../modules/reset-store';
 import { supabase } from '../lib/supabase';
 
 /**
- * Reset Pro es una suscripción de Apple y no se vende de otra forma: cobra Apple, a la tarjeta de la cuenta de la
+ * ResetPro es una suscripción de Apple y no se vende de otra forma: cobra Apple, a la tarjeta de la cuenta de la
  * persona. La Edge Function `apple-pro` confirma cada compra con Apple antes de dar acceso.
  */
 

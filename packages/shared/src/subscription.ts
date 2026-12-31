@@ -11,7 +11,7 @@ export function isLiveSubscription(subscription: Period | null | undefined): boo
   return status === 'cancelled' && !!started_at && !!expires_at && new Date(expires_at) > new Date();
 }
 
-/** La vigente. El plan con entrenador va primero: ya incluye Reset Pro. */
+/** La vigente. El plan con entrenador va primero: ya incluye ResetPro. */
 export function currentSubscription<T extends Period & { plan: { plan_type: string } | null }>(rows: T[]): T | undefined {
   const live = rows.filter((row) => isLiveSubscription(row));
   return live.find((row) => row.plan?.plan_type !== 'pro') ?? live[0];

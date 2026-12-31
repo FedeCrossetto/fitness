@@ -96,15 +96,14 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
     void loadDay();
   }, [userId, loadInbox, loadMe, loadDay]));
 
-  const onRefresh = async () => {
-    setRefreshing(true);
+  const reload = async () => {
     await Promise.all([loadDay(), feed.refresh(), loadMe()]);
     lastLoad.current = Date.now();
-    setRefreshing(false);
   };
+  const onRefresh = () => { setRefreshing(true); void reload().finally(() => setRefreshing(false)); };
 
   const list = useRef<FlatList>(null);
-  useTabReselect('HomeTab', list, () => void onRefresh());
+  useTabReselect('HomeTab', list, reload);
 
   const today = todayWeekdayIndex();
   const phase = getCurrentPhase(phases, recentLogs);
@@ -163,7 +162,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
         onEndReached={feed.loadMore}
         onEndReachedThreshold={0.6}
         contentContainerStyle={{ paddingBottom: scrollBottom }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary.default} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary.default} />}
         ListHeaderComponent={(
           <View style={styles.top}>
             <View style={styles.banners}>

@@ -7,6 +7,7 @@ import {
   countCompletedSets,
   createCardioSession,
   expandCardioPlan,
+  phaseStarts,
   recordToMarks,
   routineSignature,
   suggestedCardioMeters,
@@ -81,6 +82,8 @@ async function syncTrainingGoal(userId: string): Promise<void> {
 
 export interface PhaseWithDays extends TrainingPhaseRow {
   days: (TrainingDayRow & { workout: WorkoutWithCover | null })[];
+  /** Cuándo le toca esta etapa, si el programa tiene fecha de inicio. */
+  starts_on?: string | null;
 }
 
 export interface WorkoutWithExercises extends WorkoutRow {
@@ -90,6 +93,9 @@ export interface WorkoutWithExercises extends WorkoutRow {
 
 const ACTIVE_SESSION_KEY = 'reset-fitness:activeSession';
 const ACTIVE_INTERVAL_SESSION_KEY = 'reset-fitness:activeIntervalSession';
+
+/** Tiempo para acomodarse antes del primer ejercicio. */
+const INTERVAL_PREP_MS = 5_000;
 
 /** Sesión de intervalos en curso — vive en el store (no en refs del
  * componente) para poder minimizarla: seguir corriendo el reloj mientras el
@@ -101,6 +107,8 @@ export interface ActiveIntervalSession {
   startedAt: number;
   pausedElapsedMs: number;
   paused: boolean;
+  /** Lo que se adelantó a mano: no cuenta como tiempo entrenado. */
+  skippedMs?: number;
 }
 
 const ACTIVE_CARDIO_SESSION_KEY = 'reset-fitness:activeCardioSession';
@@ -219,7 +227,7 @@ interface TrainingState {
   startEmptySession: (title: string) => void;
   restoreActiveIntervalSession: () => Promise<void>;
   startIntervalSession: (workoutId: string, workoutTitle: string) => void;
-  updateIntervalSession: (patch: Partial<Pick<ActiveIntervalSession, 'startedAt' | 'pausedElapsedMs' | 'paused'>>) => void;
+  updateIntervalSession: (patch: Partial<Pick<ActiveIntervalSession, 'startedAt' | 'pausedElapsedMs' | 'paused' | 'skippedMs'>>) => void;
   discardIntervalSession: () => Promise<void>;
   restoreActiveCardioSession: (userId: string) => Promise<void>;
   startCardioSession: (userId: string, workoutId: string, workoutTitle: string, plan: CardioPlan) => void;
@@ -314,13 +322,17 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
       await staleWhileRevalidate<PhaseWithDays[]>(
         `training:program:${programKey}`,
         async () => {
-          const { data: phases, error } = await supabase
-            .from('training_phases')
-            .select('*')
-            .eq('program_key', programKey)
-            .eq('is_active', true)
-            .order('sort_order');
+          const [{ data: phases, error }, { data: programStart }] = await Promise.all([
+            supabase
+              .from('training_phases')
+              .select('*')
+              .eq('program_key', programKey)
+              .eq('is_active', true)
+              .order('sort_order'),
+            supabase.rpc('get_my_program_start', { p_program_key: programKey }),
+          ]);
           if (error) throw error;
+          const starts = phaseStarts(phases, programStart ?? null);
 
           const phaseIds = phases.map((p) => p.id);
           if (phaseIds.length === 0) return [];
@@ -352,8 +364,9 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
             return { ...d, workout } as PhaseWithDays['days'][number];
           });
 
-          return phases.map((phase) => ({
+          return phases.map((phase, index) => ({
             ...phase,
+            starts_on: starts[index] ?? null,
             days: mappedDays.filter((d) => d.phase_id === phase.id),
           }));
         },
@@ -441,7 +454,7 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
   },
 
   startIntervalSession: (workoutId, workoutTitle) => {
-    const session: ActiveIntervalSession = { workoutId, workoutTitle, startedAt: Date.now(), pausedElapsedMs: 0, paused: false };
+    const session: ActiveIntervalSession = { workoutId, workoutTitle, startedAt: Date.now() + INTERVAL_PREP_MS, pausedElapsedMs: 0, paused: false };
     set({ activeIntervalSession: session });
     void persistIntervalSession(session);
   },

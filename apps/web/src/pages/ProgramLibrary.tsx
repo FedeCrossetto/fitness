@@ -14,7 +14,7 @@ import { CardMenu } from '@/components/CardMenu';
 import { createDragGhost } from '@/lib/dragGhost';
 import { formatMoney } from '@/lib/planPricing';
 
-type ProgramWithPreview = ProgramRow & { dayTitles: string[] };
+type ProgramWithPreview = ProgramRow & { dayTitles: string[]; phaseNames: string[] };
 /** Publicación en Explorar y cuánta gente ya tiene el programa. */
 type Listing = ProgramListingRow & { owners: number };
 
@@ -71,9 +71,10 @@ export function ProgramLibraryPage(): React.JSX.Element {
       const keys = programs.map((p) => p.program_key);
       const { data: phaseRows } = await supabase
         .from('training_phases')
-        .select('id, program_key')
-        .in('program_key', keys);
-      const phases = (phaseRows as Pick<TrainingPhaseRow, 'id' | 'program_key'>[] | null) ?? [];
+        .select('id, program_key, name')
+        .in('program_key', keys)
+        .order('sort_order');
+      const phases = (phaseRows as Pick<TrainingPhaseRow, 'id' | 'program_key' | 'name'>[] | null) ?? [];
       const phaseIds = phases.map((p) => p.id);
 
       let days: Pick<TrainingDayRow, 'phase_id' | 'title' | 'day_number' | 'day_of_week'>[] = [];
@@ -96,7 +97,7 @@ export function ProgramLibraryPage(): React.JSX.Element {
         daysByKey.set(key, list);
       }
 
-      return programs.map((p) => ({ ...p, dayTitles: daysByKey.get(p.program_key) ?? [] }));
+      return programs.map((p) => ({ ...p, dayTitles: daysByKey.get(p.program_key) ?? [], phaseNames: phases.filter((phase) => phase.program_key === p.program_key).map((phase) => phase.name) }));
     },
     [userId],
     { enabled: !!userId },
@@ -421,7 +422,8 @@ export function ProgramLibraryPage(): React.JSX.Element {
         <div className="prog-row-title">{p.name}</div>
         {p.dayTitles.length > 0 ? (
           <div className="prog-row-badges">
-            {p.dayTitles.map((title, i) => (
+            {/* Con varias etapas, las rutinas serían decenas: alcanza con las etapas. */}
+            {(p.phaseNames.length > 1 ? p.phaseNames : p.dayTitles).map((title, i) => (
               <span key={i} className="day-chip">{title}</span>
             ))}
           </div>

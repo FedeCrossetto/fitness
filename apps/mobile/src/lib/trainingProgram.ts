@@ -1,3 +1,4 @@
+import { phaseIndexOn } from '@reset-fitness/shared';
 import type { WorkoutLogRow, WorkoutRow } from '../types/database';
 import type { PhaseWithDays } from '../stores/trainingStore';
 import { addDays, todayISO } from './dates';
@@ -54,8 +55,10 @@ export function isDayCompleted(
   return Boolean(day.workout && (completedNames.has(day.workout.id) || completedNames.has(day.workout.title)));
 }
 
-/** La etapa en curso: la del último entreno que se hizo del plan o, si todavía no hizo ninguno, la primera. */
+/** La etapa en curso: la que toca por fecha; si el plan no tiene fechas, la del último entreno que se hizo o la primera. */
 export function getCurrentPhase(phases: PhaseWithDays[], logs: WorkoutLogRow[]): PhaseWithDays | null {
+  const dated = phaseIndexOn(phases.map((phase) => phase.starts_on ?? null), todayISO());
+  if (dated !== null) return phases[dated] ?? null;
   for (const { workout_id: id, completed } of logs) {
     const phase = id && completed ? phases.find((p) => p.days.some((day) => day.workout?.id === id)) : null;
     if (phase) return phase;

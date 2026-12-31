@@ -1,10 +1,13 @@
+import { Asset } from 'expo-asset';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import {
+  areLiveActivitiesEnabled,
   startLiveActivity,
   updateLiveActivity,
   stopLiveActivity,
 } from '../../modules/activity-controller';
+import { exerciseImage } from '../lib/exerciseImage';
 import { palette } from '../theme/colors';
 
 /**
@@ -36,6 +39,7 @@ export interface LiveWorkoutState {
   exerciseSetCount: number;
   weightKg: number | null;
   reps: number | null;
+  imageUrl: string | null;
 }
 
 export function buildLiveWorkoutState(session: ActiveSession): LiveWorkoutState {
@@ -55,6 +59,30 @@ const BRAND_COLOR = palette.scale600;
 
 let channelReady = false;
 let active = false;
+
+/** La imagen del ejercicio como archivo del teléfono, que es lo que puede leer el módulo nativo. Se busca una vez. */
+const images = new Map<string, Promise<string | null>>();
+function imageFile(url: string | null): Promise<string | null> {
+  if (!url || !areLiveActivitiesEnabled()) return Promise.resolve(null);
+  let file = images.get(url);
+  if (!file) {
+    const source = exerciseImage(url);
+    const asset = typeof source === 'number' ? Asset.fromModule(source) : Asset.fromURI(source.uri);
+    file = asset.downloadAsync().then((ready) => ready.localUri, () => {
+      images.delete(url);
+      return null;
+    });
+    images.set(url, file);
+  }
+  return file;
+}
+
+/** De a uno y en orden: la imagen puede tardar, y el último cambio tiene que quedar. */
+let queue: Promise<void> = Promise.resolve();
+function inOrder(task: () => Promise<void>): Promise<void> {
+  queue = queue.then(task, task);
+  return queue;
+}
 
 async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android' || channelReady) return;
@@ -94,8 +122,13 @@ async function present(state: LiveWorkoutState): Promise<void> {
   });
 }
 
-export async function startLiveWorkout(state: LiveWorkoutState): Promise<void> {
+export function startLiveWorkout(state: LiveWorkoutState): Promise<void> {
   active = true;
+  return inOrder(() => start(state));
+}
+
+async function start(state: LiveWorkoutState): Promise<void> {
+  if (!active) return;
   try {
     if (Platform.OS === 'ios') {
       await startLiveActivity({
@@ -108,6 +141,7 @@ export async function startLiveWorkout(state: LiveWorkoutState): Promise<void> {
         exerciseSetCount: state.exerciseSetCount,
         weightKg: state.weightKg,
         reps: state.reps,
+        imageUri: await imageFile(state.imageUrl),
       });
     } else if (Platform.OS === 'android') {
       await present(state);
@@ -117,7 +151,11 @@ export async function startLiveWorkout(state: LiveWorkoutState): Promise<void> {
   }
 }
 
-export async function updateLiveWorkout(state: LiveWorkoutState): Promise<void> {
+export function updateLiveWorkout(state: LiveWorkoutState): Promise<void> {
+  return inOrder(() => update(state));
+}
+
+async function update(state: LiveWorkoutState): Promise<void> {
   if (!active) return;
   try {
     if (Platform.OS === 'ios') {
@@ -129,6 +167,7 @@ export async function updateLiveWorkout(state: LiveWorkoutState): Promise<void> 
         exerciseSetCount: state.exerciseSetCount,
         weightKg: state.weightKg,
         reps: state.reps,
+        imageUri: await imageFile(state.imageUrl),
       });
     } else if (Platform.OS === 'android') {
       await present(state);
@@ -138,8 +177,14 @@ export async function updateLiveWorkout(state: LiveWorkoutState): Promise<void> 
   }
 }
 
-export async function endLiveWorkout(): Promise<void> {
+export function endLiveWorkout(): Promise<void> {
   active = false;
+  return inOrder(end);
+}
+
+async function end(): Promise<void> {
+  // Mientras esperaba su turno empezó otro entrenamiento: su tarjeta es la que vale.
+  if (active) return;
   if (Platform.OS === 'ios') {
     await stopLiveActivity().catch(() => undefined);
     return;

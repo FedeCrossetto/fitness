@@ -2,9 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EQUIPMENT_LABELS, canShowExerciseImage, equipmentKind, getExercise3dModel, muscleName } from '@reset-fitness/shared';
+import { EQUIPMENT_LABELS, canShowExerciseImage, equipmentKind, exerciseVideo, getExercise3dModel, muscleName } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { localizedExercise } from '../../lib/exerciseI18n';
 import { exerciseImage } from '../../lib/exerciseImage';
@@ -14,6 +13,7 @@ import { fetchExercises, knownExercise, type ExerciseInfo } from '../../services
 import { AppText, IconButton } from '../common';
 import { Exercise3DLoading, Exercise3DView } from './Exercise3DView';
 import { ExerciseProgress } from './ExerciseProgress';
+import { ExerciseVideo } from './ExerciseVideo';
 
 const TABS = ['summary', 'history', 'how'] as const;
 type Tab = (typeof TABS)[number];
@@ -27,11 +27,6 @@ interface ExerciseDetailProps {
   fallback?: Pick<ExerciseInfo, 'name' | 'image_url'>;
   initialTab?: Tab;
   onRecordsChanged?: () => void;
-}
-
-function LoopingVideo({ uri }: { uri: string }): React.JSX.Element {
-  const player = useVideoPlayer(uri, (p) => { p.loop = true; });
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls />;
 }
 
 /** Ficha de un ejercicio: progreso y récords, historial y cómo se hace. */
@@ -100,7 +95,7 @@ function Content({ onClose, exerciseId, subtitle, fallback, initialTab = 'summar
         {/* Se oculta en vez de desmontarse: volver a cargar el modelo al cambiar de pestaña tarda. */}
         <View style={[styles.media, { height: Math.min(360, height * 0.4) }, tab === 'history' && styles.hidden]}>
           {loading ? <Exercise3DLoading thumbnail={image} />
-            : exercise?.video_url ? <LoopingVideo uri={exercise.video_url} />
+            : exercise?.video_url && exerciseVideo(exercise.video_url) ? <ExerciseVideo videoUrl={exercise.video_url} poster={image} playing={tab !== 'history'} controls style={StyleSheet.absoluteFill} />
               : model ? <Exercise3DView model={model} thumbnail={image} style={StyleSheet.absoluteFill} onError={() => setFailed3d(true)} onTouch={setTouching} />
                 : canShowExerciseImage(image, exercise?.external_source) ? <Image source={exerciseImage(image!)} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
                   : <Ionicons name="barbell-outline" size={48} color={colors.text.tertiary} />}

@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase';
  * Buckets privados (progress-photos, meal-photos): ruta {user_id}/... obligatoria por RLS.
  */
 
-export type PrivateBucket = 'progress-photos' | 'meal-photos';
+export type PrivateBucket = 'progress-photos' | 'meal-photos' | 'exercise-videos';
 export type PublicBucket = 'avatars' | 'exercise-media' | 'food-images' | 'brand-illustrations';
 
 function base64ToBytes(base64: string): Uint8Array {

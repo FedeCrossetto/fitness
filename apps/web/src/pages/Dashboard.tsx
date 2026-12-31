@@ -5,7 +5,7 @@ import { formatMacroDisplay, formatLogDistance, buildTrophyLeaderboard, type Tro
 import { anyClient, supabase } from '@/lib/supabase';
 import { whatsappLink } from '@/lib/whatsapp';
 import { isoDay } from '@/lib/timestamps';
-import { resolveActiveProgramKey } from '@/lib/activeProgram';
+import { currentPhase, resolveActiveProgramKey } from '@/lib/activeProgram';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/hooks/useTranslation';
 import { UserReports } from '@/components/UserReports';
@@ -579,9 +579,13 @@ export function DashboardPage(): React.JSX.Element {
     if (keys.length > 0) {
       const { data: phaseRows } = await supabase
         .from('training_phases')
-        .select('id, program_key')
-        .in('program_key', keys);
-      const phases = (phaseRows ?? []) as { id: string; program_key: string | null }[];
+        .select('id, program_key, duration_weeks')
+        .in('program_key', keys)
+        .order('sort_order');
+      // De un programa con etapas cuenta solo la de esta semana.
+      const allPhases = (phaseRows ?? []) as { id: string; program_key: string | null; duration_weeks: number | null }[];
+      const startByKey = new Map([...programsByClient.values()].flat().map((p) => [p.program_key, p.start_date]));
+      const phases = keys.flatMap((key) => currentPhase(allPhases.filter((p) => p.program_key === key), startByKey.get(key) ?? null) ?? []);
       const keyByPhase = new Map(phases.map((p) => [p.id, p.program_key]));
 
       if (phases.length > 0) {

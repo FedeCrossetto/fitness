@@ -1,16 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Accordion, AppText, BottomSheet, IconButton } from '../../components/common';
 import { useAppActive } from '../../hooks/useAppActive';
 import { usePlans } from '../../hooks/usePlans';
 import { useStorePrices } from '../../hooks/useStorePrices';
+import { useSwipeDown } from '../../hooks/useSwipeDown';
+import { planMonths } from '../../lib/plans';
 import { openPrivacyPolicy, openTermsAndConditions } from '../../lib/legalLinks';
 import { supabase } from '../../lib/supabase';
-import { hasAppStore, restoreApplePurchases } from '../../services/applePro';
+import { restoreApplePurchases } from '../../services/applePro';
 import { hasPendingMentoriaEvaluation } from '../../services/evaluationGate';
 import { fetchSubscription, isLive, syncSubscription } from '../../services/payments';
 import { useAccessStore } from '../../stores/accessStore';
@@ -22,7 +26,7 @@ import type { PlansReason, PlansView } from '../../types/navigation';
 import { EvaluationFlow } from '../evaluation/EvaluationFlow';
 import { CoachPlans } from './CoachPlans';
 import { ProPlans } from './ProPlans';
-import { plan, PlanButton, PlanLink } from './planParts';
+import { plan, PlanLink } from './planParts';
 
 interface PlansProps {
   view: PlansView;
@@ -33,7 +37,7 @@ interface PlansProps {
   onClose?: () => void;
 }
 
-/** Al empezar, primero el coaching; si no quiere, Reset Pro o seguir gratis. Desde la app, al revés. */
+/** Al empezar, primero el coaching; si no quiere, ResetPro o seguir gratis. Desde la app, al revés. */
 export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -54,7 +58,8 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
   const [enteringFree, setEnteringFree] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [faq, setFaq] = useState(false);
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const swipe = useSwipeDown(onClose);
 
   const show = (next: PlansView) => {
     setView(next);
@@ -116,15 +121,49 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
     );
   }
 
-  const pro = plans?.pro.find((p) => p.id === pickedPro) ?? plans?.pro.at(-1);
+  const pro = plans?.pro.find((p) => p.id === pickedPro) ?? plans?.pro.find((p) => planMonths(p) === 1) ?? plans?.pro[0];
   const note = gate === 'expired' ? t.plans.reason.expired : reason ? t.plans.reason[reason] : null;
   const isPro = view === 'pro';
   /** Por dónde se entró: desde la otra vista se vuelve acá. */
   const home = withCoach ? 'coach' : firstView;
   const canGoBack = view !== home;
+  const faqSheet = (
+    <BottomSheet visible={faq} onClose={() => setFaq(false)} title={t.plans.faq_link}>
+      <ScrollView style={styles.faq} showsVerticalScrollIndicator={false}>
+        <Accordion items={isPro ? t.plans.faq : t.plans.coach_faq} />
+      </ScrollView>
+    </BottomSheet>
+  );
+
+  if (isPro) {
+    return (
+      <>
+        <ProPlans
+          plans={plans?.pro ?? null}
+          prices={prices}
+          selected={pro}
+          currentId={current?.id}
+          reason={reason}
+          paying={paying}
+          restoring={restoring}
+          enteringFree={enteringFree}
+          onSelect={setPickedPro}
+          onBuy={() => { if (pro) void startCheckout({ kind: 'plan', id: pro.id, pro: true }); }}
+          onRestore={() => void restore()}
+          onFaq={() => setFaq(true)}
+          onCoaching={() => show('coach')}
+          onFree={gate ? () => void continueFree() : undefined}
+          onBack={canGoBack ? () => show(home) : undefined}
+          onClose={onClose}
+        />
+        {faqSheet}
+      </>
+    );
+  }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <GestureDetector gesture={swipe.pan}>
+    <Animated.View style={[styles.root, { paddingTop: insets.top }, swipe.sheet]}>
       <StatusBar style="light" />
       <Svg pointerEvents="none" width={360} height={360} style={styles.glow}>
         <Defs>
@@ -146,62 +185,42 @@ export function Plans({ view: firstView, reason, gate, onClose }: PlansProps): R
         ) : <View style={styles.barSide} />}
       </View>
 
-      <ScrollView ref={scroller} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingBottom: isPro ? 24 : insets.bottom + 24 }]}>
+      <GestureDetector gesture={swipe.scroll}>
+      <Animated.ScrollView ref={scroller} bounces={false} overScrollMode="never" onScroll={swipe.onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
         {note ? (
           <View style={styles.note}>
             <Ionicons name={gate ? 'alert-circle' : 'lock-closed'} size={16} color={plan.lime} />
             <AppText variant="body13SemiBold" color={plan.text} style={styles.flex}>{note}</AppText>
           </View>
         ) : null}
-        {isPro ? (
-          <ProPlans plans={plans?.pro ?? null} prices={prices} selected={pro} onSelect={setPickedPro} onCoaching={() => show('coach')} />
-        ) : (
-          <CoachPlans
-            plans={plans?.base ?? null}
-            current={withCoach ? current?.type ?? null : null}
-            applied={applied}
-            busy={paying}
-            onBuy={(id) => void startCheckout({ kind: 'plan', id, pro: false })}
-            onApply={() => setEvaluating(true)}
-          />
-        )}
+        <CoachPlans
+          plans={plans?.base ?? null}
+          current={withCoach ? current?.type ?? null : null}
+          applied={applied}
+          busy={paying}
+          onBuy={(id) => void startCheckout({ kind: 'plan', id, pro: false })}
+          onApply={() => setEvaluating(true)}
+        />
 
         <View style={styles.footer}>
-          {!isPro && !withCoach ? <PlanLink label={t.plans.skip_coach} onPress={() => show('pro')} /> : null}
+          {!withCoach ? <PlanLink label={t.plans.skip_coach} onPress={() => show('pro')} /> : null}
           <PlanLink label={t.plans.faq_link} onPress={() => setFaq(true)} />
-          {isPro && hasAppStore ? <PlanLink label={t.plans.apple.restore} loading={restoring} onPress={() => void restore()} /> : null}
           <AppText variant="body12" color={plan.faint} align="center">
             {t.plans.terms_note}{' '}
             <AppText variant="body12" color={plan.faint} style={styles.underline} onPress={openTermsAndConditions} suppressHighlighting>{t.plans.terms}</AppText>
             {' '}{t.plans.terms_and}{' '}
             <AppText variant="body12" color={plan.faint} style={styles.underline} onPress={openPrivacyPolicy} suppressHighlighting>{t.plans.privacy}</AppText>.
           </AppText>
-          {gate && !isPro ? (
+          {gate ? (
             <AppText variant="body12" color={plan.faint} onPress={() => void signOut()} suppressHighlighting style={styles.signOut}>{t.profile.sign_out}</AppText>
           ) : null}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      </GestureDetector>
 
-      {isPro ? (
-        <View style={[styles.cta, { paddingBottom: insets.bottom + 10 }]}>
-          <PlanButton
-            label={pro && current?.id === pro.id ? t.plans.current : t.plans.pro_cta}
-            color={plan.lime}
-            loading={paying || prices === undefined}
-            disabled={!pro || prices === null || current?.id === pro.id || enteringFree}
-            onPress={() => { if (pro) void startCheckout({ kind: 'plan', id: pro.id, pro: true }); }}
-          />
-          <AppText variant="body12" color={plan.faint} align="center">{prices !== null ? t.plans.apple.note : hasAppStore ? t.plans.apple.offline : t.plans.apple.only}</AppText>
-          {gate ? <PlanLink label={t.plans.free_cta} loading={enteringFree} onPress={() => void continueFree()} /> : null}
-        </View>
-      ) : null}
-
-      <BottomSheet visible={faq} onClose={() => setFaq(false)} title={t.plans.faq_link}>
-        <ScrollView style={styles.faq} showsVerticalScrollIndicator={false}>
-          <Accordion items={isPro ? t.plans.faq : t.plans.coach_faq} />
-        </ScrollView>
-      </BottomSheet>
-    </View>
+      {faqSheet}
+    </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -217,6 +236,5 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: plan.padding, alignItems: 'center', gap: 6 },
   underline: { textDecorationLine: 'underline' },
   signOut: { paddingVertical: 10 },
-  cta: { paddingHorizontal: plan.padding, paddingTop: 12, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: plan.line, backgroundColor: plan.background },
   faq: { maxHeight: 460 },
 });

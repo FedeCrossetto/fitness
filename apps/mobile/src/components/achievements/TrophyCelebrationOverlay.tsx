@@ -1,25 +1,36 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Ellipse, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, useDerivedValue, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { radius, spacing } from '../../theme';
 import { AppText, Button } from '../common';
-import { hapticMedium, hapticSuccess } from '../../lib/haptics';
+import { hapticMedium, hapticSuccess, hapticTap } from '../../lib/haptics';
 import { getTrophyStats, type TrophyStats } from '../../services/trophies';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
-import { SpinningAward } from './SpinningAward';
+import { GLINT_GRID, SpinningAward } from './SpinningAward';
+import { SpriteSheet } from './SpriteSheet';
 import { TrophyBadge } from './TrophyBadge';
 
 const GOLD = '#FFC83D';
 const STAGE = 340;
 const TROPHY = 236;
-/** Cuándo se asienta: ahí salen el papel picado y el destello. */
-const LAND = 620;
-const PAPER = [GOLD, '#FFE9A8', '#C1ED00', '#FFFFFF', '#FF8A1F'];
-const SPARK = 'M12 0C12.9 7.6 16.4 11.1 24 12 16.4 12.9 12.9 16.4 12 24 11.1 16.4 7.6 12.9 0 12 7.6 11.1 11.1 7.6 12 0Z';
-const SPARKS = [{ x: 46, y: 70, size: 22 }, { x: 278, y: 52, size: 28 }, { x: 294, y: 176, size: 16 }, { x: 34, y: 192, size: 18 }, { x: 226, y: 14, size: 14 }];
+/**
+ * La entrada son 81 cuadros del modelo 3D: llega dando vueltas desde el fondo, apoya la base y se
+ * tambalea hasta quedar de frente. `LAND` es cuándo toca el piso; ahí salta todo lo demás.
+ */
+const ENTER = 1900;
+const LAND = 860;
+const ENTER_SHEET = require('../../../assets/awards/trophy_enter.webp') as number;
+/** Los cuadros de la entrada tienen más aire alrededor, para que la copa entre girada. */
+const ENTER_SIZE = TROPHY * 1.3;
+const ENTER_GRID = 9;
+/** Estrella de cinco puntas con las puntas suaves. */
+const STAR = 'M12 2.6L14.7 8.6L21.2 9.3L16.3 13.7L17.7 20.1L12 16.8L6.3 20.1L7.7 13.7L2.8 9.3L9.3 8.6Z';
+const STARS = 14;
+/** Las que titilan alrededor de la copa cuando ya está quieta. */
+const TWINKLES = [{ x: 44, y: 78, size: 13 }, { x: 288, y: 60, size: 16 }, { x: 300, y: 178, size: 10 }];
 
 /** Rayos de luz: triángulos desde el centro que se apagan hacia afuera. */
 const RAYS = Array.from({ length: 18 }, (_, i) => {
@@ -29,53 +40,53 @@ const RAYS = Array.from({ length: 18 }, (_, i) => {
   return `M200 200L${point(at - half)}L${point(at + half)}Z`;
 }).join('');
 
-interface Paper { vx: number; vy: number; spin: number; flip: number; width: number; height: number; color: string; round: boolean }
-
-function Confetti({ paper, clock }: { paper: Paper; clock: SharedValue<number> }): React.JSX.Element {
-  const style = useAnimatedStyle(() => {
-    const s = clock.value * 3.4;
-    // Sale con fuerza, el aire lo frena y después cae.
-    const push = (1 - Math.exp(-2.6 * s)) / 2.6;
-    return {
-      opacity: s <= 0 ? 0 : Math.min(1, (3.4 - s) / 0.9),
-      transform: [
-        { translateX: paper.vx * push + Math.sin(s * 3 + paper.flip) * 9 },
-        { translateY: paper.vy * push + 62 * s * s },
-        { rotate: `${paper.spin * s}deg` },
-        { scaleY: Math.cos(s * paper.flip) },
-      ],
-    };
-  });
-  return <Animated.View pointerEvents="none" style={[styles.paper, { width: paper.width, height: paper.height, borderRadius: paper.round ? paper.width / 2 : 1.5, backgroundColor: paper.color }, style]} />;
+function StarShape({ size, color }: { size: number; color: string }): React.JSX.Element {
+  return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={STAR} fill={color} stroke={color} strokeWidth={2} strokeLinejoin="round" /></Svg>;
 }
 
-function Spark({ x, y, size, delay }: { x: number; y: number; size: number; delay: number }): React.JSX.Element {
+interface Star { x: number; y: number; size: number; turn: number; wait: number; color: string }
+
+/** Estrella chica que se abre desde la copa, queda flotando y se apaga. */
+function SoftStar({ star, clock }: { star: Star; clock: SharedValue<number> }): React.JSX.Element {
+  const style = useAnimatedStyle(() => {
+    const p = Math.min(1, Math.max(0, (clock.value - star.wait) / (1 - star.wait)));
+    const out = 1 - (1 - p) ** 4;
+    return {
+      opacity: p <= 0 ? 0 : Math.min(1, p * 9) * Math.min(1, (1 - p) * 2.2) * 0.9,
+      transform: [{ translateX: star.x * out }, { translateY: star.y * out - 14 * p }, { rotate: `${star.turn * out}deg` }, { scale: 0.4 + 0.6 * out }],
+    };
+  });
+  return <Animated.View pointerEvents="none" style={[styles.star, { marginLeft: -star.size / 2 }, style]}><StarShape size={star.size} color={star.color} /></Animated.View>;
+}
+
+/** Onda dorada que corre por el piso cuando la copa apoya. */
+function Ripple({ hit, delay }: { hit: SharedValue<number>; delay: number }): React.JSX.Element {
+  const style = useAnimatedStyle(() => {
+    const p = Math.min(1, Math.max(0, (hit.value - delay) / (1 - delay)));
+    const wide = 1 - (1 - p) ** 3;
+    return { opacity: p <= 0 ? 0 : (1 - p) * 0.75, transform: [{ scaleX: 0.25 + wide * 0.75 }, { scaleY: (0.25 + wide * 0.75) * 0.24 }] };
+  });
+  return <Animated.View pointerEvents="none" style={[styles.ripple, style]} />;
+}
+
+function Twinkle({ x, y, size, delay }: { x: number; y: number; size: number; delay: number }): React.JSX.Element {
   const shine = useSharedValue(0);
   useEffect(() => {
     shine.set(withDelay(delay, withRepeat(withSequence(
-      withTiming(1, { duration: 380, easing: Easing.out(Easing.quad) }),
-      withTiming(0, { duration: 520, easing: Easing.in(Easing.quad) }),
-      withDelay(1500, withTiming(0, { duration: 1 })),
+      withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) }),
+      withTiming(0, { duration: 900, easing: Easing.in(Easing.quad) }),
+      withDelay(1700, withTiming(0, { duration: 1 })),
     ), -1)));
   }, [shine, delay]);
-  const style = useAnimatedStyle(() => ({ opacity: shine.value, transform: [{ scale: 0.3 + shine.value * 0.7 }, { rotate: `${shine.value * 40}deg` }] }));
-  return (
-    <Animated.View pointerEvents="none" style={[styles.spark, { left: x, top: y }, style]}>
-      <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={SPARK} fill="#FFF6D6" /></Svg>
-    </Animated.View>
-  );
+  const style = useAnimatedStyle(() => ({ opacity: shine.value * 0.8, transform: [{ scale: 0.6 + shine.value * 0.4 }] }));
+  return <Animated.View pointerEvents="none" style={[styles.twinkle, { left: x, top: y }, style]}><StarShape size={size} color="#FFE9A8" /></Animated.View>;
 }
 
-/** Papelitos de colores: cada uno sale con su ángulo, fuerza y giro. */
-const throwPapers = (width: number): Paper[] => Array.from({ length: 48 }, (_, i) => {
-  const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.25;
-  const force = 420 + Math.random() * 620;
-  return {
-    vx: Math.cos(angle) * force * Math.min(1, width / 430), vy: Math.sin(angle) * force,
-    spin: (Math.random() - 0.5) * 520, flip: 4 + Math.random() * 6,
-    width: i % 4 === 0 ? 7 : 6 + Math.random() * 4, height: i % 4 === 0 ? 7 : 9 + Math.random() * 7,
-    color: PAPER[i % PAPER.length], round: i % 4 === 0,
-  };
+/** Se reparten en abanico, algunas más lejos que otras. */
+const openStars = (width: number): Star[] => Array.from({ length: STARS }, (_, i) => {
+  const angle = -Math.PI / 2 + ((i + 0.5) / STARS - 0.5) * Math.PI * 1.3 + (Math.random() - 0.5) * 0.12;
+  const far = (i % 2 ? 150 : 205) + Math.random() * 30;
+  return { x: Math.cos(angle) * far * Math.min(1, width / 430), y: Math.sin(angle) * far * 0.85, size: 8 + (i % 3) * 3, turn: (Math.random() - 0.5) * 120, wait: (i % 4) * 0.035, color: i % 3 === 0 ? '#FFF3CF' : GOLD };
 });
 
 function Celebration({ goalCount, onClose }: { goalCount: number; onClose: () => void }): React.JSX.Element {
@@ -85,31 +96,49 @@ function Celebration({ goalCount, onClose }: { goalCount: number; onClose: () =>
   const [play, setPlay] = useState(1);
   const [stats, setStats] = useState<TrophyStats | null>(null);
 
-  const drop = useSharedValue(0);
+  const enter = useSharedValue(0);
+  const hit = useSharedValue(0);
+  const glint = useSharedValue(-1);
+  const [ready, setReady] = useState(false);
+  const loaded = useRef(0);
   const light = useSharedValue(0);
   const flash = useSharedValue(0);
   const turn = useSharedValue(0);
-  const float = useSharedValue(0);
   const clock = useSharedValue(0);
   const text = useSharedValue(0);
 
-  const papers = useMemo(() => throwPapers(width), [width]);
+  const stars = useMemo(() => openStars(width), [width]);
+  // Arranca cuando los cuadros ya están: si no, la copa aparecería a mitad de camino.
+  const again = useCallback(() => setPlay((n) => n + 1), []);
+  const onSheet = useCallback(() => { loaded.current += 1; if (loaded.current >= 2) setReady(true); }, []);
+  useEffect(() => {
+    const late = setTimeout(() => setReady(true), 1500);
+    return () => clearTimeout(late);
+  }, []);
 
   useEffect(() => {
-    hapticSuccess();
-    drop.set(0); drop.set(withSpring(1, { damping: 11, stiffness: 95, mass: 0.9 }));
-    light.set(0); light.set(withDelay(LAND - 200, withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) })));
+    if (!ready) return;
+    hapticTap();
+    enter.set(0); enter.set(withTiming(1, { duration: ENTER, easing: Easing.linear }));
+    hit.set(0); hit.set(withDelay(LAND, withTiming(1, { duration: 1100, easing: Easing.linear })));
+    // Una luz cruza el metal apenas se queda quieta, y después cada tanto.
+    glint.set(-1); glint.set(withDelay(ENTER + 100, withRepeat(withSequence(
+      withTiming(0, { duration: 0 }),
+      withTiming(GLINT_GRID * GLINT_GRID, { duration: 1150, easing: Easing.inOut(Easing.quad) }),
+      withDelay(2600, withTiming(GLINT_GRID * GLINT_GRID, { duration: 1 })),
+    ), -1)));
+    light.set(0); light.set(withDelay(LAND - 60, withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) })));
     flash.set(0); flash.set(withDelay(LAND, withSequence(withTiming(1, { duration: 110 }), withTiming(0, { duration: 700, easing: Easing.out(Easing.quad) }))));
-    clock.set(0); clock.set(withDelay(LAND, withTiming(1, { duration: 3400, easing: Easing.linear })));
+    clock.set(0); clock.set(withDelay(LAND, withTiming(1, { duration: 2300, easing: Easing.linear })));
     text.set(0); text.set(withDelay(LAND + 180, withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) })));
     const landed = setTimeout(hapticMedium, LAND);
-    return () => clearTimeout(landed);
-  }, [play, drop, light, flash, clock, text]);
+    const done = setTimeout(hapticSuccess, LAND + 200);
+    return () => { clearTimeout(landed); clearTimeout(done); };
+  }, [play, ready, enter, hit, glint, light, flash, clock, text]);
 
   useEffect(() => {
     turn.set(withRepeat(withTiming(360, { duration: 32000, easing: Easing.linear }), -1));
-    float.set(withRepeat(withTiming(1, { duration: 2100, easing: Easing.inOut(Easing.quad) }), -1, true));
-  }, [turn, float]);
+  }, [turn]);
 
   useEffect(() => {
     if (userId) void getTrophyStats(userId).then(setStats).catch(() => undefined);
@@ -117,13 +146,35 @@ function Celebration({ goalCount, onClose }: { goalCount: number; onClose: () =>
 
   const rays = useAnimatedStyle(() => ({ opacity: light.value, transform: [{ rotate: `${turn.value}deg` }, { scale: 0.6 + light.value * 0.4 }] }));
   const halo = useAnimatedStyle(() => ({ opacity: 0.25 + light.value * 0.6 + flash.value * 0.4, transform: [{ scale: 0.8 + light.value * 0.2 + flash.value * 0.25 }] }));
-  const trophy = useAnimatedStyle(() => ({ opacity: Math.min(1, drop.value * 3), transform: [{ translateY: (1 - drop.value) * 90 - float.value * 7 }, { scale: 0.25 + drop.value * 0.75 }] }));
-  const shadow = useAnimatedStyle(() => ({ opacity: light.value * (1 - float.value * 0.3), transform: [{ scaleX: 1 - float.value * 0.07 }] }));
+  const enterFrame = useDerivedValue(() => (enter.value >= 1 ? -1 : enter.value * (ENTER_GRID * ENTER_GRID - 1)));
+  const trophy = useAnimatedStyle(() => {
+    const ms = enter.value * ENTER;
+    const u = Math.min(1, ms / LAND);
+    const after = Math.max(0, ms - LAND) / 1000;
+    // Sube desde el fondo, pasa cerca de la cámara y cae con peso.
+    const up = Math.min(1, u / 0.56);
+    const rise = 1 - (1 - up) ** 2;
+    const fall = Math.max(0, (u - 0.56) / 0.44) ** 2;
+    const press = after > 0 && ms < ENTER ? 0.075 * Math.exp(-9 * after) * Math.cos(after * 21) : 0;
+    const scale = (0.06 + 1.1 * rise) * (1 - fall) + fall;
+    return {
+      opacity: Math.min(1, u * 9),
+      transform: [{ translateY: (96 - 200 * rise) * (1 - fall) }, { scaleX: scale * (1 + press * 0.7) }, { scaleY: scale * (1 - press) }],
+    };
+  });
+  const settled = useAnimatedStyle(() => ({ opacity: enter.value >= 1 ? 1 : 0 }));
+  // El golpe mueve apenas el escenario.
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateY: hit.value > 0 ? 7 * Math.exp(-13 * hit.value) * Math.sin(hit.value * 46) : 0 }] }));
+  const shadow = useAnimatedStyle(() => {
+    const near = Math.max(0, (enter.value * ENTER / LAND - 0.56) / 0.44);
+    return { opacity: Math.min(1, near * near), transform: [{ scaleX: 1.5 - 0.5 * Math.min(1, near) }] };
+  });
   const words = useAnimatedStyle(() => ({ opacity: text.value, transform: [{ translateY: (1 - text.value) * 18 }] }));
 
   return (
     <View style={styles.backdrop}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t.achievements.celebrate_again} onPress={() => setPlay((n) => n + 1)} style={styles.stage}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t.achievements.celebrate_again} onPress={again}>
+        <Animated.View style={[styles.stage, shake]}>
         <Animated.View pointerEvents="none" style={[styles.light, rays]}>
           <Svg width="100%" height="100%" viewBox="0 0 400 400">
             <Defs>
@@ -148,7 +199,6 @@ function Celebration({ goalCount, onClose }: { goalCount: number; onClose: () =>
             <Rect width="400" height="400" fill="url(#trophyHalo)" />
           </Svg>
         </Animated.View>
-        {papers.map((paper, i) => <Confetti key={i} paper={paper} clock={clock} />)}
         <Animated.View pointerEvents="none" style={[styles.shadow, shadow]}>
           <Svg width="100%" height="100%" viewBox="0 0 200 40" preserveAspectRatio="none">
             <Defs>
@@ -160,8 +210,14 @@ function Celebration({ goalCount, onClose }: { goalCount: number; onClose: () =>
             <Ellipse cx="100" cy="20" rx="100" ry="20" fill="url(#trophyShadow)" />
           </Svg>
         </Animated.View>
-        <Animated.View style={trophy}><SpinningAward size={TROPHY} play={play} turns={2.5} duration={2100} draggable /></Animated.View>
-        {SPARKS.map((spark, i) => <Spark key={i} {...spark} delay={LAND + 500 + i * 430} />)}
+        {[0, 0.18].map((delay) => <Ripple key={delay} hit={hit} delay={delay} />)}
+        {stars.map((star, i) => <SoftStar key={i} star={star} clock={clock} />)}
+        <Animated.View style={[styles.trophy, trophy]}>
+          <Animated.View style={settled}><SpinningAward size={TROPHY} draggable onPress={again} glint={glint} onGlintLoad={onSheet} /></Animated.View>
+          <View pointerEvents="none" style={styles.enter}><SpriteSheet source={ENTER_SHEET} size={ENTER_SIZE} grid={ENTER_GRID} frame={enterFrame} onLoad={onSheet} /></View>
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, settled]}>{TWINKLES.map((star, i) => <Twinkle key={i} {...star} delay={ENTER + 500 + i * 900} />)}</Animated.View>
+        </Animated.View>
       </Pressable>
 
       <Animated.View style={[styles.words, words]}>
@@ -204,9 +260,12 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, backgroundColor: 'rgba(7,9,10,0.98)', overflow: 'hidden' },
   stage: { width: STAGE, height: STAGE, alignItems: 'center', justifyContent: 'center' },
   light: { position: 'absolute', width: STAGE * 1.55, height: STAGE * 1.55 },
-  shadow: { position: 'absolute', bottom: 34, width: 190, height: 30 },
-  paper: { position: 'absolute', left: STAGE / 2, top: STAGE / 2 - 30 },
-  spark: { position: 'absolute' },
+  shadow: { position: 'absolute', bottom: 45, width: 190, height: 30 },
+  twinkle: { position: 'absolute' },
+  trophy: { width: TROPHY, height: TROPHY, transformOrigin: '50% 96%' },
+  enter: { position: 'absolute', left: (TROPHY - ENTER_SIZE) / 2, top: (TROPHY - ENTER_SIZE) / 2 },
+  star: { position: 'absolute', left: STAGE / 2, top: 96 },
+  ripple: { position: 'absolute', left: (STAGE - 420) / 2, bottom: 58 - 210, width: 420, height: 420, borderRadius: 210, borderWidth: 5, borderColor: '#FFD977' },
   words: { alignItems: 'center', gap: spacing.xs, minHeight: 230 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, marginTop: spacing.sm, minHeight: 36 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, height: 36, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.09)' },

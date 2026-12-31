@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
   const clientName = profile.full_name ?? 'Sin nombre';
   const months = plan ? Math.max(1, Math.round(Number(plan.duration_days) / 30)) : null;
   const durationLabel = months ? (months === 1 ? '1 mes' : `${months} meses`) : 'duración no disponible';
-  const planLabel = plan ? `${{ mentoria: 'Mentoría 1 a 1', pro: 'Reset Pro' }[plan.plan_type as string] ?? 'Base'} — ${durationLabel}` : 'Plan no disponible';
+  const planLabel = plan ? `${{ mentoria: 'Mentoría 1 a 1', pro: 'ResetPro' }[plan.plan_type as string] ?? 'Base'} — ${durationLabel}` : 'Plan no disponible';
   const amountLabel = sub.amount_ars != null ? `$${Number(sub.amount_ars).toLocaleString('es-AR')}` : sub.apple_original_id && plan?.price_usd ? `USD ${plan.price_usd}` : 'monto no disponible';
   const paymentMethod = sub.apple_original_id ? 'App Store' : sub.mp_status === 'manual' ? 'Pago manual' : 'Mercado Pago';
 

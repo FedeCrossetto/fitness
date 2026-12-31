@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import ExpoModulesCore
+import UIKit
 
 // MARK: - Excepciones
 
@@ -22,6 +23,42 @@ final class ActivityDataException: GenericException<String> {
   }
 }
 
+// MARK: - Imagen del ejercicio
+
+/// Achica la imagen para que entre en el estado de la Live Activity (4 KB en total, y en JSON ocupa un tercio más).
+private enum ExerciseImage {
+  private static let side: CGFloat = 120
+  private static let maxBytes = 2200
+  private static var last: (uri: String, data: Data?)?
+
+  static func data(from uri: String?) -> Data? {
+    guard let uri else { return nil }
+    if let last, last.uri == uri { return last.data }
+    let data = shrink(uri)
+    last = (uri, data)
+    return data
+  }
+
+  private static func shrink(_ uri: String) -> Data? {
+    guard let url = URL(string: uri), url.isFileURL,
+          let raw = try? Data(contentsOf: url),
+          let source = UIImage(data: raw) else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+    let small = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
+      UIColor.white.setFill()
+      context.fill(bounds)
+      source.draw(in: bounds)
+    }
+    for quality in [0.7, 0.5, 0.3, 0.1] {
+      if let jpeg = small.jpegData(compressionQuality: quality), jpeg.count <= maxBytes { return jpeg }
+    }
+    return nil
+  }
+}
+
 // MARK: - Args (JSON desde JS)
 
 private struct LiveActivityPayload: Codable {
@@ -32,6 +69,7 @@ private struct LiveActivityPayload: Codable {
   let exerciseSetCount: Int
   let weightKg: Double?
   let reps: Int?
+  let imageUri: String?
 
   func asContentState() -> ResetFitnessWorkoutAttributes.ContentState {
     ResetFitnessWorkoutAttributes.ContentState(
@@ -41,7 +79,8 @@ private struct LiveActivityPayload: Codable {
       currentSet: currentSet,
       exerciseSetCount: exerciseSetCount,
       weightKg: weightKg,
-      reps: reps
+      reps: reps,
+      image: ExerciseImage.data(from: imageUri)
     )
   }
 
@@ -60,6 +99,7 @@ private struct StartArgs: Codable {
   let exerciseSetCount: Int
   let weightKg: Double?
   let reps: Int?
+  let imageUri: String?
 
   static func fromJSON(_ raw: String) -> Self? {
     try? JSONDecoder().decode(Self.self, from: Data(raw.utf8))
@@ -73,7 +113,8 @@ private struct StartArgs: Codable {
       currentSet: currentSet,
       exerciseSetCount: exerciseSetCount,
       weightKg: weightKg,
-      reps: reps
+      reps: reps,
+      imageUri: imageUri
     )
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesSearch, muscleName } from './exerciseFilters';
+import { equipmentKind, equipmentTag, matchesSearch, muscleName } from './exerciseFilters';
 
 describe('matchesSearch', () => {
   it('no distingue tildes, mayúsculas ni orden', () => {
@@ -20,4 +20,12 @@ describe('muscleName', () => {
     expect(muscleName('Serratus anterior', 'es')).toBe('Serrato');
   });
   it('deja igual lo que no conoce', () => expect(muscleName('Otro músculo', 'es')).toBe('Otro músculo'));
+});
+
+describe('equipmentKind', () => {
+  it('respeta lo que eligió el entrenador aunque el nombre diga otra cosa', () => {
+    expect(equipmentKind([equipmentTag('other')], 'Press (con mancuernas)')).toBe('other');
+    expect(equipmentKind([equipmentTag('none')], 'Sentadilla con barra')).toBe('none');
+    expect(equipmentKind(['dumbbell'], 'Press')).toBe('dumbbell');
+  });
 });

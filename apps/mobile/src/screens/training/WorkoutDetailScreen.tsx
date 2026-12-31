@@ -4,16 +4,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { cardioSportLabel, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
+import { DEFAULT_INTERVAL_SECONDS, cardioSportLabel, intervalBlocks, intervalSeconds, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
 import { layout, radius, spacing, Colors, useThemedStyles, useTheme } from '../../theme';
 import {
   AppText,
+  BottomSheet,
   Button,
   CardSkeleton,
   EmptyState,
   ErrorState,
   IconButton,
 } from '../../components/common';
+import { formatClock } from '../../lib/trainingIntervals';
 import { formatExercisePrescription } from '../../lib/trainingExercise';
 import { supersetLabels } from '../../lib/trainingSession';
 import { localizedExercise } from '../../lib/exerciseI18n';
@@ -61,6 +63,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
 
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
   const [starting, setStarting] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
   // Al volver de editar la rutina también.
   useFocusEffect(useCallback(() => { void loadWorkoutDetail(workoutId); }, [workoutId, loadWorkoutDetail]));
@@ -74,14 +77,19 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
     () => supersetLabels((detail?.exercises ?? []).map((e) => ({ id: e.id, group: e.superset_group })), t.training.superset),
     [detail?.exercises, t],
   );
+  const isInterval = detail?.format === 'interval';
+  const blocks = useMemo(() => (isInterval ? intervalBlocks(detail?.exercises ?? []) : []), [isInterval, detail?.exercises]);
+  const circuits = blocks.filter((block) => block.rounds !== null).length;
   const cardioReady = cardioPlan != null && cardioPlan.steps.length > 0;
   const isCustom = detail != null && isCustomWorkout(detail, userId);
 
   const headerMetaLine = detail
     ? [
-        t.training[`type_${detail.workout_type}`],
-        !isCardio && detail.duration_min != null ? i18n(t.training.duration_min, { n: detail.duration_min }) : null,
-        isCardio ? null : detail.blocks === 1
+        isInterval ? t.training.type_interval : t.training[`type_${detail.workout_type}`],
+        isInterval && blocks.length > 0 ? i18n(t.training.duration_min, { n: Math.max(1, Math.round(intervalSeconds(detail.exercises) / 60)) }) : null,
+        !isCardio && !isInterval && detail.duration_min != null ? i18n(t.training.duration_min, { n: detail.duration_min }) : null,
+        isInterval && circuits > 0 ? (circuits === 1 ? t.training.interval_circuit : i18n(t.training.interval_circuits, { n: circuits })) : null,
+        isCardio || isInterval ? null : detail.blocks === 1
           ? i18n(t.training.blocks_label, { n: 1 })
           : i18n(t.training.blocks_label_plural, { n: detail.blocks }),
         detail.calories_est != null ? i18n(t.training.calories_est, { n: detail.calories_est }) : null,
@@ -117,26 +125,9 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
   }, [detail, isResume, begin, openSession, guard]);
 
   const renderExercise = ({ item, index }: { item: ExerciseItem; index: number }) => {
-    // Fila de descanso (rutinas de intervalos): no tiene ejercicio asociado.
-    if (item.kind === 'rest') {
-      return (
-        <View style={[styles.exerciseRow, styles.restRow]}>
-          <View style={styles.exerciseIndex}>
-            <Ionicons name="cafe-outline" size={18} color={colors.text.secondary} />
-          </View>
-          <View style={styles.exerciseInfo}>
-            <AppText variant="body14SemiBold" color={colors.text.primary}>{t.training.type_descanso}</AppText>
-            <AppText variant="body12" color={colors.text.secondary}>{item.duration_seconds ?? 0} s</AppText>
-          </View>
-        </View>
-      );
-    }
     const ex = item.exercise;
     const exName = ex ? (localizedExercise(ex, language).name ?? ex.name) : t.training.exercise_word;
-    // En intervalos el ejercicio se carga por tiempo, no por series/reps.
-    const prescription = detail?.format === 'interval'
-      ? `${item.duration_seconds ?? 0} s${item.circuit_group ? ` · ${i18n(t.training.circuit, { n: item.circuit_rounds ?? 1 })}` : ''}`
-      : formatExercisePrescription(item);
+    const prescription = formatExercisePrescription(item);
     return (
       <Pressable
         accessibilityRole="button"
@@ -171,6 +162,44 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
           {item.notes ? <AppText variant="body12" color={colors.text.tertiary}>{item.notes}</AppText> : null}
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.text.tertiary} />
+      </Pressable>
+    );
+  };
+
+  const renderIntervalItem = (item: ExerciseItem) => {
+    const time = `${item.duration_seconds ?? DEFAULT_INTERVAL_SECONDS} s`;
+    if (item.kind === 'rest') {
+      return (
+        <View key={item.id} style={styles.intervalRest}>
+          <Ionicons name="pause" size={14} color={colors.text.tertiary} style={styles.intervalRestIcon} />
+          <AppText variant="body14" color={colors.text.tertiary} style={styles.exerciseInfo}>{t.training.type_descanso}</AppText>
+          <AppText variant="body14" color={colors.text.tertiary} style={styles.time}>{time}</AppText>
+        </View>
+      );
+    }
+    const ex = item.exercise;
+    const name = ex ? (localizedExercise(ex, language).name ?? ex.name) : t.training.exercise_word;
+    return (
+      <Pressable
+        key={item.id}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${time}`}
+        onPress={() => setSelectedExercise(item)}
+        style={({ pressed }) => [styles.intervalRow, pressed && styles.pressed]}
+      >
+        <ExerciseIcon
+          icon="barbell-outline"
+          size={48}
+          imageUrl={ex?.image_url}
+          externalSource={ex?.external_source}
+          bodyPart={ex?.body_part}
+          targetMuscle={ex?.target_muscles?.[0]}
+        />
+        <View style={styles.exerciseInfo}>
+          <AppText variant="body14SemiBold" color={colors.text.primary} numberOfLines={2}>{name}</AppText>
+          {item.notes ? <AppText variant="body12" color={colors.text.secondary}>{item.notes}</AppText> : null}
+        </View>
+        <AppText variant="body14Medium" color={colors.text.primary} style={styles.time}>{time}</AppText>
       </Pressable>
     );
   };
@@ -217,6 +246,27 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
       );
     }
 
+    if (isInterval && blocks.length > 0) {
+      return (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.listContent, styles.intervalContent, { paddingBottom: scrollBottom }]}>
+          {blocks.map((block, blockIndex) => (
+            <View key={block.items[0]?.id ?? blockIndex}>
+              {block.rounds !== null ? (
+                <View style={styles.circuitHead}>
+                  <Ionicons name="repeat" size={16} color={colors.primary.text} />
+                  <AppText variant="body14SemiBold" color={colors.text.primary} style={styles.exerciseInfo}>
+                    {i18n(t.training.interval_rounds, { n: block.rounds })}
+                  </AppText>
+                  <AppText variant="body13" color={colors.text.tertiary} style={styles.time}>{formatClock(block.seconds)}</AppText>
+                </View>
+              ) : null}
+              <View style={block.rounds !== null ? styles.circuit : undefined}>{block.items.map(renderIntervalItem)}</View>
+            </View>
+          ))}
+        </ScrollView>
+      );
+    }
+
     return (
       <FlatList
         data={detail.exercises}
@@ -227,7 +277,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <AppText variant="caps12" color={colors.text.tertiary} style={styles.listTitle}>
-            {i18n(t.training.exercises_count, { n: detail.exercises.filter((e) => e.kind !== 'rest').length })}
+            {i18n(t.training.exercises_count, { n: detail.exercises.length })}
           </AppText>
         }
         ListEmptyComponent={
@@ -267,9 +317,9 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
                 </AppText>
               ) : null}
               {detail.notes ? (
-                <AppText variant="body12" color={colors.text.tertiary} numberOfLines={5}>
-                  {detail.notes}
-                </AppText>
+                <Pressable accessibilityRole="button" accessibilityHint={t.training.workout_note} onPress={() => setNoteOpen(true)}>
+                  <AppText variant="body13" color={colors.text.secondary} numberOfLines={3}>{detail.notes}</AppText>
+                </Pressable>
               ) : null}
             </View>
           ) : null}
@@ -305,11 +355,18 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
         </View>
       ) : null}
 
+      <BottomSheet visible={noteOpen} onClose={() => setNoteOpen(false)} title={t.training.workout_note}>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <AppText variant="body16" color={colors.text.primary} selectable>{detail?.notes?.trim()}</AppText>
+        </ScrollView>
+      </BottomSheet>
+
       <ExerciseDetail
         visible={selectedExercise !== null}
         onClose={() => setSelectedExercise(null)}
         exerciseId={selectedExercise?.exercise?.id ?? null}
-        subtitle={selectedExercise ? formatExercisePrescription(selectedExercise) : undefined}
+        subtitle={!selectedExercise ? undefined
+          : isInterval ? `${selectedExercise.duration_seconds ?? DEFAULT_INTERVAL_SECONDS} s` : formatExercisePrescription(selectedExercise)}
         fallback={
           selectedExercise?.exercise
             ? {
@@ -356,7 +413,13 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     width: 20,
     alignItems: 'center',
   },
-  restRow: { backgroundColor: colors.surface.elevated, borderStyle: 'dashed' },
+  time: { fontVariant: ['tabular-nums'] },
+  intervalContent: { gap: spacing.sm, paddingTop: spacing.xs },
+  intervalRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
+  intervalRest: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
+  intervalRestIcon: { width: 48, textAlign: 'center' },
+  circuitHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
+  circuit: { paddingLeft: spacing.sm, borderLeftWidth: 2, borderLeftColor: colors.primary.default },
   pressed: { opacity: 0.8 },
   exerciseInfo: { flex: 1 },
   footer: {

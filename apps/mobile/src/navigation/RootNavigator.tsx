@@ -10,6 +10,7 @@ import { useTrainingStore } from '../stores/trainingStore';
 import { AuthLoadingOverlay } from '../components/common';
 import type { MainTabsParamList, RootStackParamList } from '../types/navigation';
 import { TabBar } from './TabBar';
+import { TabReloading } from '../components/common/TabReloading';
 import { AddMenuOverlay } from './AddMenuOverlay';
 import { TrophyCelebrationOverlay } from '../components/achievements/TrophyCelebrationOverlay';
 import { AuthStack, HomeStack, MentoriaWaitStack, NutritionStack, ProfileStack, TrainingStack } from './stacks';
@@ -65,6 +66,7 @@ function MainTabs(): React.JSX.Element {
         <Tabs.Screen name="ProfileTab" component={ProfileStack} />
       </Tabs.Navigator>
       <AddMenuOverlay />
+      <TabReloading />
       <TrophyCelebrationOverlay />
     </>
   );

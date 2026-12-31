@@ -14,6 +14,8 @@ public struct ResetFitnessWorkoutAttributes: ActivityAttributes {
     public var exerciseSetCount: Int
     public var weightKg: Double?
     public var reps: Int?
+    /// JPEG chico del ejercicio. Va dentro del estado (máximo 4 KB en total): el widget no puede leer archivos de la app.
+    public var image: Data?
 
     public init(
       completed: Int,
@@ -22,7 +24,8 @@ public struct ResetFitnessWorkoutAttributes: ActivityAttributes {
       currentSet: Int,
       exerciseSetCount: Int,
       weightKg: Double?,
-      reps: Int?
+      reps: Int?,
+      image: Data? = nil
     ) {
       self.completed = completed
       self.total = total
@@ -31,6 +34,7 @@ public struct ResetFitnessWorkoutAttributes: ActivityAttributes {
       self.exerciseSetCount = exerciseSetCount
       self.weightKg = weightKg
       self.reps = reps
+      self.image = image
     }
   }
 

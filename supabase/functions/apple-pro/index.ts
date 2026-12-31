@@ -1,5 +1,5 @@
 // Edge Function: apple-pro
-// Reset Pro pagado en el iPhone con la compra dentro de la app.
+// ResetPro pagado en el iPhone con la compra dentro de la app.
 // No se confía en lo que manda el teléfono ni en el aviso que llega: con el id de la
 // transacción se le pregunta a Apple y se guarda lo que Apple responde.
 //

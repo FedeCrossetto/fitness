@@ -104,15 +104,13 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
     setActionsMealType(null);
   }, [canEditDay]);
 
-  const onRefresh = useCallback(async () => {
-    if (!userId) return;
-    setRefreshing(true);
-    await Promise.all([loadDay(userId, activeDate), loadMyFoods(userId), loadPlan(userId)]);
-    setRefreshing(false);
+  const reload = useCallback(async () => {
+    if (userId) await Promise.all([loadDay(userId, activeDate), loadMyFoods(userId), loadPlan(userId)]);
   }, [userId, activeDate, loadDay, loadMyFoods, loadPlan]);
+  const onRefresh = () => { setRefreshing(true); void reload().finally(() => setRefreshing(false)); };
 
   const scroller = useRef<ScrollView>(null);
-  useTabReselect('NutritionTab', scroller, () => void onRefresh());
+  useTabReselect('NutritionTab', scroller, reload);
 
   const hasOffData = dayMeals.some((m) => m.openfoodfacts_code !== null);
   const showSkeletons = loading && dayMeals.length === 0;
@@ -179,7 +177,7 @@ export function MealsDayScreen({ navigation, route }: Props): React.JSX.Element 
           paddingHorizontal: layout.screenPadding,
         }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary.default} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary.default} />
         }
         showsVerticalScrollIndicator={false}
       >

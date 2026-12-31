@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
+import { Easing, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Colors, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { todayISO } from '../../lib/dates';
 import { hapticSelect } from '../../lib/haptics';
@@ -10,7 +11,7 @@ import { getTrophyStats } from '../../services/trophies';
 import { useTranslation } from '../../stores/i18nStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { DailyGoalRow } from '../../types/database';
-import { SpinningAward } from '../achievements/SpinningAward';
+import { GLINT_GRID, SpinningAward } from '../achievements/SpinningAward';
 import { AppText } from '../common';
 import { goalTitle } from '../goals/goalMeta';
 
@@ -21,6 +22,7 @@ export function DayComplete({ goals, workoutName }: { goals: DailyGoalRow[]; wor
   const { t, i18n } = useTranslation();
   const [streak, setStreak] = useState(0);
   const [play, setPlay] = useState(0);
+  const glint = useSharedValue(-1);
   const spun = useRef<string | null>(null);
   const userId = goals[0]?.user_id;
 
@@ -30,8 +32,10 @@ export function DayComplete({ goals, workoutName }: { goals: DailyGoalRow[]; wor
     void getTrophyStats(userId).then((stats) => { if (live) setStreak(stats.currentStreak); }).catch(() => undefined);
     // Gira una vez por día, no cada vez que se vuelve al inicio.
     if (spun.current !== todayISO()) { spun.current = todayISO(); setPlay((n) => n + 1); }
+    // Cada vez que se vuelve, solo una luz que cruza la copa.
+    glint.set(-1); glint.set(withDelay(2100, withTiming(GLINT_GRID * GLINT_GRID, { duration: 1100, easing: Easing.inOut(Easing.quad) })));
     return () => { live = false; };
-  }, [userId]));
+  }, [userId, glint]));
 
   return (
     <Pressable
@@ -42,7 +46,7 @@ export function DayComplete({ goals, workoutName }: { goals: DailyGoalRow[]; wor
     >
       <LinearGradient colors={['rgba(255,200,61,0.20)', 'rgba(255,200,61,0.03)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.9 }} style={StyleSheet.absoluteFill} />
       <View style={styles.top}>
-        <SpinningAward size={84} play={play} turns={1.5} duration={1700} delay={250} />
+        <SpinningAward size={84} play={play} turns={1.5} duration={1700} delay={250} glint={glint} />
         <View style={styles.words}>
           <AppText variant="h3" color={colors.text.primary}>{t.achievements.celebrate_title}</AppText>
           <AppText variant="body14" color={colors.text.secondary}>{t.achievements.day_done_sub}</AppText>

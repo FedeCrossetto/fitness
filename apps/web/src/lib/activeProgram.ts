@@ -1,3 +1,5 @@
+import { phaseIndexOn, phaseStarts } from '@reset-fitness/shared';
+
 /** Fechas de `programs` son `date` (YYYY-MM-DD) — parsearlas con `new Date(iso)`
  * las lee como UTC medianoche y se corren un día en zonas UTC-negativas
  * (Argentina). Todo el módulo trabaja en fecha LOCAL. */
@@ -51,6 +53,11 @@ export function resolveActiveProgramKey(programs: ProgramForResolve[]): string |
     .filter((p) => !p.archived_at && !p.start_date)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return unscheduled[0]?.program_key ?? null;
+}
+
+/** La etapa que está haciendo el alumno hoy; si el programa no tiene fechas, la primera. */
+export function currentPhase<T extends { duration_weeks: number | null }>(phases: T[], programStart: string | null): T | null {
+  return phases[phaseIndexOn(phaseStarts(phases, programStart), todayIso()) ?? 0] ?? null;
 }
 
 /** "Vigente" = no archivado y no ya terminado (agendado con fecha pasada).

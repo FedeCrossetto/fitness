@@ -18,15 +18,18 @@ struct ResetFitnessWorkoutLiveActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text("Entrenamiento")
-              .font(.caption2)
-              .foregroundStyle(.white.opacity(0.55))
-            Text(context.state.exerciseName)
-              .font(.caption)
-              .fontWeight(.semibold)
-              .lineLimit(1)
-              .foregroundStyle(.white)
+          HStack(spacing: 8) {
+            ExercisePicture(data: context.state.image, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+              Text("Entrenamiento")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.55))
+              Text(context.state.exerciseName)
+                .font(.caption)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+            }
           }
         }
         DynamicIslandExpandedRegion(.trailing) {
@@ -48,16 +51,21 @@ struct ResetFitnessWorkoutLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        Image(systemName: "figure.strengthtraining.traditional")
-          .foregroundStyle(.white)
+        ExercisePicture(data: context.state.image, size: 24)
       } compactTrailing: {
-        ElapsedMinutesText(startedAt: context.attributes.startedAt)
-          .monospacedDigit()
-          .foregroundStyle(.white)
-          .frame(maxWidth: 44)
+        // La serie en curso y cuántas son, como 1/2.
+        Group {
+          if context.state.exerciseSetCount > 0 {
+            Text("\(context.state.currentSet)/\(context.state.exerciseSetCount)")
+          } else {
+            ElapsedMinutesText(startedAt: context.attributes.startedAt)
+          }
+        }
+        .font(.subheadline.weight(.medium))
+        .monospacedDigit()
+        .foregroundStyle(.white)
       } minimal: {
-        Image(systemName: "figure.strengthtraining.traditional")
-          .foregroundStyle(.white)
+        ExercisePicture(data: context.state.image, size: 24)
       }
     }
   }
@@ -85,7 +93,7 @@ private struct LockScreenView: View {
       }
 
       HStack(spacing: 12) {
-        ExerciseThumbnail()
+        ExercisePicture(data: context.state.image, size: 48)
         VStack(alignment: .leading, spacing: 3) {
           Text(context.state.exerciseName)
             .font(.headline)
@@ -125,15 +133,24 @@ private struct BrandMark: View {
   }
 }
 
-private struct ExerciseThumbnail: View {
+/// La imagen del ejercicio en curso, o una figura si no tiene.
+private struct ExercisePicture: View {
+  let data: Data?
+  let size: CGFloat
+
   var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(.white.opacity(0.10))
-        .frame(width: 48, height: 48)
+    if let data, let picture = UIImage(data: data) {
+      Image(uiImage: picture)
+        .resizable()
+        .scaledToFill()
+        .frame(width: size, height: size)
+        .background(Color.white)
+        .clipShape(Circle())
+    } else {
       Image(systemName: "figure.strengthtraining.traditional")
-        .font(.system(size: 22, weight: .medium))
-        .foregroundStyle(.white.opacity(0.85))
+        .font(.system(size: size * 0.6, weight: .medium))
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
     }
   }
 }

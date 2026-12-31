@@ -83,6 +83,7 @@ export function resolveLiveActivityFocus(session: ActiveSession): {
   exerciseSetCount: number;
   weightKg: number | null;
   reps: number | null;
+  imageUrl: string | null;
 } {
   const fallback = {
     exerciseName: session.workoutTitle,
@@ -90,6 +91,7 @@ export function resolveLiveActivityFocus(session: ActiveSession): {
     exerciseSetCount: 0,
     weightKg: null as number | null,
     reps: null as number | null,
+    imageUrl: null as string | null,
   };
   if (session.exercises.length === 0) return fallback;
 
@@ -100,7 +102,7 @@ export function resolveLiveActivityFocus(session: ActiveSession): {
     exercise.sets.find((item) => !item.completed)
     ?? exercise.sets[exercise.sets.length - 1];
 
-  if (!set) return { ...fallback, exerciseName: exercise.exerciseName, exerciseSetCount: exercise.sets.length };
+  if (!set) return { ...fallback, exerciseName: exercise.exerciseName, exerciseSetCount: exercise.sets.length, imageUrl: exercise.imageUrl };
 
   return {
     exerciseName: exercise.exerciseName,
@@ -108,6 +110,7 @@ export function resolveLiveActivityFocus(session: ActiveSession): {
     exerciseSetCount: exercise.sets.length,
     weightKg: set.weightKg ?? exercise.targetWeightKg,
     reps: set.reps,
+    imageUrl: exercise.imageUrl,
   };
 }
 

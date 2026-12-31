@@ -1,6 +1,6 @@
-# Reset Pro con Apple
+# ResetPro con Apple
 
-Reset Pro es una suscripción de Apple, como las de Strava o Hevy: Face ID y el medio de
+ResetPro es una suscripción de Apple, como las de Strava o Hevy: Face ID y el medio de
 pago que la persona ya tiene en su cuenta. No se vende por Mercado Pago ni desde Android o
 la web. Hasta que estén los productos y las claves de abajo, el botón de compra queda
 apagado.
@@ -12,7 +12,7 @@ comprar: el App Store solo funciona en una versión compilada de la app.
 
 1. **Business → Agreements**: firmar el acuerdo *Paid Apps* y completar los datos
    bancarios e impositivos. Sin esto Apple no devuelve los productos.
-2. **Tu app → Subscriptions**: crear el grupo `Reset Pro` con dos suscripciones, en este
+2. **Tu app → Subscriptions**: crear el grupo `ResetPro` con dos suscripciones, en este
    orden (el anual arriba, así pasar de mensual a anual se aplica en el momento):
 
    | Nivel | Product ID | Duración | Precio |

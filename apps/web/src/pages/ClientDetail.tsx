@@ -1187,7 +1187,7 @@ function BillingTab({
           <div style={{ padding: 20 }}><Spinner /></div>
         ) : charges.length === 0 ? (
           <div className="empty-state">
-            <div className="t">{subscription?.apple_original_id ? 'Paga Reset Pro en el App Store' : 'Todavía no hay cobros registrados'}</div>
+            <div className="t">{subscription?.apple_original_id ? 'Paga ResetPro en el App Store' : 'Todavía no hay cobros registrados'}</div>
             <p className="muted" style={{ margin: 0 }}>
               {subscription?.apple_original_id
                 ? 'Esos cobros los hace Apple: se ven en App Store Connect.'

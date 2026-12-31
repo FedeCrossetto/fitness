@@ -1,19 +1,20 @@
 import { useState } from 'react';
-import { getExercise3dModel, EQUIPMENT_LABELS, equipmentKind } from '@reset-fitness/shared';
+import { getExercise3dModel, EQUIPMENT_LABELS, equipmentKind, exerciseVideo } from '@reset-fitness/shared';
 import type { ExerciseRow } from '@reset-fitness/shared/types/database';
 import { Exercise3DView } from '@/components/Exercise3DView';
+import { ExerciseVideoPlayer } from '@/components/ExerciseVideoPlayer';
 import { DumbbellIcon } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localizedExercise } from '@/lib/exerciseI18n';
 
-const L = {
-  es: { detail: 'Detalle del ejercicio', equipment: 'Equipo:', muscle: 'Grupo muscular principal:', type: 'Tipo de ejercicio:', instructions: 'Instrucciones', noInstr: 'Este ejercicio no tiene instrucciones cargadas.', attachment: 'Adjunto', watch: 'Ver video', noAttachment: 'No hay adjunto', edit: 'Editar ejercicio', close: 'Cerrar' },
-  en: { detail: 'Exercise Details', equipment: 'Equipment:', muscle: 'Primary Muscle Group:', type: 'Exercise Type:', instructions: 'Instructions', noInstr: 'This exercise has no instructions yet.', attachment: 'Attachment', watch: 'Watch video', noAttachment: 'No attachment', edit: 'Edit exercise', close: 'Close' },
+const L: Record<'es' | 'en', Record<'detail' | 'equipment' | 'muscle' | 'type' | 'instructions' | 'noInstr' | 'edit' | 'close', string> & { types: Record<string, string> }> = {
+  es: { detail: 'Detalle del ejercicio', equipment: 'Equipo:', muscle: 'Grupo muscular principal:', type: 'Tipo de ejercicio:', instructions: 'Instrucciones', noInstr: 'Este ejercicio no tiene instrucciones cargadas.', edit: 'Editar ejercicio', close: 'Cerrar', types: { fuerza: 'Fuerza', cardio: 'Cardio', movilidad: 'Movilidad' } },
+  en: { detail: 'Exercise Details', equipment: 'Equipment:', muscle: 'Primary Muscle Group:', type: 'Exercise Type:', instructions: 'Instructions', noInstr: 'This exercise has no instructions yet.', edit: 'Edit exercise', close: 'Close', types: { fuerza: 'Strength', cardio: 'Cardio', movilidad: 'Mobility' } },
 };
 
 /** Detalle de un ejercicio — mismo layout que app.hevycoach.com:
  * panel izquierdo (imagen + equipo/músculo/tipo) y panel derecho
- * (instrucciones numeradas + adjunto). Bilingüe: elige el idioma según la
+ * (video del entrenador + instrucciones numeradas). Bilingüe: elige el idioma según la
  * configuración del coach. Reutilizado desde la Librería y el editor de rutina. */
 export function ExerciseDetailModal({
   exercise,
@@ -31,7 +32,8 @@ export function ExerciseDetailModal({
   const model3d = failed3d ? null : getExercise3dModel(exercise.metadata);
   const equipment = EQUIPMENT_LABELS[equipmentKind(exercise.equipment, exercise.name)][language];
   const primaryMuscle = loc.muscle;
-  const exerciseType = exercise.exercise_type ?? '—';
+  const exerciseType = t.types[exercise.exercise_type ?? ''] ?? t.types.fuerza;
+  const video = exerciseVideo(exercise.video_url);
   const steps = loc.instructions;
 
   return (
@@ -39,7 +41,7 @@ export function ExerciseDetailModal({
       <div className="exdetail-modal" onClick={(e) => e.stopPropagation()}>
         <div className="exdetail-left">
           <h2 className="exdetail-title">{loc.name}</h2>
-          <div className="exdetail-img">
+          {(model3d || !video) && <div className="exdetail-img">
             {model3d ? (
               <Exercise3DView model={model3d} title={loc.name} onError={() => setFailed3d(true)} />
             ) : exercise.image_url ? (
@@ -47,7 +49,7 @@ export function ExerciseDetailModal({
             ) : (
               <DumbbellIcon size={48} />
             )}
-          </div>
+          </div>}
           <div className="exdetail-meta">
             <div><span className="k">{t.equipment} </span><span className="v">{equipment}</span></div>
             <div><span className="k">{t.muscle}</span></div>
@@ -63,6 +65,7 @@ export function ExerciseDetailModal({
             <button type="button" className="exdetail-close-x" onClick={onClose} aria-label={t.close}>✕</button>
           </div>
           <div className="exdetail-body">
+            {video && exercise.video_url && <ExerciseVideoPlayer videoUrl={exercise.video_url} poster={exercise.image_url} title={loc.name} />}
             <div className="exdetail-section-title">{t.instructions}</div>
             {steps.length > 0 ? (
               steps.map((step, i) => (
@@ -74,16 +77,6 @@ export function ExerciseDetailModal({
             ) : (
               <p className="muted" style={{ margin: '4px 0 20px' }}>{t.noInstr}</p>
             )}
-
-            <div className="exdetail-section-title" style={{ marginTop: 22 }}>{t.attachment}</div>
-            <div className="exdetail-attach">
-              <span className="exdetail-attach-ico">▷</span>
-              {exercise.video_url ? (
-                <a href={exercise.video_url} target="_blank" rel="noreferrer" style={{ color: 'var(--text-secondary)' }}>{t.watch}</a>
-              ) : (
-                <span>{t.noAttachment}</span>
-              )}
-            </div>
           </div>
         </div>
 

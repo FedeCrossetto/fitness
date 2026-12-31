@@ -25,11 +25,11 @@ const REST_OPTIONS: [number, string][] = [
 // RPE objetivo — mismos valores que Hevy (6 a 10 en pasos de 0.5).
 const RPE_OPTIONS = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
-type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'target_muscles' | 'equipment' | 'metadata'>;
+type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'target_muscles' | 'equipment' | 'metadata'> & { trainer_id?: string | null };
 type WorkoutExerciseWithExercise = WorkoutExerciseRow & { exercise: CatalogExercise | null };
 type DayWithWorkout = TrainingDayRow & {
   workout: (WorkoutRow & { exercises: WorkoutExerciseWithExercise[] }) | null;
-  phase: Pick<TrainingPhaseRow, 'program_key'> | null;
+  phase: Pick<TrainingPhaseRow, 'id' | 'program_key'> | null;
 };
 
 /** Editor de rutina de pantalla completa — título/nota + tabla de sets/reps/kg
@@ -72,7 +72,7 @@ export function RoutineEditorPage(): React.JSX.Element {
     try {
       const { data, error: dErr } = await supabase
         .from('training_days')
-        .select('*, workout:workouts(*, exercises:workout_exercises(sort_order, *, exercise:exercises(id, name, image_url, target_muscles, equipment, metadata))), phase:training_phases(program_key)')
+        .select('*, workout:workouts(*, exercises:workout_exercises(sort_order, *, exercise:exercises(id, name, image_url, target_muscles, equipment, metadata))), phase:training_phases(id, program_key)')
         .eq('id', id)
         .maybeSingle();
       if (dErr) throw dErr;
@@ -333,7 +333,7 @@ export function RoutineEditorPage(): React.JSX.Element {
   // Candidatos para armar un circuito: los ejercicios (no descansos) de la rutina.
   const circuitCandidates = exercises.filter((e) => e.kind !== 'rest');
 
-  const backTo = programId ? `/programs/${programId}` : '/programs';
+  const backTo = programId ? `/programs/${programId}?etapa=${day.phase?.id ?? ''}` : '/programs';
 
   return (
     <div>
@@ -634,9 +634,9 @@ function CircuitBox({
             onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
             onBlur={() => { const n = Number(draft); if (n >= 1 && n !== rounds) onRoundsChange(n); else setDraft(String(rounds)); }}
           />
-          <span>rondas</span>
+          <span>vueltas</span>
         </div>
-        <button type="button" className="circuit-ungroup" onClick={onUngroup}>Ungroup</button>
+        <button type="button" className="circuit-ungroup" onClick={onUngroup}>Desagrupar</button>
       </div>
       <div className="circuit-body">{children}</div>
     </div>
@@ -1028,13 +1028,14 @@ function ExercisePickerPanel({
   const [results, setResults] = useState<CatalogExercise[]>([]);
   const [loading, setLoading] = useState(true);
   const [equipment, setEquipment] = useState('');
+  const [source, setSource] = useState<'all' | 'mine' | 'reset'>('all');
   const [muscle, setMuscle] = useState('');
 
   // Cargamos todo una vez y filtramos en cliente (busca por nombre ES y EN).
   useEffect(() => {
     let active = true;
     void (async () => {
-      const data = await fetchExerciseCatalog<CatalogExercise>('id, name, image_url, target_muscles, equipment, metadata');
+      const data = await fetchExerciseCatalog<CatalogExercise>('id, name, image_url, target_muscles, equipment, metadata, trainer_id');
       if (!active) return;
       setResults(data);
       setLoading(false);
@@ -1047,16 +1048,22 @@ function ExercisePickerPanel({
       .map((ex) => ({ ex, loc: localizedExercise(ex, language) }))
       .filter(({ ex, loc }) =>
         matchesSearch(query, loc.name, ex.name) &&
+        (source === 'all' || (source === 'mine') === !!ex.trainer_id) &&
         (!equipment || equipmentKind(ex.equipment, ex.name) === equipment) &&
         (!muscle || (ex.target_muscles ?? []).includes(muscle)))
       .sort((a, b) => a.loc.name.localeCompare(b.loc.name));
-  }, [results, query, language, equipment, muscle]);
+  }, [results, query, language, source, equipment, muscle]);
 
   return (
     <div className="card summary-card">
       <div className="picker-head">
-        <button type="button" className="link-blue" onClick={() => navigate('/exercises')}>
-          <PlusIcon size={15} /> Ejercicio personalizado
+        <div className="picker-source" role="radiogroup" aria-label="Librería">
+          {([['all', 'Todos'], ['mine', 'Mis ejercicios'], ['reset', 'Reset']] as const).map(([value, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={source === value} className={source === value ? 'on' : ''} onClick={() => setSource(value)}>{label}</button>
+          ))}
+        </div>
+        <button type="button" className="link-blue" onClick={() => navigate('/exercises?seccion=mis')}>
+          <PlusIcon size={15} /> Nuevo
         </button>
       </div>
       <div className="picker-filters">

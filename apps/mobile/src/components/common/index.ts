@@ -17,6 +17,7 @@ export { NumberRow } from './NumberRow';
 export { PaysProTwice } from './PaysProTwice';
 export { Avatar } from './Avatar';
 export { HeaderAvatar } from './HeaderAvatar';
+export { MentoriaTag, MyAvatar } from './MyAvatar';
 export { SegmentedTabs } from './SegmentedTabs';
 export { BottomSheet } from './BottomSheet';
 export { EmptyState } from './EmptyState';

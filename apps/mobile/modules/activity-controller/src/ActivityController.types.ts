@@ -4,6 +4,8 @@ export type LiveActivitySetState = {
   exerciseSetCount: number;
   weightKg: number | null;
   reps: number | null;
+  /** Archivo local con la imagen del ejercicio. */
+  imageUri: string | null;
 };
 
 export type StartLiveActivityParams = LiveActivitySetState & {

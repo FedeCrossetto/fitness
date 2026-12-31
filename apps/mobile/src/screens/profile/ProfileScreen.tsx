@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { yearReviewFor } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
-import { AppText, Avatar, IconButton } from '../../components/common';
+import { AppText, IconButton, MentoriaTag, MyAvatar } from '../../components/common';
 import { TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { CommunityCard } from '../../components/community/CommunityCard';
 import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
@@ -50,9 +50,10 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
     await Promise.all([loadMe(), getTrophyStats(userId).then(setTrophies).catch(() => undefined)]);
   }, [userId, loadMe]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  const onRefresh = () => { setRefreshing(true); void Promise.all([load(), feed.refresh(), reloadCommunity()]).finally(() => setRefreshing(false)); };
+  const reload = () => Promise.all([load(), feed.refresh(), reloadCommunity()]);
+  const onRefresh = () => { setRefreshing(true); void reload().finally(() => setRefreshing(false)); };
   const list = useRef<FlatList>(null);
-  useTabReselect('ProfileTab', list, onRefresh);
+  useTabReselect('ProfileTab', list, reload);
 
   const name = me?.name || profile?.full_name || '';
   const reviewYear = yearReviewFor(new Date());
@@ -69,9 +70,10 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
     <View style={styles.head}>
       <View style={styles.identity}>
         <Pressable accessibilityRole="button" accessibilityLabel={t.social.edit_profile} onPress={() => navigation.navigate('EditProfile')}>
-          <Avatar name={name} imageUrl={profile?.avatar_url ?? me?.avatar_url} size={76} />
+          <MyAvatar size={76} />
         </Pressable>
         <View style={styles.grow}>
+          <MentoriaTag />
           <AppText variant="h3" color={colors.text.primary} numberOfLines={1}>{name}</AppText>
           <ProfileCounters workouts={me?.workouts ?? 0} followers={me?.followers ?? 0} following={me?.following ?? 0} disabled={!me} onPress={(kind) => navigation.push('People', { kind })} />
         </View>

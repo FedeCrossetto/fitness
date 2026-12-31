@@ -8,6 +8,8 @@ interface AccessState {
   tier: AccessTier | null;
   /** Cuándo vence el plan: en ese momento hay que volver a preguntar. */
   until: string | null;
+  /** Mentoría 1-1: el plan más alto, con su distintivo. */
+  mentoria: boolean;
   refresh: (userId: string) => Promise<void>;
   /** Lo último que se supo, guardado en el teléfono. */
   restore: (userId: string) => Promise<void>;
@@ -16,10 +18,11 @@ interface AccessState {
 
 const cacheKey = (userId: string): string => `access:${userId}`;
 
-/** Qué incluye la cuenta: gratis, Reset Pro o plan con entrenador. Lo decide el servidor. */
+/** Qué incluye la cuenta: gratis, ResetPro o plan con entrenador. Lo decide el servidor. */
 export const useAccessStore = create<AccessState>((set, get) => ({
   tier: null,
   until: null,
+  mentoria: false,
   refresh: async (userId) => {
     const { data, error } = await supabase.rpc('my_access');
     if (error || !data) {
@@ -27,15 +30,15 @@ export const useAccessStore = create<AccessState>((set, get) => ({
       if (!get().tier) await get().restore(userId);
       return;
     }
-    const access = { tier: data.tier, until: data.until };
+    const access = { tier: data.tier, until: data.until, mentoria: data.mentoria === true };
     set(access);
     void writeCache(cacheKey(userId), access);
   },
   restore: async (userId) => {
-    const saved = await readCache<Pick<AccessState, 'tier' | 'until'>>(cacheKey(userId));
+    const saved = await readCache<Pick<AccessState, 'tier' | 'until' | 'mentoria'>>(cacheKey(userId));
     if (saved) set(saved);
   },
-  reset: () => set({ tier: null, until: null }),
+  reset: () => set({ tier: null, until: null, mentoria: false }),
 }));
 
 /** Tiene un plan con entrenador (o todavía no se sabe). */

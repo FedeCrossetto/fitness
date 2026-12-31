@@ -165,6 +165,8 @@ export interface ExerciseRow {
   video_url: string | null;
   instructions: string[] | null;
   metadata: Json;
+  /** Entrenador dueño del ejercicio; null = incluido en Reset. */
+  trainer_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -234,6 +236,8 @@ export interface TrainingPhaseRow {
   description: string | null;
   sort_order: number;
   is_active: boolean;
+  /** Semanas que dura la etapa; al terminar, el alumno pasa a la siguiente. */
+  duration_weeks: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -532,7 +536,7 @@ export interface PlanRow {
   name: string;
   description: string | null;
   price_ars: number;
-  /** Precio en dólares que muestra Reset Pro. null en los planes con entrenador. */
+  /** Precio en dólares que muestra ResetPro. null en los planes con entrenador. */
   price_usd: number | null;
   duration_days: number;
   /** 'base' | 'mentoria' | 'pro' son los tipos built-in con lógica propia (gating de
@@ -893,6 +897,8 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      get_my_program_start: { Args: { p_program_key: string }; Returns: string | null };
+      storage_used: { Args: Record<string, never>; Returns: number | null };
       update_goal_progress: {
         Args: { p_user_id: string; p_date: string; p_goal_type: string; p_current_value: number };
         Returns: { goal_id: string; was_completed: boolean; is_now_completed: boolean }[];
@@ -1004,7 +1010,7 @@ export interface Database {
         Returns: string | null;
       };
       drop_training_goal_if_rest: { Args: { p_date: string }; Returns: boolean };
-      my_access: { Args: Record<string, never>; Returns: { tier: AccessTier; until: string | null } };
+      my_access: { Args: Record<string, never>; Returns: { tier: AccessTier; until: string | null; mentoria: boolean } };
       continue_free: { Args: Record<string, never>; Returns: undefined };
       explore_programs: {
         Args: Record<string, never>;

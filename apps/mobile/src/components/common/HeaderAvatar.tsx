@@ -1,10 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
-import { Avatar } from './Avatar';
+import { MyAvatar } from './MyAvatar';
 import { useTranslation } from '../../stores/i18nStore';
-import { useAuthStore } from '../../stores/authStore';
-import { radius, useTheme } from '../../theme';
 import type { MainTabsParamList } from '../../types/navigation';
 
 interface HeaderAvatarProps {
@@ -14,8 +12,6 @@ interface HeaderAvatarProps {
 /** Avatar del usuario logueado con anillo de marca para headers de pantallas principales. */
 export function HeaderAvatar({ size = 44 }: HeaderAvatarProps): React.JSX.Element {
   const navigation = useNavigation<NavigationProp<MainTabsParamList>>();
-  const profile = useAuthStore((s) => s.profile);
-  const { colors } = useTheme();
   const { t } = useTranslation();
 
   return (
@@ -24,17 +20,7 @@ export function HeaderAvatar({ size = 44 }: HeaderAvatarProps): React.JSX.Elemen
       accessibilityRole="button"
       accessibilityLabel={t.nav.my_profile}
     >
-      <View style={[styles.ring, { borderColor: colors.primary.default }]}>
-        <Avatar name={profile?.full_name} imageUrl={profile?.avatar_url} size={size} />
-      </View>
+      <MyAvatar size={size} ring />
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  ring: {
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    padding: 2,
-  },
-});

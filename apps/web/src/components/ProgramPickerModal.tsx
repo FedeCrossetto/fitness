@@ -13,10 +13,11 @@ interface PhaseWithDays {
 
 /** "6 rutinas · Lun, Mar, Mié · 4 semanas" */
 function describeProgram(program: ProgramRow, phases: PhaseWithDays[]): string {
-  const days = phases.filter((p) => p.program_key === program.program_key).flatMap((p) => p.training_days)
-    .filter((d) => d.day_type !== 'descanso');
+  const own = phases.filter((p) => p.program_key === program.program_key);
+  const days = own.flatMap((p) => p.training_days).filter((d) => d.day_type !== 'descanso');
   const weekdays = [...new Set(days.map((d) => d.day_of_week).filter((d): d is number => d != null))].sort((a, b) => a - b);
   return [
+    own.length > 1 ? `${own.length} etapas` : '',
     days.length === 0 ? 'Sin rutinas' : `${days.length} rutina${days.length === 1 ? '' : 's'}`,
     weekdays.map((d) => WEEKDAYS_SHORT[d]).join(', '),
     program.duration_weeks ? `${program.duration_weeks} semanas` : '',

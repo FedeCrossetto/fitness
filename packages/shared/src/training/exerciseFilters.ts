@@ -28,10 +28,15 @@ const BY_WORD: [RegExp, EquipmentKind][] = [
   [/weighted/, 'other'],
 ];
 
+/** Cómo se guarda el equipo que eligió el entrenador: vale más que lo que diga el nombre. */
+export const equipmentTag = (kind: EquipmentKind): string => `kind:${kind}`;
+
 /** Con qué se hace: lo que el nombre en inglés aclara entre paréntesis, la etiqueta del catálogo o el resto del nombre. */
 export function equipmentKind(equipment: string[] | null | undefined, name: string): EquipmentKind {
   const find = (text: string) => BY_WORD.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
   const tags = equipment ?? [];
+  const chosen = EQUIPMENT_KINDS.find((kind) => tags.includes(equipmentTag(kind)));
+  if (chosen) return chosen;
   const tagged = find(/\(([^)]*)\)/.exec(name)?.[1] ?? '') ?? find(tags.join(' ')) ?? find(name);
   if (tagged) return tagged;
   // Una barra de dominadas o un banco no es "equipo" para quien filtra.

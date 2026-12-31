@@ -7,7 +7,7 @@ import type {
   ProgramRow,
   TrainingDayRow,
   WorkoutExerciseRow,
-  WorkoutRow,
+  WorkoutRow, TrainingPhaseRow,
 } from '@reset-fitness/shared/types/database';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,7 +18,8 @@ import { CardMenu } from '@/components/CardMenu';
 import { ProgramPickerModal } from '@/components/ProgramPickerModal';
 import { ConfirmDialog } from '@/components/ui';
 import { formatMoney } from '@/lib/planPricing';
-import { addDaysIso as addDays, fmtEsAr as fmt, isCurrentProgram, parseIsoDateLocal, resolveActiveProgramKey, todayIso } from '@/lib/activeProgram';
+import { intervalSummary } from '@/lib/intervalSummary';
+import { addDaysIso as addDays, currentPhase, fmtEsAr as fmt, isCurrentProgram, parseIsoDateLocal, resolveActiveProgramKey, todayIso } from '@/lib/activeProgram';
 
 type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'target_muscles' | 'metadata'>;
 type WorkoutExerciseWithExercise = WorkoutExerciseRow & { exercise: CatalogExercise | null };
@@ -42,6 +43,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
   const [programs, setPrograms] = useState<ProgramRow[]>([]);
   const [purchases, setPurchases] = useState<ProgramPurchaseRow[]>([]);
   const [days, setDays] = useState<DayWithWorkout[]>([]);
+  const [phaseLabel, setPhaseLabel] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -102,8 +104,11 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
     if (!active) { setDays([]); return; }
     void (async () => {
       const { data: phaseRows } = await supabase
-        .from('training_phases').select('id').eq('program_key', active.program_key).order('sort_order').limit(1);
-      const phaseId = ((phaseRows as { id: string }[] | null) ?? [])[0]?.id;
+        .from('training_phases').select('id, name, duration_weeks').eq('program_key', active.program_key).order('sort_order');
+      const phases = (phaseRows as Pick<TrainingPhaseRow, 'id' | 'name' | 'duration_weeks'>[] | null) ?? [];
+      const phase = currentPhase(phases, active.start_date);
+      const phaseId = phase?.id;
+      setPhaseLabel(phase && phases.length > 1 ? `${phase.name} (${phases.indexOf(phase) + 1} de ${phases.length})` : null);
       if (!phaseId) { setDays([]); return; }
       const { data: dayRows } = await supabase
         .from('training_days')
@@ -215,7 +220,7 @@ export function ClientProgramPanel({ clientId }: { clientId: string }): React.JS
       {active && (
         <ActiveCard
           program={active}
-          weekInfo={weekInfo}
+          weekInfo={[phaseLabel, weekInfo].filter(Boolean).join(' · ') || null}
           days={days}
           language={language}
           onEdit={() => navigate(`/programs/${active.id}`)}
@@ -333,10 +338,10 @@ function describeDay(d: DayWithWorkout, language: 'es' | 'en'): string {
   }
   const items = w.exercises.filter((we) => we.kind !== 'rest');
   if (items.length === 0) return 'Rutina sin ejercicios todavía';
-  return items.map((we) => {
-    const name = we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio';
-    return w.format === 'interval' ? `${we.duration_seconds ?? 0}s ${name}` : `${we.sets ?? 1} × ${name}`;
-  }).join(', ');
+  const nameOf = (we: (typeof items)[number]) => (we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio');
+  if (w.format !== 'interval') return items.map((we) => `${we.sets ?? 1} × ${nameOf(we)}`).join(', ');
+  const names = [...new Set(items.map(nameOf))];
+  return `${intervalSummary(w.exercises)}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` y ${names.length - 8} más` : ''}`;
 }
 
 function rank(tag?: string): number {

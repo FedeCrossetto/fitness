@@ -54,6 +54,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
 
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const [programs, setPrograms] = useState<MyProgram[]>([]);
   const [switching, setSwitching] = useState(false);
   const program = programs.find((item) => item.active);
@@ -68,7 +69,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   const onRefresh = () => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); };
   const scroller = useRef<ScrollView>(null);
-  useTabReselect('TrainingTab', scroller, onRefresh);
+  useTabReselect('TrainingTab', scroller, refresh);
   useEffect(() => { void loadProgram(); }, [programKey, loadProgram]);
   useEffect(() => { void loadStrava(); }, [loadStrava]);
 
@@ -128,7 +129,7 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
   const dayMeta = (day: Day): string => {
     const plan = day.workout?.format === 'cardio' ? parseCardioPlan(day.workout.cardio_plan) : null;
     const length = plan?.steps.length ? summarizeCardioPlan(plan, language) : day.workout?.duration_min != null ? `${day.workout.duration_min} min` : null;
-    return [t.training[`type_${day.day_type}`], length].filter(Boolean).join(' · ');
+    return [day.workout?.format === 'interval' ? t.training.type_interval : t.training[`type_${day.day_type}`], length].filter(Boolean).join(' · ');
   };
 
   const renderDay = (day: Day, index: number) => {
@@ -183,13 +184,19 @@ export function ProgramScreen({ navigation }: Props): React.JSX.Element {
                 key={item.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: item.id === phase.id }}
-                onPress={() => { hapticSelect(); setSelectedPhaseId(item.id); }}
+                onPress={() => { hapticSelect(); setNoteOpen(false); setSelectedPhaseId(item.id); }}
                 style={[styles.phase, item.id === phase.id && styles.phaseOn]}
               >
                 <AppText variant="body13SemiBold" color={item.id === phase.id ? colors.primary.onText : colors.text.primary}>{item.name}</AppText>
               </Pressable>
             ))}
           </ScrollView>
+        ) : null}
+
+        {phase.description?.trim() ? (
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: noteOpen }} onPress={() => { hapticSelect(); setNoteOpen(!noteOpen); }}>
+            <AppText variant="body14" color={colors.text.secondary} numberOfLines={noteOpen ? undefined : 3}>{phase.description.trim()}</AppText>
+          </Pressable>
         ) : null}
 
         {todayWorkout ? (

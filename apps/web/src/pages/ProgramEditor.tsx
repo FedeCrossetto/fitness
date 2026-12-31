@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { createDefaultCardioPlan, cardioEstimatedMinutes, parseCardioPlan, summarizeCardioPlan } from '@reset-fitness/shared';
+import { createDefaultCardioPlan, cardioEstimatedMinutes, parseCardioPlan, summarizeCardioPlan, intervalBlocks } from '@reset-fitness/shared';
 import type {
   ExerciseRow,
   Json,
@@ -22,6 +22,7 @@ import { CardioProfile, CardioStepList } from '@/components/CardioPlanView';
 import { startSortableDrag } from '@/lib/sortableDrag';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localizedExercise } from '@/lib/exerciseI18n';
+import { intervalSummary } from '@/lib/intervalSummary';
 import { copyWorkout } from '@/lib/copyRoutine';
 
 type CatalogExercise = Pick<ExerciseRow, 'id' | 'name' | 'image_url' | 'target_muscles' | 'metadata'>;
@@ -46,9 +47,9 @@ export function ProgramEditorPage(): React.JSX.Element {
   const { language } = useTranslation();
 
   const [program, setProgram] = useState<ProgramRow | null>(null);
-  const [phaseId, setPhaseId] = useState<string | null>(null);
-  const [phaseName, setPhaseName] = useState('');
-  const [days, setDays] = useState<DayWithWorkout[]>([]);
+  const [phases, setPhases] = useState<TrainingPhaseRow[]>([]);
+  const [deletingPhase, setDeletingPhase] = useState(false);
+  const [allDays, setDays] = useState<DayWithWorkout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -75,28 +76,26 @@ export function ProgramEditorPage(): React.JSX.Element {
       setNoteDraft(p.note ?? '');
       setDurationDraft(p.duration_weeks ? String(p.duration_weeks) : '');
 
-      let { data: phaseRows } = await supabase
+      const { data: phaseRows } = await supabase
         .from('training_phases')
         .select('*')
         .eq('program_key', p.program_key)
-        .order('sort_order')
-        .limit(1);
-      let phase = ((phaseRows as TrainingPhaseRow[] | null) ?? [])[0];
-      if (!phase) {
+        .order('sort_order');
+      const phaseList = (phaseRows as TrainingPhaseRow[] | null) ?? [];
+      if (phaseList.length === 0) {
         const { data: created } = await supabase
           .from('training_phases')
           .insert({ program_key: p.program_key, trainer_id: trainerId, phase_number: 1, name: p.name, sort_order: 0, is_active: true })
           .select()
           .single();
-        phase = created as TrainingPhaseRow;
+        phaseList.push(created as TrainingPhaseRow);
       }
-      setPhaseId(phase.id);
-      setPhaseName(phase.name);
+      setPhases(phaseList);
 
       const { data: dayRows, error: dErr } = await supabase
         .from('training_days')
         .select('*, workout:workouts(*, exercises:workout_exercises(sort_order, *, exercise:exercises(id, name, image_url, target_muscles, metadata)))')
-        .eq('phase_id', phase.id)
+        .in('phase_id', phaseList.map((phase) => phase.id))
         .order('day_number');
       if (dErr) throw dErr;
       setDays((dayRows ?? []) as unknown as DayWithWorkout[]);
@@ -109,6 +108,62 @@ export function ProgramEditorPage(): React.JSX.Element {
   }, [id, trainerId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // La etapa abierta va en la dirección: al volver de una rutina se cae en la misma.
+  const phase = phases.find((p) => p.id === searchParams.get('etapa')) ?? phases[0] ?? null;
+  const phaseId = phase?.id ?? null;
+  const days = useMemo(() => allDays.filter((day) => day.phase_id === phaseId), [allDays, phaseId]);
+  const openPhase = (next: string) => setSearchParams({ etapa: next }, { replace: true });
+
+  const savePhase = async (patch: Partial<Pick<TrainingPhaseRow, 'name' | 'description' | 'duration_weeks'>>) => {
+    if (!phase) return;
+    const next = phases.map((p) => (p.id === phase.id ? { ...p, ...patch } : p));
+    setPhases(next);
+    const { error: saveError } = await supabase.from('training_phases').update(patch).eq('id', phase.id);
+    if (saveError) { showToast('error', 'No pudimos guardar la etapa.'); void load(); return; }
+    if ('duration_weeks' in patch) await syncProgramWeeks(next);
+  };
+
+  /** El programa dura lo que suman sus etapas. */
+  const syncProgramWeeks = async (list: TrainingPhaseRow[]) => {
+    if (list.length < 2 || list.some((p) => !p.duration_weeks)) return;
+    const total = list.reduce((sum, p) => sum + p.duration_weeks!, 0);
+    if (total === program?.duration_weeks) return;
+    setDurationDraft(String(total));
+    await saveProgramField({ duration_weeks: total });
+  };
+
+  const addPhase = async () => {
+    if (!program || !trainerId || !phase) return;
+    let list = phases;
+    // La primera vez, lo que ya había pasa a ser la etapa 1.
+    if (list.length === 1) {
+      const first = { name: 'Etapa 1', duration_weeks: program.duration_weeks ?? 4 };
+      await supabase.from('training_phases').update(first).eq('id', phase.id);
+      list = [{ ...phase, ...first }];
+    }
+    const last = list[list.length - 1]!;
+    const { data, error: addError } = await supabase.from('training_phases')
+      .insert({ program_key: program.program_key, trainer_id: trainerId, phase_number: last.phase_number + 1, name: `Etapa ${list.length + 1}`, sort_order: last.sort_order + 1, is_active: true, duration_weeks: 4 })
+      .select().single();
+    if (addError) { showToast('error', 'No pudimos agregar la etapa.'); void load(); return; }
+    list = [...list, data as TrainingPhaseRow];
+    setPhases(list);
+    openPhase((data as TrainingPhaseRow).id);
+    await syncProgramWeeks(list);
+  };
+
+  const deletePhase = async () => {
+    setDeletingPhase(false);
+    if (!phase || phases.length < 2) return;
+    const workoutIds = days.map((day) => day.workout?.id).filter((workoutId): workoutId is string => !!workoutId);
+    await supabase.from('training_phases').delete().eq('id', phase.id);
+    if (workoutIds.length > 0) await supabase.from('workouts').delete().in('id', workoutIds);
+    const list = phases.filter((p) => p.id !== phase.id);
+    setPhases(list);
+    openPhase(list[0]!.id);
+    await syncProgramWeeks(list);
+  };
 
   // Programa recién creado (?new=1): enfocar y seleccionar el nombre para
   // que el coach lo escriba directo, y limpiar el flag de la URL.
@@ -125,11 +180,11 @@ export function ProgramEditorPage(): React.JSX.Element {
     setProgram((prev) => (prev ? { ...prev, ...patch } : prev));
     // El alumno ve el nombre de la fase: acompaña al del programa. En la copia de
     // un alumno ("Plan · Ana") no lleva el agregado con su nombre.
-    if (patch.name && phaseId) {
-      const suffix = program.name.startsWith(phaseName) ? program.name.slice(phaseName.length) : '';
+    if (patch.name && phase && phases.length === 1) {
+      const suffix = program.name.startsWith(phase.name) ? program.name.slice(phase.name.length) : '';
       const name = suffix && patch.name.endsWith(suffix) ? patch.name.slice(0, -suffix.length) : patch.name;
-      await supabase.from('training_phases').update({ name }).eq('id', phaseId);
-      setPhaseName(name);
+      await supabase.from('training_phases').update({ name }).eq('id', phase.id);
+      setPhases([{ ...phase, name }]);
     }
   };
 
@@ -187,11 +242,11 @@ export function ProgramEditorPage(): React.JSX.Element {
   // Reorden con card fantasma y reordenamiento visual en vivo (helper compartido).
   const reorderRoutinesLocal = (from: number, to: number) => {
     setDays((prev) => {
-      const items = [...prev].sort((a, b) => a.day_number - b.day_number);
+      const items = prev.filter((d) => d.phase_id === phaseId).sort((a, b) => a.day_number - b.day_number);
       if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return prev;
       const [moved] = items.splice(from, 1);
       items.splice(to, 0, moved);
-      return items.map((d, i) => ({ ...d, day_number: i + 1 }));
+      return [...prev.filter((d) => d.phase_id !== phaseId), ...items.map((d, i) => ({ ...d, day_number: i + 1 }))];
     });
   };
   const commitRoutineOrder = async () => {
@@ -365,6 +420,11 @@ export function ProgramEditorPage(): React.JSX.Element {
             />
           </div>
 
+          <PhaseBar phases={phases} selected={phaseId} onSelect={openPhase} onAdd={() => void addPhase()} />
+          {phase && phases.length > 1 && (
+            <PhaseFields key={phase.id} phase={phase} onSave={(patch) => void savePhase(patch)} onDelete={() => setDeletingPhase(true)} />
+          )}
+
           <div className="routines-bar">
             <div className="routines-bar-title">Rutinas <span className="count-chip">{sortedDays.length}</span></div>
             <button type="button" className="btn blue sm" onClick={() => setNewRoutineOpen(true)}>
@@ -396,9 +456,9 @@ export function ProgramEditorPage(): React.JSX.Element {
         </div>
 
         <div className="card summary-card">
-          <div className="summary-title">Resumen</div>
+          <div className="summary-title">{phases.length > 1 ? 'Resumen de la etapa' : 'Resumen'}</div>
           <SummaryRow label="Total de ejercicios" value={summary.totalExercises} />
-          <SummaryRow label="Total de series" value={summary.totalSets} />
+          {summary.totalSets > 0 && <SummaryRow label="Total de series" value={summary.totalSets} />}
 
           {summary.cardioSessions > 0 && <SummaryRow label="Sesiones de cardio" value={summary.cardioSessions} />}
           {summary.cardioMinutes > 0 && <SummaryRow label="Minutos de cardio (aprox.)" value={summary.cardioMinutes} />}
@@ -431,6 +491,17 @@ export function ProgramEditorPage(): React.JSX.Element {
         cancelLabel="Cancelar"
         onConfirm={() => void confirmDeleteRoutine()}
         onCancel={() => setDeleteTarget(null)}
+        danger
+      />
+
+      <ConfirmDialog
+        open={deletingPhase}
+        title="Eliminar etapa"
+        message={`¿Eliminar "${phase?.name}" con ${days.length === 1 ? 'su rutina' : `sus ${days.length} rutinas`}? Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        cancelLabel="Cancelar"
+        onConfirm={() => void deletePhase()}
+        onCancel={() => setDeletingPhase(false)}
         danger
       />
 
@@ -707,21 +778,74 @@ function RoutineCard({
         </div>
       ) : exercises.length === 0 ? (
         <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Sin ejercicios — abrí la rutina para agregarlos.</p>
+      ) : day.workout?.format === 'interval' ? (
+        <IntervalPreview items={exercises} language={language} />
       ) : (
         <div className="routine-row-ex">
-          {exercises.map((we) => {
-            if (we.kind === 'rest') {
-              return <div key={we.id}><span className="n">{we.duration_seconds ?? 0}s</span> Descanso</div>;
-            }
-            const label = day.workout?.format === 'interval'
-              ? `${we.duration_seconds ?? 0}s`
-              : `${we.sets ?? 0}×`;
-            return (
-              <div key={we.id}><span className="n">{label}</span> {we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio'}</div>
-            );
-          })}
+          {exercises.map((we) => (
+            <div key={we.id}><span className="n">{we.sets ?? 0}×</span> {we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio'}</div>
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Etapas del programa. Con una sola no se muestran: alcanza con poder dividirlo. */
+function PhaseBar({ phases, selected, onSelect, onAdd }: { phases: TrainingPhaseRow[]; selected: string | null; onSelect: (id: string) => void; onAdd: () => void }): React.JSX.Element {
+  if (phases.length < 2) return <button type="button" className="link-blue phase-split" onClick={onAdd}><PlusIcon size={15} /> Dividir en etapas</button>;
+  return (
+    <div className="phase-tabs" role="tablist" aria-label="Etapas">
+      {phases.map((phase) => (
+        <button key={phase.id} type="button" role="tab" aria-selected={phase.id === selected} className={`phase-tab${phase.id === selected ? ' active' : ''}`} onClick={() => onSelect(phase.id)}>
+          <span>{phase.name}</span>
+          {phase.duration_weeks ? <small>{phase.duration_weeks} sem.</small> : null}
+        </button>
+      ))}
+      <button type="button" className="phase-tab add" onClick={onAdd} aria-label="Agregar etapa"><PlusIcon size={15} /></button>
+    </div>
+  );
+}
+
+function PhaseFields({ phase, onSave, onDelete }: { phase: TrainingPhaseRow; onSave: (patch: Partial<Pick<TrainingPhaseRow, 'name' | 'description' | 'duration_weeks'>>) => void; onDelete: () => void }): React.JSX.Element {
+  const [name, setName] = useState(phase.name);
+  const [description, setDescription] = useState(phase.description ?? '');
+  return (
+    <div className="phase-fields">
+      <div className="phase-fields-row">
+        <label><span className="field-label">Nombre de la etapa</span>
+          <input className="hevy-input" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== phase.name) onSave({ name: name.trim() }); }} />
+        </label>
+        <label><span className="field-label">Semanas</span>
+          <input className="hevy-input" type="number" min={1} max={52} value={phase.duration_weeks ?? ''} placeholder="—" onChange={(e) => { const weeks = Math.round(Number(e.target.value)); if (weeks >= 1 && weeks <= 52) onSave({ duration_weeks: weeks }); }} />
+        </label>
+        <button type="button" className="btn ghost sm" onClick={onDelete}>Eliminar etapa</button>
+      </div>
+      <textarea className="hevy-input" rows={2} placeholder="Mensaje para el alumno al empezar la etapa" value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => { if (description !== (phase.description ?? '')) onSave({ description: description.trim() || null }); }} />
+    </div>
+  );
+}
+
+const PREVIEW_ROWS = 10;
+
+/** Intervalos: cada circuito con sus vueltas. Las rutinas largas se cortan; completas se ven al abrirlas. */
+function IntervalPreview({ items, language }: { items: NonNullable<DayWithWorkout['workout']>['exercises']; language: 'es' | 'en' }): React.JSX.Element {
+  let left = PREVIEW_ROWS;
+  return (
+    <div className="routine-row-ex">
+      <div className="muted" style={{ marginBottom: 4 }}>{intervalSummary(items)}</div>
+      {intervalBlocks(items).map((block, index) => {
+        const rows = block.items.slice(0, left);
+        left -= rows.length;
+        if (rows.length === 0) return null;
+        return (
+          <div key={index} className={block.rounds !== null ? 'interval-circuit' : undefined}>
+            {block.rounds !== null && <div className="interval-rounds">{block.rounds} {block.rounds === 1 ? 'vuelta' : 'vueltas'}</div>}
+            {rows.map((we) => <div key={we.id}><span className="n">{we.duration_seconds ?? 0}s</span> {we.kind === 'rest' ? 'Descanso' : we.exercise ? localizedExercise(we.exercise, language).name : 'Ejercicio'}</div>)}
+          </div>
+        );
+      })}
+      {items.length > PREVIEW_ROWS && <div className="muted">y {items.length - PREVIEW_ROWS} más</div>}
     </div>
   );
 }
