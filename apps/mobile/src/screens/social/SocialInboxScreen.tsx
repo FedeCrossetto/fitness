@@ -14,7 +14,7 @@ import { useTranslation } from '../../stores/i18nStore';
 import { useSocialStore } from '../../stores/socialStore';
 import { useUiStore } from '../../stores/uiStore';
 
-/** Avisos: seguidores, solicitudes, me gusta y comentarios. */
+/** Notificaciones: seguidores, solicitudes, me gusta y comentarios. */
 export function SocialInboxScreen(): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);

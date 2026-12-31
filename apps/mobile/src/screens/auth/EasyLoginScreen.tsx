@@ -52,8 +52,8 @@ const SLIDES = [
     headline: 'UN MÉTODO.\nTRES PILARES.\nRESULTADOS REALES.',
   },
   {
-    uri: 'https://www.alegerezcoach.com/images/ale/ale-cara.jpg',
-    headline: 'HEAD COACH\nALE GEREZ.',
+    uri: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=800&q=60&auto=format&fit=crop',
+    headline: 'CON COACH\nO A TU RITMO.',
   },
 ];
 

@@ -14,6 +14,8 @@ import {
 import type { ViewToken } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import type { StartChoice } from '../../hooks/useWelcome';
+import { useTranslation } from '../../stores/i18nStore';
 import { fontFamily } from '../../theme/typography';
 
 // ── Brand palette ──────────────────────────────────────────────────────────────
@@ -27,7 +29,7 @@ const MUTED = 'rgba(255,255,255,0.50)';
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_H = H * 0.44;
 
-interface Props { onDone: (next: 'signup' | 'login') => void }
+interface Props { onDone: (choice: StartChoice) => void }
 
 // ── Slide data ─────────────────────────────────────────────────────────────────
 
@@ -239,11 +241,15 @@ const SLIDES: SlideData[] = [
     imageUri: 'https://www.alegerezcoach.com/images/ale/ale-cara.jpg',
     gradientColors: ['#051a1a', '#030f0f', BG],
     content: ContentSlide3,
+    // Abajo van dos botones: necesita más lugar.
+    imageHeight: H * (H < 740 ? 0.26 : 0.36),
   },
 ];
 
 // ── Main component ─────────────────────────────────────────────────────────────
+/** Al crear la cuenta: los tres pilares, Ale como coach y la elección de seguir con coach o sin coach. */
 export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
+  const { t } = useTranslation();
   const [activeIndex, setActiveIndex] = useState(0);
   const flatRef = useRef<FlatList<SlideData>>(null);
 
@@ -255,13 +261,7 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
 
   const isLast = activeIndex === SLIDES.length - 1;
 
-  const goNext = () => {
-    if (isLast) {
-      onDone('signup');
-    } else {
-      flatRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true });
-    }
-  };
+  const goTo = (index: number) => flatRef.current?.scrollToIndex({ index, animated: true });
 
   return (
     <View style={styles.root}>
@@ -316,39 +316,35 @@ export function MarketingSliderScreen({ onDone }: Props): React.JSX.Element {
       <SafeAreaView style={styles.headerOverlay} pointerEvents="box-none">
         <View style={styles.headerRow}>
           <Text style={styles.brandLabel}>RESET</Text>
-          <Pressable onPress={() => onDone('login')} hitSlop={16} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Cerrar">
-            <Text style={styles.closeText}>✕</Text>
-          </Pressable>
+          {isLast ? null : (
+            <Pressable onPress={() => goTo(SLIDES.length - 1)} hitSlop={16} style={styles.closeBtn} accessibilityRole="button">
+              <Text style={styles.skip}>{t.welcome.skip}</Text>
+            </Pressable>
+          )}
         </View>
       </SafeAreaView>
 
       {/* Bottom overlay — dots + CTA */}
       <SafeAreaView style={styles.bottomOverlay} pointerEvents="box-none">
-        <View style={styles.bottomBar} pointerEvents="box-none">
-          {isLast ? (
-            <Pressable onPress={() => onDone('login')} hitSlop={12} accessibilityRole="button">
-              <Text style={styles.haveAccount}>Ya tengo cuenta</Text>
+        {isLast ? (
+          <View style={styles.choices}>
+            <Pressable accessibilityRole="button" onPress={() => onDone('coach')} style={({ pressed }) => [styles.choice, { backgroundColor: LIMA }, pressed && { opacity: 0.85 }]}>
+              <Text style={[styles.choiceText, { color: BG }]}>{t.welcome.continue_coach}</Text>
             </Pressable>
-          ) : (
+            <Pressable accessibilityRole="button" onPress={() => onDone('solo')} style={({ pressed }) => [styles.choice, styles.choiceSolo, pressed && { opacity: 0.7 }]}>
+              <Text style={[styles.choiceText, { color: WHITE }]}>{t.welcome.continue_solo}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.bottomBar} pointerEvents="box-none">
             <View style={styles.dots}>
-              {SLIDES.map((_, i) => (
-                <View
-                  key={i}
-                  style={[styles.dot, i === activeIndex ? styles.dotActive : styles.dotInactive]}
-                />
-              ))}
+              {SLIDES.map((_, i) => <View key={i} style={[styles.dot, i === activeIndex ? styles.dotActive : styles.dotInactive]} />)}
             </View>
-          )}
-
-          <Pressable
-            style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.85 }]}
-            onPress={goNext}
-          >
-            <Text style={styles.ctaText}>
-              {isLast ? 'CREAR CUENTA  →' : 'SIGUIENTE  →'}
-            </Text>
-          </Pressable>
-        </View>
+            <Pressable accessibilityRole="button" onPress={() => goTo(activeIndex + 1)} style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.ctaText}>SIGUIENTE  →</Text>
+            </Pressable>
+          </View>
+        )}
       </SafeAreaView>
     </View>
   );
@@ -418,11 +414,10 @@ const styles = StyleSheet.create({
   closeBtn: {
     padding: 6,
   },
-  closeText: {
+  skip: {
     color: WHITE,
-    fontSize: 22,
-    fontFamily: fontFamily.bold,
-    opacity: 0.9,
+    fontSize: 14,
+    fontFamily: fontFamily.semiBold,
   },
 
   // ── Text styles ──
@@ -557,10 +552,26 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     paddingTop: 16,
   },
-  haveAccount: {
-    fontFamily: fontFamily.semiBold,
-    fontSize: 14,
-    color: WHITE,
+  choices: {
+    paddingHorizontal: 26,
+    paddingBottom: 20,
+    paddingTop: 12,
+    gap: 10,
+    backgroundColor: BG,
+  },
+  choice: {
+    height: 50,
+    borderRadius: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceSolo: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  choiceText: {
+    fontFamily: fontFamily.bold,
+    fontSize: 15,
   },
   dots: {
     flexDirection: 'row',

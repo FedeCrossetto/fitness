@@ -6,11 +6,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FeedWorkout } from '@reset-fitness/shared';
 import { Colors, layout, spacing, useTheme, useThemedStyles } from '../../theme';
-import { AppText, BottomSheet, HeaderAvatar, IconButton, ListRow } from '../../components/common';
+import { AppText, BottomSheet, HeaderAvatar, ListRow } from '../../components/common';
 import { ExpiryWarningBanner } from '../../components/home/ExpiryWarningBanner';
 import { TodayGoals } from '../../components/home/TodayGoals';
 import { WeekStreak } from '../../components/home/WeekStreak';
-import { BadgeButton } from '../../components/social/BadgeButton';
+import { HeaderAction } from '../../components/home/HeaderAction';
 import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
 import { SuggestedPeople } from '../../components/social/SuggestedPeople';
 import { WorkoutCard } from '../../components/social/WorkoutCard';
@@ -149,9 +149,9 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
           <AppText variant="h3" color={colors.text.primary} numberOfLines={1}>{discover ? t.social.discover : t.social.home_title}</AppText>
           <Ionicons name="chevron-down" size={16} color={colors.text.secondary} />
         </Pressable>
-        <IconButton icon="search" onPress={() => navigation.navigate('FindPeople')} accessibilityLabel={t.social.find_people} />
-        <BadgeButton icon="chatbubble-ellipses-outline" count={unreadMessages} label={t.social.messages} onPress={() => navigation.navigate('Messages')} />
-        <BadgeButton icon="notifications-outline" count={me?.unread ?? 0} label={t.social.inbox} onPress={() => navigation.navigate('SocialInbox')} />
+        <HeaderAction icon="search" label={t.social.find_people} onPress={() => navigation.navigate('FindPeople')} />
+        <HeaderAction icon="messages" count={unreadMessages} label={t.social.messages} onPress={() => navigation.navigate('Messages')} />
+        <HeaderAction icon="inbox" count={me?.unread ?? 0} label={t.social.inbox} onPress={() => navigation.navigate('SocialInbox')} />
       </View>
 
       <FlatList

@@ -14,7 +14,7 @@ import type { InvitePreview } from '@reset-fitness/shared';
 import { spacing } from '../../theme';
 import { AppText, IconButton } from '../../components/common';
 import { useAuthStore, type OAuthProvider } from '../../stores/authStore';
-import { fetchInvitePreview, readPendingInviteCode } from '../../services/invite';
+import { DEFAULT_INVITE_CODE, fetchInvitePreview, readPendingInviteCode } from '../../services/invite';
 import type { AuthStackParamList } from '../../types/navigation';
 import { authColors } from './authScreenTheme';
 import { AuthButton, AuthErrorBox, AuthInput, AuthSocialLoginCard } from './authUi';
@@ -22,8 +22,6 @@ import { openTermsAndConditions } from '../../lib/legalLinks';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
 type CodeStatus = 'idle' | 'loading' | 'valid' | 'invalid' | 'offline';
-
-const HARDCODED_CODE = 'RESETINV';
 
 export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
@@ -33,9 +31,8 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
   const [lastName, setLastName]   = useState('');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
-  const [trainerCode, setTrainerCode] = useState(
-    route.params?.code ?? HARDCODED_CODE,
-  );
+  /** Solo si llegó por la invitación de un coach. Sin código, la cuenta es genérica. */
+  const [trainerCode, setTrainerCode] = useState('');
   const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle');
   const [preview, setPreview]       = useState<InvitePreview | null>(null);
   const [editingCode, setEditingCode] = useState(false);
@@ -73,10 +70,11 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
     setTrainerCode(data.invite_code);
   }, []);
 
-  // Auto-validate on mount using hardcoded code or deeplink code
+  // El código de una invitación que se abrió antes
   useEffect(() => {
     void (async () => {
-      const initial = route.params?.code ?? (await readPendingInviteCode()) ?? HARDCODED_CODE;
+      const initial = route.params?.code ?? (await readPendingInviteCode());
+      if (!initial || initial === DEFAULT_INVITE_CODE) return;
       setTrainerCode(initial);
       await validateCode(initial);
     })();
@@ -97,14 +95,17 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
     }, 400);
   };
 
+  /** null = hay un código escrito y todavía no se sabe si sirve. */
+  const inviteCode = trainerCode.trim() ? preview?.invite_code ?? null : DEFAULT_INVITE_CODE;
+
   const onSocial = async (provider: OAuthProvider) => {
-    if (!preview) return;
+    if (!inviteCode) return;
     setErrorFrom('social');
-    await signInWithOAuth(provider, preview.invite_code);
+    await signInWithOAuth(provider, inviteCode);
   };
 
   const handleSignUp = async () => {
-    if (codeStatus !== 'valid' || !preview) return;
+    if (!inviteCode) return;
     setErrorFrom('email');
 
     const errors: typeof fieldError = {};
@@ -116,14 +117,13 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
     if (Object.keys(errors).length > 0) return;
 
     const fullName = `${firstName.trim()} ${lastName.trim()}`;
-    const result = await signUp(email, password, fullName, preview.invite_code);
+    const result = await signUp(email, password, fullName, inviteCode);
     if (result === 'verify') {
       navigation.navigate('VerifyEmail', { email: email.trim(), password });
     }
     // 'session' → RootNavigator navega solo · 'error' → se muestra en AuthErrorBox
   };
 
-  const codeValidated = codeStatus === 'valid' && preview != null;
   const goToLogin = () => (navigation.canGoBack() ? navigation.goBack() : navigation.replace('Login'));
 
   return (
@@ -151,22 +151,70 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
             CREÁ TU CUENTA
           </AppText>
         </View>
-        {preview && !editingCode ? (
-          <Pressable style={styles.team} onPress={() => setEditingCode(true)} accessibilityRole="button" accessibilityLabel="Cambiar el código de invitación" hitSlop={8}>
-            <Ionicons name="checkmark-circle" size={16} color={authColors.lima} />
-            <AppText variant="body13" color={authColors.textSecondary} style={styles.teamText} numberOfLines={1}>
-              Te sumás al equipo de {preview.trainer_name ?? preview.app_name}
-            </AppText>
-            <AppText variant="body13" color={authColors.textTertiary}>Cambiar</AppText>
-          </Pressable>
-        ) : null}
+        <AuthSocialLoginCard
+          onGoogle={() => void onSocial('google')}
+          onApple={() => void onSocial('apple')}
+          loadingProvider={oauthProvider}
+          disabled={!inviteCode || (loading && !oauthProvider)}
+        />
+        {error && errorFrom === 'social' ? <View style={styles.socialError}><AuthErrorBox message={error} /></View> : null}
 
-        {/* El código viene cargado: solo se muestra para cambiarlo o si algo falló */}
+        <View style={styles.dividerRow}>
+          <View style={styles.divider} />
+          <AppText variant="caps11" color={authColors.textTertiary}>O CREÁ TU CUENTA CON TU EMAIL</AppText>
+          <View style={styles.divider} />
+        </View>
+
+        <AuthInput
+          label="NOMBRE"
+          icon="person-outline"
+          placeholder="Ej: Martina"
+          autoComplete="given-name"
+          value={firstName}
+          onChangeText={(v) => { setFirstName(v); if (error) clearError(); }}
+          error={fieldError.firstName}
+          containerStyle={styles.field}
+        />
+        <AuthInput
+          label="APELLIDO"
+          icon="person-outline"
+          placeholder="Ej: López"
+          autoComplete="family-name"
+          value={lastName}
+          onChangeText={(v) => { setLastName(v); if (error) clearError(); }}
+          error={fieldError.lastName}
+          containerStyle={styles.field}
+        />
+        <AuthInput
+          label="EMAIL"
+          icon="mail-outline"
+          placeholder="tu@email.com"
+          autoCapitalize="none"
+          keyboardType="email-address"
+          autoComplete="email"
+          value={email}
+          onChangeText={(v) => { setEmail(v); if (error) clearError(); }}
+          error={fieldError.email}
+          containerStyle={styles.field}
+        />
+        <AuthInput
+          label="CONTRASEÑA"
+          icon="lock-closed-outline"
+          placeholder="Mínimo 6 caracteres"
+          secureTextEntry
+          autoComplete="new-password"
+          value={password}
+          onChangeText={(v) => { setPassword(v); if (error) clearError(); }}
+          error={fieldError.password}
+          containerStyle={styles.field}
+        />
+
+        {/* Se muestra a pedido, o si algo falló con el de la invitación */}
         {editingCode || codeStatus === 'invalid' || codeStatus === 'offline' ? <View style={styles.codeBlock}>
           <AuthInput
             label="CÓDIGO DE INVITACIÓN"
             icon="key-outline"
-            placeholder="RESETINV"
+            placeholder="El que te pasó tu coach"
             autoCapitalize="characters"
             autoCorrect={false}
             value={trainerCode}
@@ -189,7 +237,7 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
             <View style={styles.tooltipRow}>
               <Ionicons name="checkmark-circle" size={16} color="#C1ED00" />
               <AppText variant="caps11" color="#C1ED00">
-                TE SUMÁS AL EQUIPO DE {(preview?.trainer_name ?? preview?.app_name ?? '').toUpperCase()}
+                CÓDIGO VÁLIDO
               </AppText>
             </View>
           )}
@@ -210,98 +258,36 @@ export function SignUpScreen({ navigation, route }: Props): React.JSX.Element {
             </Pressable>
           )}
         </View> : null}
+        {error && errorFrom === 'email' ? <AuthErrorBox message={error} /> : null}
 
-        {/* Fields — only when code is valid */}
-        {codeValidated ? (
-          <>
-            <AuthSocialLoginCard
-              onGoogle={() => void onSocial('google')}
-              onApple={() => void onSocial('apple')}
-              loadingProvider={oauthProvider}
-              disabled={loading && !oauthProvider}
-            />
-            {error && errorFrom === 'social' ? <View style={styles.socialError}><AuthErrorBox message={error} /></View> : null}
+        <AuthButton
+          label="CREAR CUENTA"
+          onPress={() => void handleSignUp()}
+          loading={loading}
+          disabled={!inviteCode || !firstName || !lastName || !email || !password}
+          fullWidth
+          style={styles.cta}
+        />
 
-            <View style={styles.dividerRow}>
-              <View style={styles.divider} />
-              <AppText variant="caps11" color={authColors.textTertiary}>O CREÁ TU CUENTA CON TU EMAIL</AppText>
-              <View style={styles.divider} />
-            </View>
+        <AppText variant="body12" color={authColors.textTertiary} align="center" style={styles.terms}>
+          Al crear tu cuenta, con tu email o con Google o Apple, aceptás nuestros{' '}
+          <AppText
+            variant="body12"
+            color={authColors.textTertiary}
+            style={styles.termsLink}
+            onPress={openTermsAndConditions}
+            suppressHighlighting
+          >
+            términos y condiciones
+          </AppText>
+          .
+        </AppText>
 
-            <AuthInput
-              label="NOMBRE"
-              icon="person-outline"
-              placeholder="Ej: Martina"
-              autoComplete="given-name"
-              value={firstName}
-              onChangeText={(v) => { setFirstName(v); if (error) clearError(); }}
-              error={fieldError.firstName}
-              containerStyle={styles.field}
-            />
-            <AuthInput
-              label="APELLIDO"
-              icon="person-outline"
-              placeholder="Ej: López"
-              autoComplete="family-name"
-              value={lastName}
-              onChangeText={(v) => { setLastName(v); if (error) clearError(); }}
-              error={fieldError.lastName}
-              containerStyle={styles.field}
-            />
-            <AuthInput
-              label="EMAIL"
-              icon="mail-outline"
-              placeholder="tu@email.com"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-              value={email}
-              onChangeText={(v) => { setEmail(v); if (error) clearError(); }}
-              error={fieldError.email}
-              containerStyle={styles.field}
-            />
-            <AuthInput
-              label="CONTRASEÑA"
-              icon="lock-closed-outline"
-              placeholder="Mínimo 6 caracteres"
-              secureTextEntry
-              autoComplete="new-password"
-              value={password}
-              onChangeText={(v) => { setPassword(v); if (error) clearError(); }}
-              error={fieldError.password}
-              containerStyle={styles.field}
-            />
-
-            {error && errorFrom === 'email' ? <AuthErrorBox message={error} /> : null}
-
-            <AuthButton
-              label="CREAR CUENTA"
-              onPress={() => void handleSignUp()}
-              loading={loading}
-              disabled={!firstName || !lastName || !email || !password}
-              fullWidth
-              style={styles.cta}
-            />
-
-            <AppText variant="body12" color={authColors.textTertiary} align="center" style={styles.terms}>
-              Al crear tu cuenta, con tu email o con Google o Apple, aceptás nuestros{' '}
-              <AppText
-                variant="body12"
-                color={authColors.textTertiary}
-                style={styles.termsLink}
-                onPress={openTermsAndConditions}
-                suppressHighlighting
-              >
-                términos y condiciones
-              </AppText>
-              .
-            </AppText>
-          </>
-        ) : codeStatus === 'loading' || codeStatus === 'idle' ? (
-          <View style={styles.loadingHint}>
-            <ActivityIndicator color={authColors.textTertiary} />
-          </View>
-        ) : null}
+        {editingCode ? null : (
+          <Pressable onPress={() => setEditingCode(true)} style={styles.haveCode} accessibilityRole="button">
+            <AppText variant="body13" color={authColors.textTertiary}>Tengo un código de invitación</AppText>
+          </Pressable>
+        )}
 
         <Pressable
           onPress={goToLogin}
@@ -327,14 +313,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    marginBottom: spacing.xs,
+    marginBottom: spacing.xl,
   },
   backBtn: { borderColor: authColors.border, flexShrink: 0 },
   title:   { flex: 1, letterSpacing: -0.5 },
-  team:    { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.xl },
-  teamText:{ flex: 1 },
 
-  codeBlock: { marginTop: spacing.md, marginBottom: spacing.md },
+  codeBlock: { marginBottom: spacing.md },
   codeField: { marginBottom: spacing.xs },
 
   tooltipRow: {
@@ -358,6 +342,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   divider:     { flex: 1, height: 1, backgroundColor: authColors.border },
-  loadingHint: { alignItems: 'center', paddingVertical: spacing.xl },
-  footer:      { alignItems: 'center', marginTop: spacing.xl, minHeight: 44, justifyContent: 'center' },
+  haveCode:    { alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: spacing.md },
+  footer:      { alignItems: 'center', minHeight: 44, justifyContent: 'center' },
 });

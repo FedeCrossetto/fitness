@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, radius, Colors, useThemedStyles, useTheme } from '../../theme';
 import { AppText, Button, Input } from '../../components/common';
 import { useAuthStore } from '../../stores/authStore';
-import { readPendingInviteCode } from '../../services/invite';
+import { DEFAULT_INVITE_CODE, readPendingInviteCode } from '../../services/invite';
 
 export function LinkTrainerScreen(): React.JSX.Element {
   const { colors } = useTheme();
@@ -23,7 +23,7 @@ export function LinkTrainerScreen(): React.JSX.Element {
   useEffect(() => {
     void (async () => {
       const pending = await readPendingInviteCode();
-      if (pending) setCode(pending);
+      if (pending && pending !== DEFAULT_INVITE_CODE) setCode(pending);
     })();
   }, []);
 
@@ -42,17 +42,16 @@ export function LinkTrainerScreen(): React.JSX.Element {
         </View>
 
         <AppText variant="h1" color={colors.text.primary} style={styles.title}>
-          Vinculá tu entrenador
+          Ya casi estás
         </AppText>
         <AppText variant="body14" color={colors.text.secondary} style={styles.subtitle}>
-          Reset es por invitación. Ingresá el código que te compartió tu entrenador por WhatsApp o email.
-          Quedarás en su lista como alumno pendiente hasta que te active.
+          Si un coach te pasó un código de invitación, escribilo acá. Si no tenés, seguí sin código.
         </AppText>
 
         <Input
           label="Código de invitación"
           icon="key-outline"
-          placeholder="Código de invitación"
+          placeholder="Opcional"
           autoCapitalize="characters"
           autoCorrect={false}
           value={code}
@@ -73,10 +72,10 @@ export function LinkTrainerScreen(): React.JSX.Element {
         ) : null}
 
         <Button
-          label="Vincular y continuar"
-          onPress={() => void linkTrainer(code)}
+          label="Continuar"
+          onPress={() => void linkTrainer(code.trim() || DEFAULT_INVITE_CODE)}
           loading={loading}
-          disabled={code.trim().length < 3}
+          disabled={code.trim().length > 0 && code.trim().length < 3}
           fullWidth
           style={styles.cta}
         />

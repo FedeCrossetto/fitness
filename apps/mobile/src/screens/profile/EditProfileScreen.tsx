@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { usePreventRemove } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { USERNAME_PATTERN, cleanLink, cleanUsername, type SocialMe } from '@reset-fitness/shared';
 import { Colors, layout, spacing, typography, useTheme, useThemedStyles } from '../../theme';
@@ -9,7 +10,7 @@ import { useTabBarScrollPadding } from '../../hooks/useTabBarScrollPadding';
 import { formatShortDate, toISODate } from '../../lib/dates';
 import { hapticSuccess } from '../../lib/haptics';
 import { supabase } from '../../lib/supabase';
-import { changeAvatar } from '../../services/avatar';
+import { pickAvatar, saveAvatar } from '../../services/avatar';
 import { useAuthStore } from '../../stores/authStore';
 import { useTranslation } from '../../stores/i18nStore';
 import { useSocialStore } from '../../stores/socialStore';
@@ -18,6 +19,8 @@ import type { ProfileStackParamList } from '../../types/navigation';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'EditProfile'>;
 type Form = { name: string; username: string; bio: string; link: string; sex: SocialMe['sex']; birthday: string | null };
+
+const formOf = (me: SocialMe): Form => ({ name: me.name ?? '', username: me.username, bio: me.bio ?? '', link: me.link ?? '', sex: me.sex, birthday: me.birthday });
 
 export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
   const { colors, isDark } = useTheme();
@@ -29,24 +32,32 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const { me, failed, loadMe, save } = useSocialStore();
   const [form, setForm] = useState<Form | null>(null);
-  const [uploading, setUploading] = useState(false);
+  /** La foto elegida: se sube recién al guardar. */
+  const [photo, setPhoto] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [sheet, setSheet] = useState<'sex' | 'birthday' | null>(null);
   const toast = useUiStore.getState().showToast;
 
   useEffect(() => { if (!me) void loadMe(); }, [me, loadMe]);
   useEffect(() => {
-    if (me) setForm((prev) => prev ?? { name: me.name ?? '', username: me.username, bio: me.bio ?? '', link: me.link ?? '', sex: me.sex, birthday: me.birthday });
+    if (me) setForm((prev) => prev ?? formOf(me));
   }, [me]);
 
   const put = (patch: Partial<Form>) => setForm((prev) => prev && { ...prev, ...patch });
   const onAvatar = async () => {
-    if (!userId || uploading) return;
-    const ok = await changeAvatar(userId, () => setUploading(true));
-    setUploading(false);
-    if (ok !== null) toast(ok ? 'success' : 'error', ok ? t.profile.avatar_updated : t.profile.avatar_error);
-    if (ok) void loadMe();
+    const uri = await pickAvatar();
+    if (uri) setPhoto(uri);
   };
+
+  const saved = useRef(false);
+  const dirty = !!photo || (!!form && !!me && JSON.stringify(form) !== JSON.stringify(formOf(me)));
+  usePreventRemove(dirty && !saving, ({ data }) => {
+    if (saved.current) { navigation.dispatch(data.action); return; }
+    Alert.alert(t.social.discard_q, t.social.discard_msg, [
+      { text: t.routines.stay, style: 'cancel' },
+      { text: t.social.discard, style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const onSave = async () => {
     if (!form || !me || !userId || saving) return;
@@ -59,9 +70,15 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
     setSaving(true);
     const result = await save({ username, bio: form.bio.trim() || null, link, sex: form.sex, birthday: form.birthday });
     const renamed = result === 'ok' && name !== me.name ? await supabase.from('profiles').update({ full_name: name }).eq('id', userId) : null;
+    if (result !== 'ok' || renamed?.error) {
+      setSaving(false);
+      return toast('error', result === 'username_taken' ? t.social.username_taken : t.social.action_error);
+    }
+    const photoOk = !photo || await saveAvatar(userId, photo);
+    if (renamed || photo) await Promise.all([refreshProfile(), loadMe()]);
     setSaving(false);
-    if (result !== 'ok' || renamed?.error) return toast('error', result === 'username_taken' ? t.social.username_taken : t.social.action_error);
-    if (renamed) await Promise.all([refreshProfile(), loadMe()]);
+    if (!photoOk) return toast('error', t.profile.avatar_error);
+    saved.current = true;
     hapticSuccess();
     toast('success', t.social.saved);
     navigation.goBack();
@@ -103,9 +120,9 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScreenHeader title={t.social.edit_profile} right={<Button size="md" label={t.social.done} loading={saving} disabled={saving} onPress={() => void onSave()} />} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.pad, { paddingBottom }]}>
-        <Pressable accessibilityRole="button" onPress={() => void onAvatar()} style={styles.avatar}>
-          <Avatar name={form.name} imageUrl={profile?.avatar_url} size={104} />
-          {uploading ? <ActivityIndicator color={colors.primary.default} /> : <AppText variant="body14SemiBold" color={colors.primary.default}>{t.social.change_picture}</AppText>}
+        <Pressable accessibilityRole="button" disabled={saving} onPress={() => void onAvatar()} style={styles.avatar}>
+          <Avatar name={form.name} imageUrl={photo ?? profile?.avatar_url} size={104} />
+          <AppText variant="body14SemiBold" color={colors.primary.default}>{t.social.change_picture}</AppText>
         </Pressable>
         <ListLabel>{t.social.public_data}</ListLabel>
         {field(t.social.name, 'name', { maxLength: 80, autoComplete: 'name' })}

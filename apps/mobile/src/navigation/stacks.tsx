@@ -26,6 +26,7 @@ import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { ExploreScreen } from '../screens/explore/ExploreScreen';
 import { ProgramOfferScreen } from '../screens/explore/ProgramOfferScreen';
 import { CommunityChatScreen } from '../screens/community/CommunityChatScreen';
+import { CommunityPeopleScreen } from '../screens/community/CommunityPeopleScreen';
 import { CommunityScreen } from '../screens/community/CommunityScreen';
 import { MessagesScreen } from '../screens/messages/MessagesScreen';
 import { SubscriptionScreen } from '../screens/subscription/SubscriptionScreen';
@@ -121,6 +122,7 @@ export function HomeStack(): React.JSX.Element {
       <Home.Screen name="Messages" component={MessagesScreen} />
       <Home.Screen name="CommunityChat" component={CommunityChatScreen} />
       <Home.Screen name="Community" component={CommunityScreen} />
+      <Home.Screen name="CommunityPeople" component={CommunityPeopleScreen} />
       <Home.Screen name="Subscription" component={SubscriptionScreen} />
       <Home.Screen name="CoachChat" component={CoachChatScreen} getId={({ params }) => params?.clientId ?? 'coach'} />
       <Home.Screen name="Achievements" component={AchievementsScreen} />
@@ -209,6 +211,7 @@ export function ProfileStack(): React.JSX.Element {
       <Profile.Screen name="Messages" component={MessagesScreen} />
       <Profile.Screen name="CommunityChat" component={CommunityChatScreen} />
       <Profile.Screen name="Community" component={CommunityScreen} />
+      <Profile.Screen name="CommunityPeople" component={CommunityPeopleScreen} />
       <Profile.Screen name="CoachChat" component={CoachChatScreen} getId={({ params }) => params?.clientId ?? 'coach'} />
       <Profile.Screen name="Achievements" component={AchievementsScreen} />
       <Profile.Screen name="TrainerPanel" component={TrainerPanelScreen} />

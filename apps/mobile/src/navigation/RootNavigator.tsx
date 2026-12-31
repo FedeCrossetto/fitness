@@ -27,8 +27,9 @@ import { ImageConsentBlockingGate } from '../components/waiver/ImageConsentBlock
 import { BiometricSetupScreen } from '../screens/auth/BiometricSetupScreen';
 import { useInviteDeepLink } from '../hooks/useInviteDeepLink';
 import { useAppActive } from '../hooks/useAppActive';
-import { useMarketingSlider } from '../hooks/useMarketingSlider';
+import { useStartChoice, useWelcome } from '../hooks/useWelcome';
 import { MarketingSliderScreen } from '../screens/auth/MarketingSliderScreen';
+import { WelcomeScreen } from '../screens/auth/WelcomeScreen';
 import { useStoredProfile } from '../hooks/useStoredProfile';
 import { readCache, writeCache } from '../lib/cache';
 import { supabase } from '../lib/supabase';
@@ -145,10 +146,11 @@ export function RootNavigator(): React.JSX.Element {
     consultationFormCode: string | null;
   }>({ waiverConfig: null, imageConsentConfig: null, consultationFormCode: null });
 
-  const { sliderDone, markSliderDone } = useMarketingSlider();
+  const { welcomeDone, markWelcomeDone } = useWelcome();
+  const { startChoice, chooseStart } = useStartChoice(session?.user.id ?? null);
   const { profile: storedProfile } = useStoredProfile();
   /** Con qué pantalla siguió al terminar la presentación. */
-  const [afterSlider, setAfterSlider] = useState<'signup' | 'login' | null>(null);
+  const [afterWelcome, setAfterWelcome] = useState<'signup' | 'login' | null>(null);
 
   /** Evita pantalla negra al re-chequear gates (p. ej. refreshProfile al firmar deslinde). */
   const activationInitializedRef = useRef(false);
@@ -177,12 +179,12 @@ export function RootNavigator(): React.JSX.Element {
 
   // Reset el flag cuando el usuario inicia sesión, así el próximo logout muestra EasyLogin
   useEffect(() => {
-    if (session) setAfterSlider(null);
+    if (session) setAfterWelcome(null);
   }, [session]);
 
-  const handleSliderDone = (next: 'signup' | 'login') => {
-    setAfterSlider(next);
-    void markSliderDone();
+  const handleWelcomeDone = (next: 'signup' | 'login') => {
+    setAfterWelcome(next);
+    markWelcomeDone();
   };
 
   useEffect(() => {
@@ -330,13 +332,13 @@ export function RootNavigator(): React.JSX.Element {
   // sesión, y al guardar la contraseña se inicia una. La pantalla tiene que
   // seguir montada para avisar que ya está.
   if (needsPasswordReset) return <UpdatePasswordScreen />;
-  if (showLoading || sliderDone === null || storedProfile === undefined) return <AuthLoadingOverlay />;
+  if (showLoading || welcomeDone === null || storedProfile === undefined) return <AuthLoadingOverlay />;
   if (!session) {
-    // El slider es para dispositivos que nunca iniciaron sesión acá — si ya
-    // hay un perfil guardado (EasyLogin), un logout no debe volver a mostrarlo.
-    if (!sliderDone && !storedProfile) return <MarketingSliderScreen onDone={handleSliderDone} />;
-    const showEasyLogin = !!storedProfile && !afterSlider && !forcedSignOut;
-    return <AuthStack key={showEasyLogin ? 'easy' : 'login'} first={showEasyLogin ? 'EasyLogin' : afterSlider === 'signup' ? 'SignUp' : 'Login'} />;
+    // La presentación es para dispositivos que nunca iniciaron sesión acá — si ya
+    // hay un perfil guardado (EasyLogin), un logout no debe volver a mostrarla.
+    if (!welcomeDone && !storedProfile) return <WelcomeScreen onDone={handleWelcomeDone} />;
+    const showEasyLogin = !!storedProfile && !afterWelcome && !forcedSignOut;
+    return <AuthStack key={showEasyLogin ? 'easy' : 'login'} first={showEasyLogin ? 'EasyLogin' : afterWelcome === 'signup' ? 'SignUp' : 'Login'} />;
   }
 
   const app = (
@@ -349,7 +351,11 @@ export function RootNavigator(): React.JSX.Element {
   if (needsTrainerLink(profile)) return <LinkTrainerScreen />;
   if (isPendingActivation(profile)) {
     if (mentoriaWaiting === null) return <AuthLoadingOverlay />;
-    return mentoriaWaiting ? <MentoriaWaitStack /> : <Plans view="coach" gate="choose" />;
+    if (mentoriaWaiting) return <MentoriaWaitStack />;
+    if (startChoice === undefined) return <AuthLoadingOverlay />;
+    // Recién creada la cuenta: los pilares, Ale como coach, y seguir con coach o sin coach.
+    if (startChoice === null) return <MarketingSliderScreen onDone={chooseStart} />;
+    return <Plans view={startChoice === 'coach' ? 'coach' : 'pro'} gate="choose" />;
   }
   // Se le terminó el plan con entrenador y todavía no eligió seguir gratis o con Pro.
   if (tier === 'free' && !!profile && !isStaffProfile(profile) && !profile.free_since && profile.client_status === 'active') {

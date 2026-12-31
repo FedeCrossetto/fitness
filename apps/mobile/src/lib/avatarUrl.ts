@@ -4,7 +4,8 @@ import { supabase } from './supabase';
 export function resolveAvatarUrl(avatarUrl: string | null | undefined): string | null {
   if (!avatarUrl?.trim()) return null;
   const value = avatarUrl.trim();
-  if (value.startsWith('http://') || value.startsWith('https://')) {
+  // Con esquema ya se puede cargar: una dirección web o una foto del teléfono que todavía no se subió.
+  if (/^[a-z]+:/i.test(value)) {
     return value;
   }
   const path = value.replace(/^avatars\//, '');

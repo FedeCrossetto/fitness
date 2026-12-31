@@ -3,6 +3,9 @@ import { INVITE_CODE_STORAGE_KEY, normalizeInviteCode, type InvitePreview } from
 import { supabase } from '../lib/supabase';
 import { INVITE_LINK_FAILED_MESSAGE } from './clientAccess';
 
+/** La cuenta con la que se vincula quien se registra sin una invitación. */
+export const DEFAULT_INVITE_CODE = 'RESETINV';
+
 export async function savePendingInviteCode(code: string): Promise<void> {
   const clean = normalizeInviteCode(code);
   if (clean) await AsyncStorage.setItem(INVITE_CODE_STORAGE_KEY, clean);

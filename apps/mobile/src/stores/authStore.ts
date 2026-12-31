@@ -12,6 +12,7 @@ import { useProgressStore } from './progressStore';
 import { resetAllStores } from './resetAllStores';
 import { clearStoredProfile, saveStoredProfile } from '../hooks/useStoredProfile';
 import {
+  DEFAULT_INVITE_CODE,
   applyPendingInviteLink,
   clearPendingInviteCode,
   linkClientByInviteCode,
@@ -537,7 +538,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signInWithOAuth: async (provider, trainerCode) => {
     set({ loading: true, oauthProvider: provider, error: null });
     try {
-      const pending = trainerCode?.trim() || (await readPendingInviteCode()) || 'RESETINV';
+      const pending = trainerCode?.trim() || (await readPendingInviteCode()) || DEFAULT_INVITE_CODE;
       await savePendingInviteCode(pending);
 
       const redirectTo = getOAuthRedirectUri();

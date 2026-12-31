@@ -94,7 +94,7 @@ export function NotificationSettingsPage(): React.JSX.Element {
     <div>
       <Link to="/settings" className="back-link">← Volver a Configuración</Link>
       <h1 className="page-title">Notificaciones</h1>
-      <p className="page-sub">Elegí qué avisos querés recibir y por dónde.</p>
+      <p className="page-sub">Elegí qué notificaciones querés recibir y por dónde.</p>
 
       {loading ? null : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -128,7 +128,7 @@ export function NotificationSettingsPage(): React.JSX.Element {
                 <div>
                   <div className="notif-row-title">WhatsApp</div>
                   <div className="notif-row-desc">
-                    Todavía no está conectado — cuando lo esté, vas a empezar a recibir el aviso ahí si lo dejás activado.
+                    Todavía no está conectado — cuando lo esté, vas a empezar a recibir la notificación ahí si lo dejás activado.
                   </div>
                 </div>
                 <span className={`toggle-switch${savingKey === type.whatsappKey ? ' saving' : ''}`}>
