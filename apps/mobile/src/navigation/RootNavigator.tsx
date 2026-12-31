@@ -28,6 +28,7 @@ import { ImageConsentBlockingGate } from '../components/waiver/ImageConsentBlock
 import { BiometricSetupScreen } from '../screens/auth/BiometricSetupScreen';
 import { useInviteDeepLink } from '../hooks/useInviteDeepLink';
 import { useAppActive } from '../hooks/useAppActive';
+import { useLogoIntro } from '../hooks/useLogoIntro';
 import { useStartChoice, useWelcome } from '../hooks/useWelcome';
 import { MarketingSliderScreen } from '../screens/auth/MarketingSliderScreen';
 import { WelcomeScreen } from '../screens/auth/WelcomeScreen';
@@ -151,6 +152,7 @@ export function RootNavigator(): React.JSX.Element {
   const { welcomeDone, markWelcomeDone } = useWelcome();
   const { startChoice, chooseStart } = useStartChoice(session?.user.id ?? null);
   const { profile: storedProfile } = useStoredProfile();
+  const { intro, finishIntro } = useLogoIntro(session?.user.id ?? null);
   /** Con qué pantalla siguió al terminar la presentación. */
   const [afterWelcome, setAfterWelcome] = useState<'signup' | 'login' | null>(null);
 
@@ -334,7 +336,7 @@ export function RootNavigator(): React.JSX.Element {
   // sesión, y al guardar la contraseña se inicia una. La pantalla tiene que
   // seguir montada para avisar que ya está.
   if (needsPasswordReset) return <UpdatePasswordScreen />;
-  if (showLoading || welcomeDone === null || storedProfile === undefined) return <AuthLoadingOverlay />;
+  if (showLoading || intro || welcomeDone === null || storedProfile === undefined) return <AuthLoadingOverlay onDrawn={finishIntro} />;
   if (!session) {
     // La presentación es para dispositivos que nunca iniciaron sesión acá — si ya
     // hay un perfil guardado (EasyLogin), un logout no debe volver a mostrarla.

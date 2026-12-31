@@ -6,6 +6,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { SocialProfile } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
 import { AppText, Avatar, BottomSheet, Button, CardSkeleton, EmptyState, ErrorState, IconButton, ListRow, ScreenHeader } from '../../components/common';
+import { HeaderAction } from '../../components/home/HeaderAction';
 import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
 import { FollowButton } from '../../components/social/FollowButton';
 import { ProfileCounters } from '../../components/social/ProfileCounters';
@@ -146,7 +147,7 @@ export function UserProfileScreen({ navigation, route }: Props): React.JSX.Eleme
         title={`@${profile.username}`}
         right={(
           <>
-            <IconButton icon="share-outline" onPress={() => shareText(`${name} (@${profile.username}) — Reset`)} accessibilityLabel={t.social.share} />
+            <HeaderAction icon="share" label={t.social.share} onPress={() => shareText(`${name} (@${profile.username}) — Reset`)} />
             <IconButton icon="ellipsis-horizontal" onPress={() => setMenu('options')} accessibilityLabel={t.ui.more_options} />
           </>
         )}

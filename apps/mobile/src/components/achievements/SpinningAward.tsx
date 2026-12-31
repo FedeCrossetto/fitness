@@ -1,16 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
-import { SpriteSheet } from './SpriteSheet';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { AWARDS, TrophyBadge, type AwardKind } from './TrophyBadge';
 
 const GRID = 8;
 const FRAMES = GRID * GRID;
-/** Luz que cruza el metal de la copa, vista de frente. */
-const GLINT_SHEET = require('../../../assets/awards/trophy_glint.webp') as number;
-export const GLINT_GRID = 5;
-const HIDDEN = -1;
 const SLOW_DOWN = Easing.out(Easing.cubic);
 
 interface SpinningAwardProps {
@@ -25,13 +20,10 @@ interface SpinningAwardProps {
   draggable?: boolean;
   /** Toque sin arrastre. Hace falta dentro de un botón: si no, el botón se queda con el gesto y no gira. */
   onPress?: () => void;
-  /** Cuadro del brillo (solo la copa). Se apaga mientras gira. */
-  glint?: SharedValue<number>;
-  onGlintLoad?: () => void;
 }
 
 /** Premio en 3D que gira de verdad: recorre los cuadros del modelo y se asienta de frente. */
-export function SpinningAward({ size, kind = 'trophy', play = 0, turns = 2, duration = 1900, delay = 0, draggable = false, onPress, glint, onGlintLoad }: SpinningAwardProps): React.JSX.Element {
+export function SpinningAward({ size, kind = 'trophy', play = 0, turns = 2, duration = 1900, delay = 0, draggable = false, onPress }: SpinningAwardProps): React.JSX.Element {
   const { spin, turn } = AWARDS[kind];
   const angle = useSharedValue(0);
   const from = useSharedValue(0);
@@ -61,7 +53,6 @@ export function SpinningAward({ size, kind = 'trophy', play = 0, turns = 2, dura
     const frame = Math.round((((angle.value % turn) + turn) % turn) / turn * FRAMES) % FRAMES;
     return { opacity: ready && frame !== 0 ? 1 : 0, transform: [{ translateX: -(frame % GRID) * size }, { translateY: -Math.floor(frame / GRID) * size }] };
   });
-  const shine = useDerivedValue(() => (glint && Math.abs(angle.value % turn) < 1 ? glint.value : HIDDEN));
   // De frente se ve la imagen grande, más nítida que el cuadro de la planilla.
   const front = useAnimatedStyle(() => ({ opacity: ready && Math.round((((angle.value % turn) + turn) % turn) / turn * FRAMES) % FRAMES !== 0 ? 0 : 1 }));
 
@@ -73,7 +64,6 @@ export function SpinningAward({ size, kind = 'trophy', play = 0, turns = 2, dura
           <Image source={spin} style={StyleSheet.absoluteFill} contentFit="fill" onLoad={() => setReady(true)} accessible={false} />
         </Animated.View>
       ) : null}
-      {glint ? <View pointerEvents="none" style={styles.sheet}><SpriteSheet source={GLINT_SHEET} size={size} grid={GLINT_GRID} frame={shine} onLoad={onGlintLoad} /></View> : null}
     </View>
   );
 }

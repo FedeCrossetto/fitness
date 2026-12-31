@@ -7,9 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { yearReviewFor } from '@reset-fitness/shared';
 import { Colors, layout, radius, spacing, useTheme, useThemedStyles } from '../../theme';
-import { AppText, IconButton, MentoriaTag, MyAvatar } from '../../components/common';
+import { AppText, MentoriaTag, MyAvatar } from '../../components/common';
 import { TrophyBadge } from '../../components/achievements/TrophyBadge';
 import { CommunityCard } from '../../components/community/CommunityCard';
+import { HeaderAction } from '../../components/home/HeaderAction';
 import { FeedEmpty, FeedFooter } from '../../components/social/feedParts';
 import { ProfileCounters } from '../../components/social/ProfileCounters';
 import { WeeklyChart } from '../../components/social/WeeklyChart';
@@ -136,9 +137,9 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
     <View style={styles.flex}>
       <View style={[styles.top, { paddingTop: insets.top + spacing.xs }]}>
         <AppText variant="body17SemiBold" color={colors.text.primary} numberOfLines={1} style={styles.grow}>{me ? `@${me.username}` : t.profile.title}</AppText>
-        <IconButton icon="create-outline" onPress={() => navigation.navigate('EditProfile')} accessibilityLabel={t.social.edit_profile} />
-        {me ? <IconButton icon="share-outline" onPress={() => inviteFriend(me.username, t.social)} accessibilityLabel={t.social.share_profile} /> : null}
-        <IconButton icon="settings-outline" onPress={() => navigation.navigate('Settings')} accessibilityLabel={t.settings.title} />
+        <HeaderAction icon="edit" label={t.social.edit_profile} onPress={() => navigation.navigate('EditProfile')} />
+        {me ? <HeaderAction icon="share" label={t.social.share_profile} onPress={() => inviteFriend(me.username, t.social)} /> : null}
+        <HeaderAction icon="settings" label={t.settings.title} onPress={() => navigation.navigate('Settings')} />
       </View>
       <FlatList
         ref={list}
@@ -161,7 +162,7 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
 const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   grow: { flex: 1, minWidth: 0 },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: layout.screenPadding, paddingBottom: spacing.xs },
+  top: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.screenPadding, paddingBottom: spacing.xs },
   head: { paddingHorizontal: layout.screenPadding, gap: spacing.sm },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   banner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: layout.minHitTarget, paddingHorizontal: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface.elevated },

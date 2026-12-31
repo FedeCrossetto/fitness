@@ -15,6 +15,7 @@ import {
   ErrorState,
   IconButton,
 } from '../../components/common';
+import { HeaderAction } from '../../components/home/HeaderAction';
 import { formatClock } from '../../lib/trainingIntervals';
 import { formatExercisePrescription } from '../../lib/trainingExercise';
 import { supersetLabels } from '../../lib/trainingSession';
@@ -324,7 +325,7 @@ export function WorkoutDetailScreen({ navigation, route }: Props): React.JSX.Ele
             </View>
           ) : null}
         </View>
-        {isCustom ? <IconButton icon="pencil" onPress={() => navigation.navigate('RoutineEditor', { workoutId })} accessibilityLabel={t.routines.edit} /> : null}
+        {isCustom ? <HeaderAction icon="edit" label={t.routines.edit} onPress={() => navigation.navigate('RoutineEditor', { workoutId })} /> : null}
       </View>
 
       <View style={styles.flex}>{renderBody()}</View>
